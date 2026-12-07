@@ -467,7 +467,7 @@ const TotersThumbQuickAdd: React.FC<{
   onQuickAdd: (it: MenuItem, e?: React.MouseEvent) => void;
   onDecrement: (itemId: string, e?: React.MouseEvent) => void;
 }> = ({ it, qty, unavailable, displayOnly, compact = false, onQuickAdd, onDecrement }) => {
-  if (displayOnly) return null;
+  if (displayOnly || unavailable) return null;
   const plusSize = compact ? 12 : 14;
   const stepPlusSize = compact ? 12 : 14;
   const stepMinusSize = compact ? 12 : 14;
@@ -5247,9 +5247,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                       />
                     )}
                     <span>{c.n}</span>
-                    {catEval?.outOfSchedule ? (
-                      <Clock size={11} style={{ color: '#f59e0b', flexShrink: 0 }} />
-                    ) : catEval && !catEval.available ? (
+                    {catEval && !catEval.available && !catEval.outOfSchedule ? (
                       <Ban size={11} style={{ color: '#f59e0b', flexShrink: 0 }} />
                     ) : null}
                   </motion.button>
@@ -5400,32 +5398,6 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                         >
                           <Ban size={11} />
                           <span>غير متوفر حالياً</span>
-                        </span>
-                      ) : catEval?.hasSchedule ? (
-                        <span
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                            fontSize: '11px',
-                            fontWeight: 700,
-                            padding: '2px 8px',
-                            borderRadius: '8px',
-                            background: catEval.available
-                              ? 'color-mix(in srgb, var(--pm-brand) 12%, transparent)'
-                              : 'rgba(245, 158, 11, 0.14)',
-                            color: catEval.available ? accentText : '#f59e0b',
-                            border: catEval.available
-                              ? '1px solid color-mix(in srgb, var(--pm-brand) 28%, transparent)'
-                              : '1px solid rgba(245, 158, 11, 0.32)',
-                          }}
-                        >
-                          <Clock size={11} />
-                          <span>
-                            {catEval.available
-                              ? `متاح ${catEval.badgeText}`
-                              : `متوفر ${catEval.badgeText}`}
-                          </span>
                         </span>
                       ) : null}
                     </div>
@@ -5716,8 +5688,8 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                                     <span className="pm-unavailable-pill is-compact">غير متوفر</span>
                                   </>
                                 )}
-                                {!displayOnly && (
-                                  !unavailable && qty > 0 ? (
+                                {!displayOnly && !unavailable && (
+                                  qty > 0 ? (
                                     <div
                                       className="pm-toters-qty-pill pm-t6-qty-pill"
                                       dir="rtl"
@@ -5812,8 +5784,8 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                                     <span className="pm-unavailable-pill is-compact">غير متوفر</span>
                                   </>
                                 )}
-                                {!displayOnly && (
-                                  !unavailable && qty > 0 ? (
+                                {!displayOnly && !unavailable && (
+                                  qty > 0 ? (
                                     <div
                                       className="pm-toters-qty-pill pm-t6-qty-pill"
                                       dir="rtl"
@@ -9265,19 +9237,6 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                           <Ban size={10} />
                           <span>غير متوفر حالياً</span>
                         </span>
-                      ) : catEval?.hasSchedule ? (
-                        <span
-                          style={{
-                            fontSize: '11px',
-                            color: catEval.available ? 'var(--pm-muted)' : '#f59e0b',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '3px',
-                          }}
-                        >
-                          <Clock size={10} />
-                          <span>{catEval.badgeText}</span>
-                        </span>
                       ) : null}
                     </div>
                   </div>
@@ -9511,8 +9470,8 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                                 style={{ background: getNoImageBgColor(isLightMenu) }}
                               />
                             )}
-                            {!searchDisplayOnly && (
-                              !searchUnavailable && qty > 0 ? (
+                            {!searchDisplayOnly && !searchUnavailable && (
+                              qty > 0 ? (
                                 <div
                                   className="pm-toters-qty-pill pm-t6-qty-pill"
                                   dir="rtl"

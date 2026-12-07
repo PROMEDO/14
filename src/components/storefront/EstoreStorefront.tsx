@@ -1314,10 +1314,6 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
                             <small className="is-off">
                               <Ban size={10} /> غير متوفر حالياً
                             </small>
-                          ) : catEval?.hasSchedule ? (
-                            <small className={catEval.available ? 'is-on' : 'is-off'}>
-                              <Clock size={10} /> {catEval.badgeText}
-                            </small>
                           ) : null}
                         </div>
                       </button>
