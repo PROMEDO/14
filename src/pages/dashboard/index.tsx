@@ -447,13 +447,14 @@ const DashboardShell: React.FC = () => {
             <ChevronDown size={14} className="mp-sb-store-chevron" />
           )}
         </div>
-        {activeBranchLabel && (
+        {canSwitchBranches && activeBranchLabel ? (
           <div className="mp-sb-store-branch" title={`الفرع المفتوح حالياً: ${activeBranchLabel}`}>
             <GitBranch size={11} />
-            <span>{canSwitchBranches ? `تبديل الفرع: ${activeBranchLabel}` : activeBranchLabel}</span>
+            <span>{activeBranchLabel}</span>
           </div>
+        ) : (
+          <div className="mp-sb-store-plan">{localizedPlanTitle}</div>
         )}
-        <div className="mp-sb-store-plan">{localizedPlanTitle}</div>
       </div>
     );
   };

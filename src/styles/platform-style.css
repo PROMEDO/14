@@ -1708,7 +1708,7 @@ section.s h2 {
 .drawer-panel nav {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2.4px;
 }
 
 .sb .lg {
@@ -6193,14 +6193,14 @@ html[data-theme="light"] .mp-framed-box {
 .sb-nav-divider {
   height: 1px;
   background: var(--line);
-  margin: 10px 6px 8px;
+  margin: 8px 6px 6.4px;
   flex-shrink: 0;
 }
 
 .sb-footer-inline {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2.4px;
 }
 
 .sb-footer-item {
@@ -6209,7 +6209,7 @@ html[data-theme="light"] .mp-framed-box {
   justify-content: flex-start;
   gap: 10px;
   width: 100%;
-  padding: 10px 12px;
+  padding: 8px 12px;
   border-radius: 10px;
   border: 0;
   background: transparent;
@@ -26976,7 +26976,7 @@ html[data-theme] .drawer-panel,
 .shell .drawer-panel nav a:not(.btn):not(.sb-footer-item),
 .drawer-panel .profile-popover-item {
   border-radius: var(--mp-radius-pill) !important;
-  padding: 10px 14px !important;
+  padding: 8px 14px !important;
 }
 
 .shell .sb nav button.on,
@@ -31780,14 +31780,14 @@ h6,
   --mp-drawer-logo-h: 28px;
   --mp-drawer-close-size: 32px;
   --mp-drawer-close-ico: 15px;
-  --mp-drawer-nav-gap: 6px;
-  --mp-drawer-item-pad: 11px 11px;
-  --mp-drawer-item-min-h: 46px;
+  --mp-drawer-nav-gap: 4.8px;
+  --mp-drawer-item-pad: 8.5px 11px;
+  --mp-drawer-item-min-h: 37px;
   --mp-drawer-item-font: 13px;
   --mp-drawer-item-ico: 17px;
   --mp-drawer-item-gap: 9px;
-  --mp-drawer-footer-pad: 10px 11px;
-  --mp-drawer-footer-min-h: 44px;
+  --mp-drawer-footer-pad: 8px 11px;
+  --mp-drawer-footer-min-h: 35px;
   --mp-drawer-footer-font: 12.5px;
   --mp-drawer-footer-ico: 16px;
 
@@ -31852,7 +31852,7 @@ h6,
 .customer-shell .drawer-panel nav {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   flex: 1;
   min-height: 0;
 }
@@ -32214,12 +32214,12 @@ h6,
 
   .admin-shell .drawer-panel .sb-nav-divider,
   .customer-shell .drawer-panel .sb-nav-divider {
-    margin: auto 4px 10px !important;
+    margin: auto 4px 8px !important;
   }
 
   .admin-shell .drawer-panel .sb-footer-inline,
   .customer-shell .drawer-panel .sb-footer-inline {
-    gap: 5px !important;
+    gap: 4px !important;
     padding-top: 2px !important;
   }
 

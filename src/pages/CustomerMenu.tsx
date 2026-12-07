@@ -9303,6 +9303,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
             <div className="pm-t6-branch-list">
               {(familyBranches && familyBranches.length > 0 ? familyBranches : [rest]).map((br) => {
                 const isSelected = t6PendingBranchId === br.id;
+                const isBranchOpen = isRestaurantOpenNow(br, nowDate);
                 const branchLabel =
                   String(br.branchName || (br as Record<string, unknown>).address || br.region || br.n || '').trim();
                 const distLabel = String((br as Record<string, unknown>).distanceLabel || (br.region ? br.region : 'متاح للطلب'));
@@ -9347,9 +9348,61 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                         {terms.pickupLabel}
                       </div>
                     </div>
-                    <span className={`pm-t6-radio ${isSelected ? 'selected' : ''}`} aria-hidden="true">
-                      <span className="pm-t6-radio-dot" />
-                    </span>
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        flexShrink: 0,
+                        marginTop: '2px',
+                      }}
+                    >
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          padding: '4px 10px',
+                          borderRadius: '999px',
+                          fontSize: '12px',
+                          fontWeight: 800,
+                          whiteSpace: 'nowrap',
+                          backgroundColor: isBranchOpen
+                            ? 'rgba(16, 185, 129, 0.14)'
+                            : 'rgba(239, 68, 68, 0.13)',
+                          border: isBranchOpen
+                            ? '1px solid rgba(16, 185, 129, 0.34)'
+                            : '1px solid rgba(239, 68, 68, 0.32)',
+                          color: isBranchOpen
+                            ? isLightMenu
+                              ? '#047857'
+                              : '#34D399'
+                            : isLightMenu
+                              ? '#B91C1C'
+                              : '#FCA5A5',
+                        }}
+                      >
+                        <span
+                          aria-hidden="true"
+                          style={{
+                            width: '6px',
+                            height: '6px',
+                            borderRadius: '50%',
+                            backgroundColor: isBranchOpen
+                              ? isLightMenu
+                                ? '#10b981'
+                                : '#34D399'
+                              : isLightMenu
+                                ? '#ef4444'
+                                : '#F87171',
+                          }}
+                        />
+                        {isBranchOpen ? 'مفتوح الآن' : 'مغلق الآن'}
+                      </span>
+                      <span className={`pm-t6-radio ${isSelected ? 'selected' : ''}`} aria-hidden="true">
+                        <span className="pm-t6-radio-dot" />
+                      </span>
+                    </div>
                   </div>
                 );
               })}
@@ -10273,6 +10326,7 @@ export const PublicMenuView: React.FC<PublicMenuViewProps> = ({
   showToast,
 }) => {
   const [syncTick, setSyncTick] = useState(0);
+  const [branchNowMs, setBranchNowMs] = useState(() => Date.now());
   const [branchPickerOpen, setBranchPickerOpen] = useState(false);
   const [hasChosenBranch, setHasChosenBranch] = useState(false);
   const [selectedBranchId, setSelectedBranchId] = useState<string>(restaurantId);
@@ -10413,15 +10467,21 @@ export const PublicMenuView: React.FC<PublicMenuViewProps> = ({
 
   useEffect(() => {
     if (!isBranchPickerVisibleT6Aware) return;
+    setBranchNowMs(Date.now());
+    const timer = window.setInterval(() => {
+      setBranchNowMs(Date.now());
+    }, 30000);
     const prevBodyOverflow = document.body.style.overflow;
     const prevHtmlOverflow = document.documentElement.style.overflow;
     document.body.style.overflow = 'hidden';
     document.documentElement.style.overflow = 'hidden';
     return () => {
+      window.clearInterval(timer);
       document.body.style.overflow = prevBodyOverflow;
       document.documentElement.style.overflow = prevHtmlOverflow;
     };
   }, [isBranchPickerVisibleT6Aware]);
+  const branchPickerNow = useMemo(() => new Date(branchNowMs), [branchNowMs]);
   const branchShortLabel = !activeBranchObj
     ? 'اختر فرع'
     : (activeBranchObj.branchName || '').trim() || activeBranchObj.n;
@@ -10639,6 +10699,7 @@ export const PublicMenuView: React.FC<PublicMenuViewProps> = ({
                 {allFamilyBranches.map((branch) => {
                   const isSelected = hasChosenBranch && branch.id === effectiveRestaurantId;
                   const branchTitle = (branch.branchName || '').trim() || branch.n;
+                  const isBranchOpen = isRestaurantOpenNow(branch, branchPickerNow);
                   return (
                     <button
                       key={branch.id}
@@ -10667,12 +10728,64 @@ export const PublicMenuView: React.FC<PublicMenuViewProps> = ({
                           lineHeight: 1.35,
                           color: modalInk,
                           wordBreak: 'break-word',
+                          minWidth: 0,
                         }}
                       >
                         {branchTitle}
                       </span>
 
-                      {isSelected && <Check size={17} style={{ color: modalBrand, flexShrink: 0 }} />}
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '8px',
+                          flexShrink: 0,
+                        }}
+                      >
+                        <span
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '5px',
+                            padding: '4px 10px',
+                            borderRadius: '999px',
+                            fontSize: '12px',
+                            fontWeight: 800,
+                            whiteSpace: 'nowrap',
+                            backgroundColor: isBranchOpen
+                              ? 'rgba(16, 185, 129, 0.14)'
+                              : 'rgba(239, 68, 68, 0.13)',
+                            border: isBranchOpen
+                              ? '1px solid rgba(16, 185, 129, 0.34)'
+                              : '1px solid rgba(239, 68, 68, 0.32)',
+                            color: isBranchOpen
+                              ? activeMode === 'light'
+                                ? '#047857'
+                                : '#34D399'
+                              : activeMode === 'light'
+                                ? '#B91C1C'
+                                : '#FCA5A5',
+                          }}
+                        >
+                          <span
+                            aria-hidden="true"
+                            style={{
+                              width: '6px',
+                              height: '6px',
+                              borderRadius: '50%',
+                              backgroundColor: isBranchOpen
+                                ? activeMode === 'light'
+                                  ? '#10b981'
+                                  : '#34D399'
+                                : activeMode === 'light'
+                                  ? '#ef4444'
+                                  : '#F87171',
+                            }}
+                          />
+                          {isBranchOpen ? 'مفتوح الآن' : 'مغلق الآن'}
+                        </span>
+                        {isSelected && <Check size={17} style={{ color: modalBrand, flexShrink: 0 }} />}
+                      </span>
                     </button>
                   );
                 })}
