@@ -100,6 +100,7 @@ export const AddonsPage: React.FC = () => {
   const [loyaltySearchQuery, setLoyaltySearchQuery] = useState('');
   const [loyaltyBusyId, setLoyaltyBusyId] = useState<string | null>(null);
   const [loyaltyRev, setLoyaltyRev] = useState(0);
+  const [popupImageSource, setPopupImageSource] = useState<'dish' | 'custom'>('dish');
   const addonModalOverlayRef = useRef<HTMLDivElement | null>(null);
   const previewModalOverlayRef = useRef<HTMLDivElement | null>(null);
   const {
@@ -285,6 +286,26 @@ export const AddonsPage: React.FC = () => {
     if (addonEditError) setAddonEditError('');
     setAddonDraft(updater);
   };
+
+  useEffect(() => {
+    if (editingAddonKey !== 'offerPopup') return;
+    const savedImg = String(addonDraft.image || '').trim();
+    const linked = addonDraft.itemId
+      ? allItems.find((it) => it.id === addonDraft.itemId)
+      : undefined;
+    const isStockDefault =
+      savedImg.includes('photo-1555396273-367ea4eb4db5') || savedImg === '';
+    if (
+      addonDraft.mode === 'dish' &&
+      (isStockDefault || (linked?.img && savedImg === linked.img))
+    ) {
+      setPopupImageSource('dish');
+    } else if (addonDraft.mode === 'dish' && savedImg) {
+      setPopupImageSource('custom');
+    } else {
+      setPopupImageSource('dish');
+    }
+  }, [editingAddonKey]);
 
   const closeEditModal = closeAddonEditModal;
 
@@ -603,17 +624,22 @@ export const AddonsPage: React.FC = () => {
                           </button>
                           <button
                             type="button"
-                            onClick={() =>
+                            onClick={() => {
+                              setPopupImageSource('dish');
                               updateDraft((p) => {
                                 const prevBtn = String(p.buttonText || '').trim();
+                                const linked = p.itemId ? allItems.find((it) => it.id === p.itemId) : undefined;
+                                const curImg = String(p.image || '').trim();
+                                const isStock = curImg.includes('photo-1555396273-367ea4eb4db5');
                                 return {
                                   ...p,
                                   mode: 'dish',
+                                  image: linked?.img && (!curImg || isStock) ? linked.img : isStock ? '' : p.image,
                                   buttonText:
                                     !prevBtn || prevBtn === 'إغلاق' ? 'إضافة إلى السلة' : prevBtn,
                                 };
-                              })
-                            }
+                              });
+                            }}
                             className={`btn s ${popupMode === 'dish' ? 'p' : ''}`}
                             style={{ fontWeight: 800, fontSize: '12.5px', justifyContent: 'center' }}
                           >
@@ -633,6 +659,7 @@ export const AddonsPage: React.FC = () => {
                               value={addonDraft.itemId || ''}
                               onChange={(nextItemId) => {
                                 const chosen = allItems.find((it) => it.id === nextItemId);
+                                setPopupImageSource('dish');
                                 updateDraft((p) => ({
                                   ...p,
                                   itemId: nextItemId,
@@ -645,13 +672,13 @@ export const AddonsPage: React.FC = () => {
                                       ? chosen.n
                                       : p.title,
                                   subtitle:
-                                    chosen && (!p.subtitle || p.subtitle === selectedDish?.d)
+                                    chosen &&
+                                    (!p.subtitle ||
+                                      p.subtitle === selectedDish?.d ||
+                                      p.subtitle === 'احصل على خصم 15% عند الطلب عبر الواتساب اليوم')
                                       ? chosen.d || `اطلب ${chosen.n} الآن بسعر العرض`
                                       : p.subtitle,
-                                  image:
-                                    chosen && (!p.image || p.image === selectedDish?.img)
-                                      ? chosen.img || ''
-                                      : p.image,
+                                  image: chosen ? chosen.img || '' : '',
                                 }));
                               }}
                               options={[
@@ -737,58 +764,156 @@ export const AddonsPage: React.FC = () => {
                         />
                       </label>
                       <div className="f">
-                        <span>صورة العرض (من مكتبة الصور أو رابط)</span>
-                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                          <button
-                            type="button"
-                            className="btn p"
-                            onClick={() => setShowOfferMediaLibrary(true)}
-                            style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12.5px' }}
-                          >
-                            <ImageIcon size={14} />
-                            <span>اختيار من مكتبة الصور</span>
-                          </button>
-                          <input
-                            type="text"
-                            dir="ltr"
-                            value={addonDraft.image || ''}
-                            onChange={(e) => updateDraft((p) => ({ ...p, image: e.target.value }))}
-                            placeholder="https://..."
-                            className="mp-addon-modal-input"
-                            style={{ flex: 1, minWidth: '160px' }}
-                          />
-                        </div>
-                        {addonDraft.image && (
-                          <div style={{ marginTop: '8px', borderRadius: '16px', overflow: 'hidden', border: '1px solid var(--mp-glass-border, var(--line))', height: '110px', position: 'relative' }}>
-                            <img
-                              src={addonDraft.image}
-                              alt="معاينة صورة البوب اب"
-                              loading="lazy"
-                              decoding="async"
-                              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                            />
+                        <span>صورة العرض</span>
+                        {popupMode === 'dish' && (
+                          <div className="mp-addon-seg-grid" style={{ marginBottom: '8px' }}>
                             <button
                               type="button"
-                              onClick={() => updateDraft((p) => ({ ...p, image: '' }))}
-                              aria-label="إزالة الصورة"
-                              style={{
-                                position: 'absolute',
-                                top: '6px',
-                                insetInlineStart: '6px',
-                                width: '26px',
-                                height: '26px',
-                                borderRadius: '50%',
-                                background: 'rgba(239,68,68,0.9)',
-                                color: '#fff',
-                                border: 'none',
-                                cursor: 'pointer',
-                                display: 'grid',
-                                placeItems: 'center',
+                              onClick={() => {
+                                setPopupImageSource('dish');
+                                updateDraft((p) => ({
+                                  ...p,
+                                  image: selectedDish?.img || '',
+                                }));
                               }}
+                              className={`btn s ${popupImageSource === 'dish' ? 'p' : ''}`}
+                              style={{ fontWeight: 800, fontSize: '12px', justifyContent: 'center' }}
                             >
-                              <X size={13} />
+                              {terms.isStore ? 'صورة المنتج نفسها' : 'صورة الطبق نفسها'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPopupImageSource('custom');
+                              }}
+                              className={`btn s ${popupImageSource === 'custom' ? 'p' : ''}`}
+                              style={{ fontWeight: 800, fontSize: '12px', justifyContent: 'center' }}
+                            >
+                              اختيار صورة مخصصة
                             </button>
                           </div>
+                        )}
+
+                        {popupMode === 'dish' && popupImageSource === 'dish' ? (
+                          selectedDish?.img ? (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                              <div style={{ borderRadius: '16px', overflow: 'hidden', border: '1px solid var(--mp-glass-border, var(--line))', height: '118px', position: 'relative' }}>
+                                <img
+                                  src={selectedDish.img}
+                                  alt={selectedDish.n}
+                                  loading="lazy"
+                                  decoding="async"
+                                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                                />
+                                <span
+                                  style={{
+                                    position: 'absolute',
+                                    bottom: '8px',
+                                    insetInlineStart: '8px',
+                                    padding: '3px 10px',
+                                    borderRadius: '999px',
+                                    background: 'rgba(15, 23, 42, 0.78)',
+                                    color: '#fff',
+                                    fontSize: '11px',
+                                    fontWeight: 700,
+                                  }}
+                                >
+                                  {terms.isStore ? 'تُستخدم صورة المنتج تلقائياً' : 'تُستخدم صورة الطبق تلقائياً'}
+                                </span>
+                              </div>
+                            </div>
+                          ) : (
+                            <div
+                              style={{
+                                padding: '12px 14px',
+                                borderRadius: '14px',
+                                border: '1px dashed var(--mp-glass-border, var(--line))',
+                                background: 'var(--mp-glass-control, rgba(255,255,255,0.04))',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '10px',
+                                flexWrap: 'wrap',
+                              }}
+                            >
+                              <span style={{ fontSize: '12px', color: 'var(--muted)', lineHeight: 1.5 }}>
+                                {selectedDish
+                                  ? terms.isStore
+                                    ? 'هذا المنتج لا يحتوي على صورة حالياً — يمكنك اختيار صورة مخصصة.'
+                                    : 'هذا الطبق لا يحتوي على صورة حالياً — يمكنك اختيار صورة مخصصة.'
+                                  : terms.isStore
+                                  ? 'اختر المنتج أولاً ليتم وضع صورته تلقائياً، أو اختر صورة مخصصة.'
+                                  : 'اختر الطبق أولاً ليتم وضع صورته تلقائياً، أو اختر صورة مخصصة.'}
+                              </span>
+                              <button
+                                type="button"
+                                className="btn s p"
+                                style={{ fontSize: '12px', fontWeight: 800, flexShrink: 0 }}
+                                onClick={() => {
+                                  setPopupImageSource('custom');
+                                  setShowOfferMediaLibrary(true);
+                                }}
+                              >
+                                <ImageIcon size={13} />
+                                <span>اختيار صورة</span>
+                              </button>
+                            </div>
+                          )
+                        ) : (
+                          <>
+                            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                className="btn p"
+                                onClick={() => setShowOfferMediaLibrary(true)}
+                                style={{ flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12.5px' }}
+                              >
+                                <ImageIcon size={14} />
+                                <span>اختيار من مكتبة الصور</span>
+                              </button>
+                              <input
+                                type="text"
+                                dir="ltr"
+                                value={addonDraft.image || ''}
+                                onChange={(e) => updateDraft((p) => ({ ...p, image: e.target.value }))}
+                                placeholder="https://..."
+                                className="mp-addon-modal-input"
+                                style={{ flex: 1, minWidth: '160px' }}
+                              />
+                            </div>
+                            {addonDraft.image && (
+                              <div style={{ marginTop: '8px', borderRadius: '16px', overflow: 'hidden', border: '1px solid var(--mp-glass-border, var(--line))', height: '110px', position: 'relative' }}>
+                                <img
+                                  src={addonDraft.image}
+                                  alt="معاينة صورة البوب اب"
+                                  loading="lazy"
+                                  decoding="async"
+                                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => updateDraft((p) => ({ ...p, image: '' }))}
+                                  aria-label="إزالة الصورة"
+                                  style={{
+                                    position: 'absolute',
+                                    top: '6px',
+                                    insetInlineStart: '6px',
+                                    width: '26px',
+                                    height: '26px',
+                                    borderRadius: '50%',
+                                    background: 'rgba(239,68,68,0.9)',
+                                    color: '#fff',
+                                    border: 'none',
+                                    cursor: 'pointer',
+                                    display: 'grid',
+                                    placeItems: 'center',
+                                  }}
+                                >
+                                  <X size={13} />
+                                </button>
+                              </div>
+                            )}
+                          </>
                         )}
                       </div>
                       <label className="f">
@@ -1967,10 +2092,16 @@ export const AddonsPage: React.FC = () => {
       {/* CENTERED OFFER POPUP PREVIEW (PORTALED) */}
       {showPopupPreview && typeof document !== 'undefined' && (() => {
         const previewMode = (addonDraft.mode || addonsState.offerPopup?.mode) === 'dish' ? 'dish' : 'ad';
-        const previewImg = addonDraft.image || addonsState.offerPopup?.image;
-        const previewBadge = addonDraft.badgeText || addonsState.offerPopup?.badgeText;
         const previewDishId = addonDraft.itemId || addonsState.offerPopup?.itemId;
         const previewDish = previewDishId ? allItems.find((it) => it.id === previewDishId) : undefined;
+        const rawPreviewImg = String(addonDraft.image ?? addonsState.offerPopup?.image ?? '').trim();
+        const previewImg =
+          previewMode === 'dish'
+            ? popupImageSource === 'dish'
+              ? previewDish?.img || rawPreviewImg
+              : rawPreviewImg || previewDish?.img || ''
+            : rawPreviewImg;
+        const previewBadge = addonDraft.badgeText || addonsState.offerPopup?.badgeText;
         const previewTitle = addonDraft.title || addonsState.offerPopup?.title || previewDish?.n;
         const previewSubtitle = addonDraft.subtitle || addonsState.offerPopup?.subtitle;
         const rawSpecial = addonDraft.specialPrice ?? addonsState.offerPopup?.specialPrice;
@@ -2193,7 +2324,10 @@ export const AddonsPage: React.FC = () => {
         items={mediaLibraryItems}
         usedUrls={usedMediaUrls}
         currentUrl={addonDraft.image || ''}
-        onSelect={(url) => updateDraft((p) => ({ ...p, image: url }))}
+        onSelect={(url) => {
+          setPopupImageSource('custom');
+          updateDraft((p) => ({ ...p, image: url }));
+        }}
         onUploadFiles={uploadImagesToLibrary}
         onDeleteItem={(mediaId) => {
           const target = mediaLibraryItems.find((m) => m.id === mediaId);
