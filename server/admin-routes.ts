@@ -18,6 +18,7 @@ import {
   recordChangeLog,
   upsertRecordInStore,
 } from './db/store.ts';
+import { deleteMediaFile } from './media-storage.ts';
 import {
   checkMysqlWriteReady,
   deleteAdminDatabaseTableRow,
@@ -2369,14 +2370,15 @@ export function createAdminRouter(): Router {
       for (const key of Object.keys(allData)) {
         if (!key.startsWith('media_files/')) continue;
         const fileId = key.slice('media_files/'.length);
-        if (!referenceCorpus.includes(`/api/media/file/${fileId}`)) {
+        // Backups of /uploads/media/<id>.<ext> files share the id, so match the id itself
+        if (!referenceCorpus.includes(`/api/media/file/${fileId}`) && !referenceCorpus.includes(fileId)) {
           mediaIdsToDelete.add(fileId);
         }
       }
 
       await Promise.all([
         ...keysToDelete.map((k) => deleteRecordPhysicallyFromStore(k)),
-        ...[...mediaIdsToDelete].map((id) => deleteInternalStoreItem(`media_files/${id}`).catch(() => {})),
+        ...[...mediaIdsToDelete].map((id) => deleteMediaFile(id).catch(() => false)),
       ]);
 
       const totalRemoved = keysToDelete.length + deletedImageFiles + mediaIdsToDelete.size;
@@ -5152,7 +5154,7 @@ export function createAdminRouter(): Router {
         const batch = idList.slice(i, i + 15);
         await Promise.all(
           batch.flatMap((fid) => [
-            deleteInternalStoreItem(`media_files/${fid}`).catch(() => {}),
+            deleteMediaFile(fid).catch(() => false),
             deleteInternalStoreItem(`media_owners/${fid}`).catch(() => {}),
           ])
         );

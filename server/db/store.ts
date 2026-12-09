@@ -696,6 +696,20 @@ export function setDatabaseAdapter(adapter: DatabaseAdapter): void {
   activeAdapter = adapter;
 }
 
+/** True when records live in a real database (not only in this process's memory). */
+export function isPersistentStoreActive(): boolean {
+  return !(activeAdapter instanceof InMemoryDatabaseAdapter);
+}
+
+/**
+ * Drops a large internal value (e.g. a media backup) from the process cache once it is safely
+ * stored in the database, so image backups do not pile up in memory.
+ */
+export function evictBlobFromCache(key: string): void {
+  if (!isBlobInternalKey(key) || !isPersistentStoreActive()) return;
+  deleteCacheEntrySilent(key);
+}
+
 export function formatStoreError(err: unknown): string {
   if (err instanceof Error) return err.message;
   return String(err || 'Database error');

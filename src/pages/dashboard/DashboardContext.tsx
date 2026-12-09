@@ -2619,6 +2619,7 @@ function useDashboardController({
 
   const uploadImagesToLibrary = async (files: FileList | File[]): Promise<MediaLibraryItem[]> => {
     const added: MediaLibraryItem[] = [];
+    let failedCount = 0;
     let prevTs = Date.now();
     for (const file of Array.from(files)) {
       if (!(await isValidUploadImageFile(file))) {
@@ -2635,8 +2636,11 @@ function useDashboardController({
           createdAt: ts,
         });
       } catch {
-        // skip invalid or unreadable file silently
+        failedCount += 1;
       }
+    }
+    if (failedCount > 0) {
+      showToast(`تعذر رفع ${failedCount} صورة، تأكد من الصيغة والحجم ثم أعد المحاولة`);
     }
     if (added.length > 0) {
       appendToMediaLibrary(added);
@@ -2698,6 +2702,8 @@ function useDashboardController({
         putBatch[`restaurants/${r.id}`] = {
           ...r,
           mediaLibrary: rMedia,
+          // Tells the server this URL is removed on purpose (other saves keep stored studio images)
+          ...(deletedUrl ? { _mediaLibraryRemovedUrls: [deletedUrl] } : {}),
           logo: nextLogo,
           aboutImage: nextAboutImage,
           coverImages: nextCovers,
@@ -2741,20 +2747,25 @@ function useDashboardController({
       putBatch[`restaurants/${rid}`] = {
         ...latestRest,
         mediaLibrary: nextList,
+        ...(deletedUrl ? { _mediaLibraryRemovedUrls: [deletedUrl] } : {}),
       };
     }
 
-    void putManyAndSync(putBatch).then(() => {
-      onRefresh();
-    });
-    if (deletedUrl) {
-      void fetch('/api/dashboard/media/delete-file', {
-        method: 'POST',
-        credentials: 'include',
-        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ url: deletedUrl }),
-      }).catch(() => {});
-    }
+    void putManyAndSync(putBatch)
+      .then(() => {
+        onRefresh();
+        // Only after the records stop referencing it, so the server agrees the file is unused
+        if (deletedUrl) {
+          return fetch('/api/dashboard/media/delete-file', {
+            method: 'POST',
+            credentials: 'include',
+            headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ url: deletedUrl }),
+          });
+        }
+        return undefined;
+      })
+      .catch(() => {});
     onRefresh();
     showToast('تم حذف الصورة نهائياً من كل الملفات وقاعدة البيانات');
   };
@@ -2784,7 +2795,7 @@ function useDashboardController({
       onResult(uploadedUrl);
       showToast('تم تطبيق التغيرات');
     } catch {
-      // skip invalid or unreadable file silently
+      showToast('تعذر رفع الصورة، تأكد من الصيغة والحجم ثم أعد المحاولة');
     }
   };
 

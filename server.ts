@@ -133,6 +133,14 @@ import {
   type StoreRecord,
 } from './server/subdomain.ts';
 import {
+  deleteMediaFile,
+  locateMediaFile,
+  mergeRestaurantMediaLibrary,
+  migrateMediaToPersistentStorage,
+  saveMediaFile,
+  serveMediaFileMiddleware,
+} from './server/media-storage.ts';
+import {
   createCustomSubdomainRouter,
   isHostingerProvisioningConfigured,
   resumePendingSubdomainProvisioning,
@@ -1343,6 +1351,15 @@ app.post('/api/db', publicWriteRateLimiter, async (req, res) => {
         if (checkKeyWritable(k, v, false)) {
           filteredPut[k] = sanitizeMenuRecord(k, v);
         }
+      }
+      // Never let a stale device copy of the studio list erase images uploaded from another device
+      for (const [k, v] of Object.entries(filteredPut)) {
+        if (!k.startsWith('restaurants/') || k.slice('restaurants/'.length).includes('/')) continue;
+        if (!v || typeof v !== 'object' || Array.isArray(v)) continue;
+        filteredPut[k] = mergeRestaurantMediaLibrary(
+          v as Record<string, unknown>,
+          allData[k] as Record<string, unknown> | undefined
+        );
       }
     }
     if (Array.isArray(payload.del)) {
@@ -3993,13 +4010,8 @@ app.post('/api/media/upload', mediaProxyRateLimiter, async (req, res) => {
     }
 
     const fileId = `img_${Date.now().toString(36)}_${crypto.randomBytes(5).toString('hex')}`;
-    const mediaDir = path.resolve(process.cwd(), 'public', 'uploads', 'media');
-    fs.mkdirSync(mediaDir, { recursive: true });
-    const targetFile = path.resolve(mediaDir, `${fileId}.${detected.ext}`);
-    if (!targetFile.startsWith(mediaDir + path.sep)) {
-      return res.status(400).json({ ok: false, error: 'مسار الملف غير صالح.' });
-    }
-    await fs.promises.writeFile(targetFile, buf);
+    // Durable folder outside the deploy version + DB backup (see server/media-storage.ts)
+    const saved = await saveMediaFile(fileId, detected.ext, buf);
     await setInternalStoreItem(`media_owners/${fileId}`, {
       accountId: ses.accountId || '',
       staffId: ses.staffId || '',
@@ -4012,7 +4024,7 @@ app.post('/api/media/upload', mediaProxyRateLimiter, async (req, res) => {
     return res.json({
       ok: true,
       fileId,
-      url: `/uploads/media/${fileId}.${detected.ext}`,
+      url: saved.url,
       ext: detected.ext,
       sizeBytes: buf.length,
     });
@@ -4021,6 +4033,9 @@ app.post('/api/media/upload', mediaProxyRateLimiter, async (req, res) => {
     return res.status(500).json({ ok: false, error: 'فشل رفع الصورة.' });
   }
 });
+
+// Uploaded media live outside the app folder (it is replaced on every deploy): serve them first.
+app.use('/uploads/media', serveMediaFileMiddleware());
 
 app.get('/api/media/file/:fileParam', async (req, res) => {
   try {
@@ -4039,11 +4054,10 @@ app.get('/api/media/file/:fileParam', async (req, res) => {
       gif: 'image/gif',
     };
 
-    const mediaDir = path.resolve(process.cwd(), 'public', 'uploads', 'media');
     const candidateExts = requestedExt ? [requestedExt, 'jpg', 'jpeg', 'png', 'webp', 'gif'] : ['jpg', 'jpeg', 'png', 'webp', 'gif'];
     for (const extCandidate of candidateExts) {
-      const diskPath = path.resolve(mediaDir, `${fileId}.${extCandidate}`);
-      if (diskPath.startsWith(mediaDir + path.sep) && fs.existsSync(diskPath) && fs.statSync(diskPath).isFile()) {
+      const diskPath = await locateMediaFile(`${fileId}.${extCandidate}`);
+      if (diskPath) {
         res.setHeader('Content-Type', mimeByExt[extCandidate] || 'image/jpeg');
         res.setHeader('X-Content-Type-Options', 'nosniff');
         res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
@@ -4147,17 +4161,10 @@ app.post('/api/dashboard/media/delete-file', publicWriteRateLimiter, async (req,
       return res.json({ ok: true, deletedFile: false });
     }
 
-    if (url.startsWith('/api/media/file/')) {
-      const fileId = targetFileId;
-      const mediaDir = path.resolve(process.cwd(), 'public', 'uploads', 'media');
-      for (const extCandidate of ['jpg', 'jpeg', 'png', 'webp', 'gif']) {
-        const diskPath = path.resolve(mediaDir, `${fileId}.${extCandidate}`);
-        if (diskPath.startsWith(mediaDir + path.sep) && fs.existsSync(diskPath)) {
-          fs.unlinkSync(diskPath);
-        }
-      }
-      await deleteInternalStoreItem(`media_files/${fileId}`).catch(() => {});
-      await deleteInternalStoreItem(`media_owners/${fileId}`).catch(() => {});
+    if (targetFileId) {
+      // Uploaded media: durable folder, app folder and DB backup
+      await deleteMediaFile(targetFileId);
+      await deleteInternalStoreItem(`media_owners/${targetFileId}`).catch(() => {});
       return res.json({ ok: true, deletedFile: true });
     }
 
@@ -5115,6 +5122,11 @@ async function startServer() {
     ensureWebPushVapidKeys().catch((err) => {
       console.warn('[WebPush] Failed to initialize VAPID keys:', err);
     });
+    migrateMediaToPersistentStorage()
+      .then(({ copied, backedUp, dir }) =>
+        console.log(`[MEDIA] Uploads folder: ${dir} (recovered ${copied} file(s), backed up ${backedUp} to the database)`)
+      )
+      .catch((err) => console.warn('[MEDIA] Migration failed:', err));
     console.log(
       isHostingerProvisioningConfigured()
         ? '[SUBDOMAIN] Hostinger API token configured; custom subdomains are provisioned automatically.'

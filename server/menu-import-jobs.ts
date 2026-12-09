@@ -19,6 +19,7 @@ import {
 } from './menu-ai-importer.ts';
 import { autoFillMissingImagesBatch } from './image-search.ts';
 import { readPrefixFromStore, setInternalStoreItem } from './db/store.ts';
+import { deleteMediaFile, saveMediaFile } from './media-storage.ts';
 import { checkMysqlWriteReady } from './db/mysql.ts';
 import {
   collectTakenMenuSlugs,
@@ -92,7 +93,6 @@ export type ExecutePublishMenuFn = (
 ) => Promise<PublishImportedMenuFnResult>;
 
 const TMP_JOBS_ROOT = path.resolve(process.cwd(), '.tmp_import_jobs');
-const MEDIA_OUTPUT_DIR = path.resolve(process.cwd(), 'public', 'uploads', 'media');
 const JOB_RETENTION_MS = 45 * 60 * 1000;
 const WORKER_EXTRACT_BATCH_SIZE = 4;
 const AUTO_FILL_CHUNK_SIZE = 30;
@@ -320,13 +320,11 @@ async function cropRegionToPublicMediaUrl(
       .jpeg({ quality: 84 })
       .toBuffer();
 
-    fs.mkdirSync(MEDIA_OUTPUT_DIR, { recursive: true });
     const fileId = `img_${Date.now().toString(36)}_${crypto.randomBytes(5).toString('hex')}`;
-    const targetFile = path.resolve(MEDIA_OUTPUT_DIR, `${fileId}.jpg`);
-    if (!targetFile.startsWith(MEDIA_OUTPUT_DIR + path.sep)) return '';
-    await fs.promises.writeFile(targetFile, outBuf);
+    // Durable folder outside the deploy version + DB backup (see media-storage.ts)
+    const saved = await saveMediaFile(fileId, 'jpg', outBuf);
     if (createdFilesOut) {
-      createdFilesOut.push(targetFile);
+      createdFilesOut.push(fileId);
     }
 
     await setInternalStoreItem(`media_owners/${fileId}`, {
@@ -338,7 +336,7 @@ async function cropRegionToPublicMediaUrl(
       at: Date.now(),
     }).catch(() => {});
 
-    return `/uploads/media/${fileId}.jpg`;
+    return saved.url;
   } catch {
     return '';
   }
@@ -781,14 +779,8 @@ async function runImportJobWorker(
   } catch (err: unknown) {
     cleanupJobBinaryFiles(job.id);
     job.uploadedFiles = [];
-    for (const filePath of createdMediaFiles) {
-      if (filePath.startsWith(MEDIA_OUTPUT_DIR + path.sep)) {
-        try {
-          if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-        } catch {
-          // ignore
-        }
-      }
+    for (const mediaFileId of createdMediaFiles) {
+      await deleteMediaFile(mediaFileId).catch(() => false);
     }
     const msg = err instanceof Error ? err.message : 'تعذر إكمال إنشاء المنيو';
     updateJob(job, {
