@@ -441,6 +441,11 @@
   border-top: 1px solid var(--set-glass-divider);
 }
 
+.mp-s3-row.is-stack {
+  flex-direction: column;
+  align-items: stretch;
+}
+
 .mp-s3-card-title + .mp-s3-row {
   border-top: 0;
   padding-top: 2px;

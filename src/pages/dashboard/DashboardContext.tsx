@@ -5,7 +5,7 @@
 
 
 import { PLATFORM_SUPPORT_PHONE } from '../../utils/platformConstants';
-import React, { createContext, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   GitBranch,
@@ -81,11 +81,19 @@ import {
   unlockBellAudio,
 } from '../../utils/orderBell';
 import {
+  fetchPushDevices,
   getDashboardNotificationPermission,
+  isPushActiveForRid,
+  isStandaloneDisplay,
   isWebPushSupported,
+  removeDashboardPushRid,
+  removePushDevice,
   requestDashboardNotificationPermission,
-  showOrderOsNotification,
+  sendServerTestPush,
+  setDevicePushMuted,
+  setPushClientContext,
   syncDashboardPushSubscription,
+  type PushDeviceRow,
   type PushPermissionState,
 } from '../../utils/pwaPush';
 
@@ -328,6 +336,20 @@ function resolveTabFromSub(sub?: string): DashboardTab {
     return sub as DashboardTab;
   }
   return 'home';
+}
+
+/**
+ * This menu's dashboard: on screen → bell + in-page order card (no system
+ * notification). Hidden → the server push shows the system notification; the
+ * page only shows a local one when this device has no active push for the menu.
+ */
+function dashboardAnnounceOptions(rid: string) {
+  const visible = typeof document === 'undefined' || document.visibilityState === 'visible';
+  return {
+    sound: visible,
+    popup: visible,
+    osNotification: !visible && !isPushActiveForRid(rid),
+  };
 }
 
 function useDashboardController({
@@ -1026,10 +1048,27 @@ function useDashboardController({
   );
   const pushSupported = isWebPushSupported();
 
+  // Admin "enter dashboard" only subscribes this device inside the installed app.
+  const pushAutoSubscribeAllowed = !session.impersonating || isStandaloneDisplay();
+
+  // Per-device state for this menu: subscribed / muted, and all receiving devices.
+  const [pushDevices, setPushDevices] = useState<PushDeviceRow[] | null>(null);
+  const [pushDevicesLoading, setPushDevicesLoading] = useState(false);
+  const refreshPushDevices = useCallback(async () => {
+    setPushDevicesLoading(true);
+    try {
+      const list = await fetchPushDevices(rid);
+      setPushDevices(list);
+    } finally {
+      setPushDevicesLoading(false);
+    }
+  }, [rid]);
+
   const enableDashboardPushNotifications = async (opts?: { silent?: boolean }): Promise<boolean> => {
     const prevPerm = getDashboardNotificationPermission();
-    const res = await syncDashboardPushSubscription({ requestPermission: true });
+    const res = await syncDashboardPushSubscription({ rid, requestPermission: true });
     setNotificationPermission(res.permission);
+    if (res.subscribed) void refreshPushDevices();
     if (res.subscribed && !opts?.silent && prevPerm !== 'granted') {
       showToast('تم تفعيل إشعارات الطلبات الجديدة حتى عند إغلاق التطبيق ✓');
     } else if (res.permission === 'granted' && !res.subscribed && !opts?.silent && prevPerm !== 'granted') {
@@ -1047,24 +1086,31 @@ function useDashboardController({
     const runSync = async () => {
       const current = getDashboardNotificationPermission();
       if (!cancelled) setNotificationPermission(current);
+      if (!pushAutoSubscribeAllowed) {
+        if (!cancelled) void refreshPushDevices();
+        return;
+      }
       if (current === 'granted') {
-        await syncDashboardPushSubscription({ requestPermission: false });
+        await syncDashboardPushSubscription({ rid, requestPermission: false });
       } else if (current === 'default') {
         // Attempt prompt on open (succeeds automatically in Chromium PWAs/browsers where allowed)
-        const res = await syncDashboardPushSubscription({ requestPermission: true });
+        const res = await syncDashboardPushSubscription({ rid, requestPermission: true });
         if (!cancelled) setNotificationPermission(res.permission);
       }
+      if (!cancelled) void refreshPushDevices();
     };
 
     void runSync();
 
     // One-time click gesture fallback (iOS 16.4+ installed PWA requires click/touchend user activation)
     const handleFirstTap = async () => {
+      if (!pushAutoSubscribeAllowed) return;
       if (getDashboardNotificationPermission() === 'default') {
         const perm = await requestDashboardNotificationPermission();
         if (!cancelled) setNotificationPermission(perm);
         if (perm === 'granted') {
-          await syncDashboardPushSubscription({ requestPermission: false });
+          await syncDashboardPushSubscription({ rid, requestPermission: false });
+          if (!cancelled) void refreshPushDevices();
         }
       }
     };
@@ -1074,60 +1120,55 @@ function useDashboardController({
       cancelled = true;
       window.removeEventListener('click', handleFirstTap);
     };
-  }, [rid, pushSupported]);
+  }, [rid, pushSupported, pushAutoSubscribeAllowed, refreshPushDevices]);
 
   const activeRidRef = useRef(rid);
   activeRidRef.current = rid;
 
-  // Keep Service Worker aware of which branch is currently active in this open dashboard
+  // Tell the service worker (when it asks) that this window shows this menu's dashboard.
   useEffect(() => {
-    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
-    let disposed = false;
-
-    const postBranchState = async (open: boolean) => {
-      const payload = open
-        ? {
-            type: 'MENUPLUS_DASHBOARD_ACTIVE_BRANCH',
-            rid,
-            visible: typeof document === 'undefined' || document.visibilityState !== 'hidden',
-          }
-        : { type: 'MENUPLUS_DASHBOARD_CLOSED', rid };
-
-      try {
-        navigator.serviceWorker.controller?.postMessage(payload);
-      } catch {
-        // ignore SW postMessage errors
-      }
-      try {
-        const reg = await navigator.serviceWorker.getRegistration();
-        if (!disposed) {
-          reg?.active?.postMessage(payload);
-        }
-      } catch {
-        // ignore SW registration errors
-      }
-    };
-
-    const handleVisibility = () => {
-      if (!disposed) void postBranchState(true);
-    };
-    const handlePageHide = () => {
-      void postBranchState(false);
-    };
-
-    void postBranchState(true);
-    window.addEventListener('focus', handleVisibility);
-    document.addEventListener('visibilitychange', handleVisibility);
-    window.addEventListener('pagehide', handlePageHide);
-
-    return () => {
-      disposed = true;
-      window.removeEventListener('focus', handleVisibility);
-      document.removeEventListener('visibilitychange', handleVisibility);
-      window.removeEventListener('pagehide', handlePageHide);
-      void postBranchState(false);
-    };
+    setPushClientContext({ ctx: 'dashboard', rid });
+    return () => setPushClientContext({ ctx: 'other' });
   }, [rid]);
+
+  /** Logout from this menu: this device stops receiving its notifications. */
+  const logoutWithPushCleanup = useCallback(() => {
+    const leavingRid = activeRidRef.current;
+    void Promise.race([
+      removeDashboardPushRid(leavingRid).catch(() => undefined),
+      new Promise((resolve) => window.setTimeout(resolve, 1500)),
+    ]).finally(() => onLogout());
+  }, [onLogout]);
+
+  /** Per-device on/off for this menu's notifications. */
+  const currentPushDevice = pushDevices?.find((d) => d.current) || null;
+  const deviceAppNotificationsOn = Boolean(
+    currentPushDevice && !currentPushDevice.muted && notificationPermission === 'granted'
+  );
+  const toggleDeviceAppNotifications = async () => {
+    if (!pushSupported) {
+      showToast('هذا المتصفح لا يدعم الإشعارات — ثبّت اللوحة كتطبيق');
+      return;
+    }
+    if (!currentPushDevice) {
+      const ok = await enableDashboardPushNotifications({ silent: true });
+      if (ok) showToast('تم تفعيل إشعارات الطلبات على هذا الجهاز ✓');
+      return;
+    }
+    const nextMuted = !currentPushDevice.muted;
+    const res = await setDevicePushMuted(rid, nextMuted);
+    if (!res.ok) {
+      showToast(res.error || 'تعذر حفظ الإعداد');
+      return;
+    }
+    await refreshPushDevices();
+    showToast(nextMuted ? 'تم إيقاف الإشعارات على هذا الجهاز' : 'تم تشغيل الإشعارات على هذا الجهاز ✓');
+  };
+  const removePushDeviceById = async (deviceId: string) => {
+    const ok = await removePushDevice(rid, deviceId);
+    await refreshPushDevices();
+    showToast(ok ? 'تمت إزالة الجهاز من الإشعارات' : 'تعذر إزالة الجهاز');
+  };
 
   useEffect(() => {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
@@ -1228,7 +1269,7 @@ function useDashboardController({
         if (firstTimeForRid || isInitialMountPoll || silentSwitchBaseline) {
           // On branch switch, silently baseline existing orders so prior orders in another branch don't blast alerts on entry
           checkAndNotifyPendingOrders(rid, showToast, {
-            isDashboardRoute: true,
+            ...dashboardAnnounceOptions(rid),
             ...(silentSwitchBaseline ? { silentBaselineOnly: true } : {}),
           });
         }
@@ -1289,7 +1330,7 @@ function useDashboardController({
   useEffect(() => {
     if (!hydratedRidsRef.current.has(rid)) return;
     if (pendingBranchSwitchBaselineRef.current === rid) return;
-    checkAndNotifyPendingOrders(rid, showToast, { isDashboardRoute: true });
+    checkAndNotifyPendingOrders(rid, showToast, dashboardAnnounceOptions(rid));
   }, [rid, allOrders, showToast]);
 
   // Keep dynamic PWA manifest & icons pointed to this restaurant / branch dashboard and logo
@@ -4716,7 +4757,7 @@ function useDashboardController({
     setShareModalOpen,
     openShareModal,
     onNavigate,
-    onLogout,
+    onLogout: logoutWithPushCleanup,
     onRefresh,
     showToast,
     // Custom Subdomain
@@ -5054,19 +5095,28 @@ function useDashboardController({
       playBellTone(tone);
     },
     testDeviceNotification: async () => {
-      const ok = await enableDashboardPushNotifications({ silent: false });
-      if (!ok) return;
-      const shown = await showOrderOsNotification({
-        orderId: `test_${Date.now()}`,
-        rid,
-        title: `🔔 طلب تجريبي — ${rest.n || 'Menu Plus'}`,
-        body: 'هذا شكل إشعار الطلبات الجديدة على جهازك',
-        url: '/dashboard/orders',
-      });
-      if (shown) {
-        showToast('تم إرسال إشعار تجريبي إلى جهازك ✓');
+      if (!currentPushDevice) {
+        const ok = await enableDashboardPushNotifications({ silent: true });
+        if (!ok) {
+          showToast('فعّل صلاحية الإشعارات لهذا الجهاز أولاً');
+          return;
+        }
+      }
+      showToast('سيصلك إشعار تجريبي من السيرفر خلال 5 ثوانٍ — يمكنك إغلاق التطبيق الآن');
+      const res = await sendServerTestPush(rid, 5000);
+      if (!res.ok) {
+        showToast(res.error || 'تعذر إرسال الإشعار التجريبي');
+        void refreshPushDevices();
       }
     },
+    pushDevices,
+    pushDevicesLoading,
+    refreshPushDevices,
+    removePushDeviceById,
+    deviceAppNotificationsOn,
+    deviceAppNotificationsMuted: Boolean(currentPushDevice?.muted),
+    toggleDeviceAppNotifications,
+    pushAutoSubscribeAllowed,
     restPhone,
     setRestPhone,
     restWa,

@@ -528,7 +528,9 @@ function shouldSkipAuthLookup(req: Request): boolean {
     p.startsWith('/api/media/file/') ||
     p.startsWith('/api/fonts/file/') ||
     p.startsWith('/api/public/') ||
-    p.startsWith('/api/pwa/') ||
+    // Manifest/icons are public; the push routes need the session (subscribe,
+    // devices, mute, test) — skipping them made every subscribe return 401.
+    (p.startsWith('/api/pwa/') && !p.startsWith('/api/pwa/push-')) ||
     p === '/api/health' ||
     p === '/api/analytics/visit' ||
     p === '/favicon.ico' ||

@@ -44,6 +44,7 @@ import {
   Settings2,
   Share2,
   ShoppingBag,
+  Smartphone,
   Star,
   Store,
   Tag,
@@ -70,6 +71,7 @@ import { SettingsSectionTab, WEEK_DAYS_ORDER, useDashboard } from './DashboardCo
 import { dashSubTabMotion } from '../../utils/dashboardMotion';
 import { TelegramPage } from './TelegramPage';
 import '../../styles/settings-v3.css';
+import '../../styles/order-alerts.css';
 
 type SectionId = Exclude<SettingsSectionTab, 'home'>;
 type HoursChoice = 'always' | 'daily' | 'custom';
@@ -248,7 +250,6 @@ export const SettingsPage: React.FC = () => {
     toggleAcceptClosedOrders,
     whatsappEnabled,
     telegramEnabled,
-    appNotificationsEnabled,
     toggleOrderDeliveryChannel,
     audioBellEnabled,
     toggleAudioBell,
@@ -256,6 +257,12 @@ export const SettingsPage: React.FC = () => {
     pushSupported,
     notificationPermission,
     testDeviceNotification,
+    pushDevices,
+    pushDevicesLoading,
+    removePushDeviceById,
+    deviceAppNotificationsOn,
+    toggleDeviceAppNotifications,
+    pushAutoSubscribeAllowed,
     restPhone,
     setRestPhone,
     restWa,
@@ -932,19 +939,78 @@ export const SettingsPage: React.FC = () => {
               <Bell size={18} />
             </span>
             <div>
-              <div className="mp-s3-row-title">إشعارات التطبيق</div>
-              <div className="mp-s3-row-sub">على هذا الجهاز أو الهاتف</div>
+              <div className="mp-s3-row-title">إشعارات هذا الجهاز</div>
+              <div className={`mp-s3-row-sub ${pushSupported && notificationPermission === 'denied' ? 'is-warn' : ''}`}>
+                {!pushSupported
+                  ? 'المتصفح لا يدعمها — ثبّت اللوحة كتطبيق'
+                  : notificationPermission === 'denied'
+                  ? 'محظورة من إعدادات المتصفح'
+                  : !pushAutoSubscribeAllowed && !deviceAppNotificationsOn
+                  ? 'دخول من الإدارة — تُفعَّل تلقائياً داخل التطبيق المثبّت فقط'
+                  : 'تصلك حتى والتطبيق مغلق'}
+              </div>
             </div>
           </div>
           <div className="mp-s3-row-actions">
-            {pushSupported && appNotificationsEnabled && (
+            {pushSupported && deviceAppNotificationsOn && (
               <button type="button" className="mp-s3-chip-btn" onClick={() => void testDeviceNotification()}>
-                {notificationPermission === 'granted' ? 'تجربة' : 'تفعيل'}
+                تجربة
               </button>
             )}
-            <Switch on={appNotificationsEnabled} label="إشعارات التطبيق" onToggle={() => toggleOrderDeliveryChannel('app')} />
+            <Switch
+              on={deviceAppNotificationsOn}
+              label="إشعارات الطلبات على هذا الجهاز"
+              onToggle={() => void toggleDeviceAppNotifications()}
+            />
           </div>
         </div>
+
+        {pushSupported && (
+          <div className="mp-s3-row is-stack">
+            <div className="mp-s3-row-main">
+              <span className="mp-s3-row-ico">
+                <Smartphone size={18} />
+              </span>
+              <div>
+                <div className="mp-s3-row-title">الأجهزة التي تستلم الإشعارات</div>
+                <div className={`mp-s3-row-sub ${pushDevices && pushDevices.length === 0 ? 'is-warn' : ''}`}>
+                  {pushDevices === null
+                    ? pushDevicesLoading
+                      ? 'جارِ التحميل…'
+                      : 'تعذر التحميل'
+                    : pushDevices.length === 0
+                    ? 'لا يوجد أي جهاز — لن يصلك إشعار عند وصول طلب'
+                    : `${pushDevices.length} ${pushDevices.length === 1 ? 'جهاز' : 'أجهزة'}`}
+                </div>
+              </div>
+            </div>
+            {pushDevices && pushDevices.length > 0 && (
+              <div className="mp-push-devices">
+                {pushDevices.map((d) => (
+                  <div key={d.id} className="mp-push-device">
+                    <div className="mp-push-device-name">
+                      <strong>
+                        {d.label}
+                        {d.current ? ' (هذا الجهاز)' : ''}
+                      </strong>
+                      <small>
+                        {d.muted ? 'متوقفة على هذا الجهاز • ' : ''}
+                        آخر نشاط {new Date(d.updatedAt).toLocaleDateString('ar-IQ-u-nu-latn')}
+                      </small>
+                    </div>
+                    <button
+                      type="button"
+                      className="mp-push-device-remove"
+                      onClick={() => void removePushDeviceById(d.id)}
+                    >
+                      إزالة
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="mp-s3-row">
           <div className="mp-s3-row-main">

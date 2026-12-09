@@ -44,12 +44,14 @@ import {
   parsePathRoute,
 } from './utils/router';
 import { detectClientSubdomain, sanitizeSlug } from './utils/businessDefaults';
-import { checkAndNotifyPendingOrders, unlockBellAudio } from './utils/orderBell';
+import { checkAndNotifyPendingOrders, playBellTone, unlockBellAudio } from './utils/orderBell';
 import {
-  getDashboardNotificationPermission,
-  isWebPushSupported,
-  syncDashboardPushSubscription,
+  getLocalPushRids,
+  installPushClientResponder,
+  isPushActiveForRid,
+  setPushClientContext,
 } from './utils/pwaPush';
+import { buildDefaultAddons } from './data/addonsCatalog';
 import { isRunningStandalone } from './hooks/usePWAInstall';
 import { OfflineIndicator } from './components/DashboardPWAInstallPrompt';
 import { UnavailablePage } from './components/UnavailablePage';
@@ -914,36 +916,63 @@ export default function App() {
     };
   }, []);
 
+  // Answer the service worker's "what is this window showing?" (decides sound/silent).
+  useEffect(() => {
+    installPushClientResponder();
+  }, []);
+
+  const isPublicMenuRoute = route.page === 'menu' || Boolean(subdomainRestaurantId && route.page === 'home');
+  useEffect(() => {
+    if (route.page === 'dashboard') return; // the dashboard reports itself
+    if (route.page === 'admin') {
+      setPushClientContext({ ctx: 'admin' });
+    } else if (isPublicMenuRoute) {
+      setPushClientContext({ ctx: 'menu', owner: Boolean(activeOwnerRid) });
+    } else {
+      setPushClientContext({ ctx: 'other' });
+    }
+  }, [route.page, isPublicMenuRoute, activeOwnerRid]);
+
+  // Owner looking at a public menu: the service worker asks this page to ring.
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
+    const onSwMessage = (event: MessageEvent) => {
+      if (event.data?.type !== 'MENUPLUS_PLAY_ORDER_BELL') return;
+      const rid = String(event.data.rid || '');
+      const rest = rid ? getItem<Restaurant>(`restaurants/${rid}`) : null;
+      const bell = buildDefaultAddons(rest || undefined).audioBell;
+      if (bell?.mutedByUser || bell?.enabled === false) return;
+      playBellTone(bell?.tone || 'bell');
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
+  }, []);
+
   useEffect(() => {
     if (!activeOwnerRid || route.page === 'dashboard') return;
     let active = true;
     let lastWakeCheckAt = 0;
 
-    if (isWebPushSupported() && getDashboardNotificationPermission() === 'granted') {
-      void syncDashboardPushSubscription({ requestPermission: false });
-    }
-
+    // Only menus whose dashboard was opened on this device (falls back to the owner's own menu).
     const collectTargetRids = (): string[] => {
-      const ids = new Set<string>([activeOwnerRid]);
-      const allRests = getCollection<Restaurant>('restaurants');
-      for (const r of allRests) {
-        if (r && (r.id === activeOwnerRid || r.parentRid === activeOwnerRid)) {
-          ids.add(r.id);
-        }
-      }
-      if (Array.isArray(session?.allowedBranchIds)) {
-        for (const bid of session.allowedBranchIds) {
-          const clean = String(bid || '').trim();
-          if (clean) ids.add(clean);
-        }
-      }
-      return Array.from(ids);
+      const opened = getLocalPushRids();
+      return opened.length > 0 ? opened : [activeOwnerRid];
     };
 
     const evaluateNow = () => {
       if (!active || !initialSyncDoneRef.current) return;
+      const visible = typeof document === 'undefined' || document.visibilityState === 'visible';
       for (const targetRid of collectTargetRids()) {
-        checkAndNotifyPendingOrders(targetRid, showToast, { isDashboardRoute: false });
+        const pushActive = isPushActiveForRid(targetRid);
+        // With server push active, the service worker already notifies (and asks
+        // this page to ring on a public menu). Without it, notify locally:
+        // public menu → sound + notification; any other page → silent notification.
+        checkAndNotifyPendingOrders(targetRid, showToast, {
+          sound: visible && isPublicMenuRoute && !pushActive,
+          popup: false,
+          osNotification: !pushActive,
+          osSilent: !isPublicMenuRoute,
+        });
       }
     };
 
@@ -1016,7 +1045,7 @@ export default function App() {
         navigator.serviceWorker.removeEventListener('message', handleSwPushMessage);
       }
     };
-  }, [activeOwnerRid, route.page, session?.allowedBranchIds, showToast]);
+  }, [activeOwnerRid, route.page, isPublicMenuRoute, showToast]);
 
   useEffect(() => {
     const isLandingHome = !subdomainRestaurantId && route.page === 'home';

@@ -234,10 +234,59 @@ export function markOrdersAsNotified(rid: string, orderIds: string[]): void {
  *   older than 20s is silently recorded in the baseline without playing sound or showing stale toasts.
  * - Real incoming arrivals fire the chime ONCE and persist immediately.
  */
+export interface OrderAlertDetail {
+  rid: string;
+  orderId: string;
+  count: number;
+  title: string;
+  body: string;
+  url: string;
+}
+
+function buildOrdersUrl(rest: Restaurant | null | undefined, orderId?: string): string {
+  const slug = String(rest?.slug || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^\/+|\/+$/g, '');
+  const base = slug && !slug.includes('/') ? `/${encodeURIComponent(slug)}/dashboard/orders` : '/dashboard/orders';
+  return orderId ? `${base}?order=${encodeURIComponent(orderId)}` : base;
+}
+
+function summarizeOrderItems(order: Order | undefined): string {
+  const items = Array.isArray(order?.items) ? order!.items : [];
+  const parts = items
+    .slice(0, 3)
+    .map((it) => {
+      const name = String(it?.n || '').trim();
+      const qty = Number(it?.q || 1);
+      return name ? (qty > 1 ? `${name} ×${qty}` : name) : '';
+    })
+    .filter(Boolean);
+  if (parts.length === 0) return '';
+  return items.length > 3 ? `${parts.join('، ')} +${items.length - 3}` : parts.join('، ');
+}
+
+/**
+ * How a newly detected order should be announced on this page.
+ * - sound: ring the bell (3 strikes, once)
+ * - popup: in-page order card (dashboard of the same menu)
+ * - osNotification: local system notification (fallback when server push is not active)
+ * - osSilent: that notification makes no sound
+ */
+export interface OrderAnnounceOptions {
+  sound?: boolean;
+  popup?: boolean;
+  osNotification?: boolean;
+  osSilent?: boolean;
+  silentBaselineOnly?: boolean;
+  /** @deprecated kept for older call sites */
+  isDashboardRoute?: boolean;
+}
+
 export function checkAndNotifyPendingOrders(
   ownerRid: string,
   showToast: (msg: string) => void,
-  opts?: { isDashboardRoute?: boolean; silentBaselineOnly?: boolean }
+  opts?: OrderAnnounceOptions
 ): Order[] {
   const rid = String(ownerRid || '').trim();
   if (!rid) return [];
@@ -314,57 +363,71 @@ export function checkAndNotifyPendingOrders(
   const addonsState = buildDefaultAddons(rest || undefined);
   const bellAllowed = !addonsState.audioBell?.mutedByUser && addonsState.audioBell?.enabled !== false;
 
-  if (bellAllowed) {
-    playBellTone(addonsState.audioBell?.tone || 'bell');
-  }
+  // Defaults keep the old behaviour for callers that pass nothing.
+  const wantSound = opts?.sound ?? true;
+  const wantPopup = opts?.popup ?? Boolean(opts?.isDashboardRoute);
+  const wantOs = opts?.osNotification ?? true;
 
-  try {
-    if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
-      navigator.vibrate([180, 110, 180, 110, 180]);
+  if (wantSound && bellAllowed) {
+    playBellTone(addonsState.audioBell?.tone || 'bell');
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+        navigator.vibrate([180, 110, 180, 110, 180]);
+      }
+    } catch {
+      // ignore unsupported vibration API
     }
-  } catch {
-    // ignore unsupported vibration API
   }
 
   const latest = toNotify[0];
   const seqVal = latest?.orderSeq || latest?.seq;
   const seqLabel = seqVal ? `#${seqVal}` : `#${String(latest?.id || '').slice(-6).toUpperCase()}`;
-
-  showToast(
+  const restTitle = String(rest?.n || 'Menu Plus').trim() || 'Menu Plus';
+  const rawTotal = Number(latest?.tot ?? latest?.total ?? 0);
+  const currency = String(rest?.currency || 'IQD').toUpperCase() === 'USD' ? '$' : 'د.ع';
+  const totalFormatted =
+    Number.isFinite(rawTotal) && rawTotal > 0 ? `${rawTotal.toLocaleString('en-US')} ${currency}` : '';
+  const orderTypeLabel =
+    latest?.type === 'table'
+      ? `طاولة ${latest.table || ''}`.trim()
+      : latest?.type === 'pickup'
+      ? 'استلام'
+      : 'توصيل';
+  const itemsLabel = summarizeOrderItems(latest);
+  const body = [orderTypeLabel, totalFormatted, itemsLabel].filter(Boolean).join(' • ');
+  const title =
     toNotify.length === 1
-      ? `وصل طلب جديد (${seqLabel})`
-      : `وصلت ${toNotify.length} طلبات جديدة`
-  );
+      ? `🔔 طلب ${seqLabel} — ${restTitle}`
+      : `🔔 ${toNotify.length} طلبات جديدة — ${restTitle}`;
+  const orderId = String(latest?.id || '');
 
-  if (rest?.appNotificationsEnabled !== false) {
-    const restTitle = String(rest?.n || 'Menu Plus').trim() || 'Menu Plus';
-    const customerName = String(latest?.name || '').trim() || 'زبون';
-    const rawTotal = Number(latest?.tot ?? latest?.total ?? 0);
-    const currency = String(rest?.currency || 'IQD').toUpperCase() === 'USD' ? '$' : 'د.ع';
-    const totalFormatted =
-      Number.isFinite(rawTotal) && rawTotal > 0 ? `${rawTotal.toLocaleString('en-US')} ${currency}` : '';
-    const orderTypeLabel =
-      latest?.type === 'table'
-        ? `طاولة ${latest.table || ''}`.trim()
-        : latest?.type === 'pickup'
-        ? 'استلام من المطعم'
-        : 'توصيل';
-
-    const notifTitle =
-      toNotify.length === 1
-        ? `🔔 طلب جديد ${seqLabel} — ${restTitle}`
-        : `🔔 وصلت ${toNotify.length} طلبات جديدة — ${restTitle}`;
-    const notifBody =
-      toNotify.length === 1
-        ? `${customerName} • ${orderTypeLabel}${totalFormatted ? ` • ${totalFormatted}` : ''}`
-        : `أحدث طلب ${seqLabel} من ${customerName}${totalFormatted ? ` • ${totalFormatted}` : ''}`;
-
-    void showOrderOsNotification({
-      orderId: String(latest?.id || ''),
+  if (wantPopup && typeof window !== 'undefined') {
+    const detail: OrderAlertDetail = {
       rid,
-      title: notifTitle,
-      body: notifBody,
-      url: '/dashboard/orders',
+      orderId,
+      count: toNotify.length,
+      title,
+      body,
+      url: buildOrdersUrl(rest, toNotify.length === 1 ? orderId : undefined),
+    };
+    window.dispatchEvent(new CustomEvent<OrderAlertDetail>('menuplus_order_alert', { detail }));
+  } else {
+    showToast(
+      toNotify.length === 1
+        ? `وصل طلب جديد (${seqLabel}) — ${restTitle}`
+        : `وصلت ${toNotify.length} طلبات جديدة — ${restTitle}`
+    );
+  }
+
+  if (wantOs) {
+    void showOrderOsNotification({
+      orderId,
+      rid,
+      menuName: restTitle,
+      title,
+      body,
+      silent: Boolean(opts?.osSilent),
+      url: buildOrdersUrl(rest, orderId),
     });
   }
 

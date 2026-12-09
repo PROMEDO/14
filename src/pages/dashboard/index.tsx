@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { AppLogo } from '../../components/AppLogo';
 import { AjaxConfirmModal } from '../../components/AjaxConfirmModal';
+import { OrderArrivalPopup } from '../../components/OrderArrivalPopup';
 import { PauseVisibilityModal } from '../../components/PauseVisibilityModal';
 import { BranchSwitcherModal } from '../../components/BranchSwitcherModal';
 import {
@@ -823,6 +824,8 @@ const DashboardShell: React.FC = () => {
           </div>
         )}
       </main>
+
+      <OrderArrivalPopup />
 
       <AjaxConfirmModal
         dialog={ajaxDialog}

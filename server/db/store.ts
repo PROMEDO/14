@@ -26,6 +26,7 @@ const RESERVED_PREFIXES = [
   'user_sessions/',
   'telegram_users_db/',
   'web_push_subs/',
+  'web_push_expiry_sent/',
   'settings/telegram_config',
   'settings/telegram_poll_state',
   'settings/visitor_analytics_internal',

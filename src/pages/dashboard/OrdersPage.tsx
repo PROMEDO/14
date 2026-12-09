@@ -8,6 +8,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import { motion, useReducedMotion } from 'motion/react';
 import {
+  BellOff,
   CalendarClock,
   Check,
   CheckCheck,
@@ -29,6 +30,7 @@ import {
 import { Order } from '../../types';
 import { copyTextReliable, formatNumber, waLink } from '../../utils/storage';
 import { useDashboard } from './DashboardContext';
+import '../../styles/order-alerts.css';
 import { dashModalMotion, dashRowMotion, dashSectionMotion } from '../../utils/dashboardMotion';
 
 function formatOrderDayAndTime(order: Order): string {
@@ -306,9 +308,49 @@ export const OrdersPage: React.FC = () => {
     handleDeleteOrder,
     handleCompleteAllOrders,
     showToast,
+    pushSupported,
+    pushDevices,
+    openSettingsSection,
   } = useDashboard();
 
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+
+  // Opened from a notification or the in-page alert: …/dashboard/orders?order=<id> → show that order.
+  const [wantedOrderId, setWantedOrderId] = useState<string | null>(() =>
+    typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('order')
+  );
+  useEffect(() => {
+    const pick = (rawUrl: unknown) => {
+      try {
+        const id = new URL(String(rawUrl || ''), window.location.origin).searchParams.get('order');
+        if (id) setWantedOrderId(id);
+      } catch {
+        // ignore bad URLs
+      }
+    };
+    const onOpenOrders = (event: Event) => pick((event as CustomEvent<{ url?: string }>).detail?.url);
+    const onSwMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'MENUPLUS_NAVIGATE_ORDERS') pick(event.data.url);
+    };
+    window.addEventListener('menuplus_open_orders', onOpenOrders);
+    navigator.serviceWorker?.addEventListener('message', onSwMessage);
+    return () => {
+      window.removeEventListener('menuplus_open_orders', onOpenOrders);
+      navigator.serviceWorker?.removeEventListener('message', onSwMessage);
+    };
+  }, []);
+  useEffect(() => {
+    if (!wantedOrderId || !allOrders.some((o) => o.id === wantedOrderId)) return;
+    setSelectedOrderId(wantedOrderId);
+    setWantedOrderId(null);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('order')) {
+      url.searchParams.delete('order');
+      window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+  }, [allOrders, wantedOrderId]);
+
+  const noPushDevices = pushSupported && Array.isArray(pushDevices) && pushDevices.length === 0;
   const [statusPickerOrderId, setStatusPickerOrderId] = useState<string | null>(null);
   const [visibleLimit, setVisibleLimit] = useState(50);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
@@ -358,6 +400,19 @@ export const OrdersPage: React.FC = () => {
 
   return (
     <div className="mp-page-container">
+      {noPushDevices && (
+        <button
+          type="button"
+          className="mp-push-warning"
+          onClick={() => openSettingsSection('orders')}
+        >
+          <BellOff size={18} />
+          <span>
+            <strong>لا يوجد جهاز يستلم إشعارات الطلبات</strong>
+            <small>اضغط هنا لتفعيلها على هذا الجهاز من الإعدادات</small>
+          </span>
+        </button>
+      )}
       <motion.div
         className="mp-orders-toolbar"
         {...dashSectionMotion(prefersReducedMotion, 0)}

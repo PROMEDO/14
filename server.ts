@@ -114,11 +114,18 @@ import {
   resolveRestaurantPwaIcon,
 } from './server/pwa-icon.ts';
 import {
+  addPushSubscriptionRid,
   ensureWebPushVapidKeys,
   getWebPushPublicKey,
+  listPushDevicesForRid,
+  pushDeviceIdForEndpoint,
+  removePushDeviceRid,
   removePushSubscription,
+  removePushSubscriptionRid,
+  runSubscriptionExpiryPushCheck,
   sendOrderWebPushNotifications,
-  upsertPushSubscription,
+  sendTestWebPush,
+  setPushRidMuted,
 } from './server/web-push.ts';
 import {
   createSubdomainRouter,
@@ -4520,23 +4527,16 @@ app.post('/api/pwa/push-subscribe', publicWriteRateLimiter, async (req, res) => 
     if (!ses) {
       return res.status(401).json({ ok: false, error: 'يرجى تسجيل الدخول لتفعيل الإشعارات.' });
     }
-    const allData = await readAll(false);
-    let ownedRids: string[] = [];
-    if (ses.admin) {
-      for (const k of Object.keys(allData)) {
-        if (k.startsWith('restaurants/') && !k.slice('restaurants/'.length).includes('/')) {
-          ownedRids.push(k.slice('restaurants/'.length));
-        }
-      }
-    } else {
-      const ownerRid = ses.personalRid || ses.rid;
-      ownedRids = Array.from(getOwnedPartnerRids(allData, ownerRid, ses));
+    const rid = String(req.body?.rid || '').trim();
+    const access = await resolvePushRidAccess(req, rid);
+    if (!access.ok) {
+      return res.status(access.status).json({ ok: false, error: access.error });
     }
 
     const sub = req.body?.subscription || {};
-    const result = await upsertPushSubscription({
+    const result = await addPushSubscriptionRid({
       subscription: sub,
-      ownedRids,
+      rid,
       accountId: ses.accountId,
       userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : '',
     });
@@ -4544,18 +4544,25 @@ app.post('/api/pwa/push-subscribe', publicWriteRateLimiter, async (req, res) => 
     if (!result.ok) {
       return res.status(400).json({ ok: false, error: result.error || 'بيانات الاشتراك غير صالحة' });
     }
-    return res.json({ ok: true, id: result.id, ownedCount: ownedRids.length });
+    return res.json({ ok: true, id: result.id, muted: Boolean(result.muted) });
   } catch (err: unknown) {
     console.error('[POST /api/pwa/push-subscribe] Error:', formatStoreError(err));
     return res.status(500).json({ ok: false, error: 'Push subscribe failed' });
   }
 });
 
+/**
+ * Removes one menu from this device (logout), or the whole device when no rid
+ * is given. Knowing the endpoint is the capability: it never leaves the device.
+ */
 app.post('/api/pwa/push-unsubscribe', publicWriteRateLimiter, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   try {
     const endpoint = String(req.body?.endpoint || '').trim();
-    if (endpoint) {
+    const rid = String(req.body?.rid || '').trim();
+    if (endpoint && rid) {
+      await removePushSubscriptionRid(endpoint, rid);
+    } else if (endpoint) {
       await removePushSubscription(endpoint);
     }
     return res.json({ ok: true });
@@ -4563,6 +4570,109 @@ app.post('/api/pwa/push-unsubscribe', publicWriteRateLimiter, async (req, res) =
     return res.json({ ok: false });
   }
 });
+
+/** Devices receiving this menu's notifications (+ whether this device is one). */
+app.post('/api/pwa/push-devices', publicWriteRateLimiter, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const rid = String(req.body?.rid || '').trim();
+    const access = await resolvePushRidAccess(req, rid);
+    if (!access.ok) {
+      return res.status(access.status).json({ ok: false, error: access.error });
+    }
+    const endpoint = String(req.body?.endpoint || '').trim();
+    const currentId = endpoint ? pushDeviceIdForEndpoint(endpoint) : '';
+    const devices = await listPushDevicesForRid(rid);
+    return res.json({
+      ok: true,
+      devices: devices.map((d) => ({ ...d, current: Boolean(currentId && d.id === currentId) })),
+    });
+  } catch (err: unknown) {
+    console.error('[POST /api/pwa/push-devices] Error:', formatStoreError(err));
+    return res.status(500).json({ ok: false, error: 'تعذر جلب الأجهزة' });
+  }
+});
+
+app.post('/api/pwa/push-device-remove', publicWriteRateLimiter, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const rid = String(req.body?.rid || '').trim();
+    const deviceId = String(req.body?.deviceId || '').trim().slice(0, 64);
+    const access = await resolvePushRidAccess(req, rid);
+    if (!access.ok) {
+      return res.status(access.status).json({ ok: false, error: access.error });
+    }
+    const removed = await removePushDeviceRid(deviceId, rid);
+    return res.json({ ok: removed });
+  } catch (err: unknown) {
+    console.error('[POST /api/pwa/push-device-remove] Error:', formatStoreError(err));
+    return res.status(500).json({ ok: false, error: 'تعذر إزالة الجهاز' });
+  }
+});
+
+/** Per-device on/off for one menu (the device stays subscribed). */
+app.post('/api/pwa/push-mute', publicWriteRateLimiter, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const rid = String(req.body?.rid || '').trim();
+    const endpoint = String(req.body?.endpoint || '').trim();
+    const access = await resolvePushRidAccess(req, rid);
+    if (!access.ok) {
+      return res.status(access.status).json({ ok: false, error: access.error });
+    }
+    const result = await setPushRidMuted(endpoint, rid, req.body?.muted === true);
+    return res.status(result.ok ? 200 : 400).json(result);
+  } catch (err: unknown) {
+    console.error('[POST /api/pwa/push-mute] Error:', formatStoreError(err));
+    return res.status(500).json({ ok: false, error: 'تعذر حفظ الإعداد' });
+  }
+});
+
+/** Sends a real push to this device after a short delay (time to close the app). */
+app.post('/api/pwa/push-test', publicWriteRateLimiter, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const rid = String(req.body?.rid || '').trim();
+    const endpoint = String(req.body?.endpoint || '').trim();
+    const access = await resolvePushRidAccess(req, rid);
+    if (!access.ok) {
+      return res.status(access.status).json({ ok: false, error: access.error });
+    }
+    const delayMs = Math.min(Math.max(Number(req.body?.delayMs) || 0, 0), 10_000);
+    if (delayMs > 0) {
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+    const result = await sendTestWebPush(endpoint, access.rest, rid);
+    return res.status(result.ok ? 200 : 400).json(result);
+  } catch (err: unknown) {
+    console.error('[POST /api/pwa/push-test] Error:', formatStoreError(err));
+    return res.status(500).json({ ok: false, error: 'تعذر إرسال الإشعار التجريبي' });
+  }
+});
+
+async function resolvePushRidAccess(
+  req: Request,
+  rid: string
+): Promise<
+  | { ok: true; rest: Record<string, unknown> | undefined }
+  | { ok: false; status: number; error: string }
+> {
+  const ses = req.authSession;
+  if (!ses) return { ok: false, status: 401, error: 'يرجى تسجيل الدخول لتفعيل الإشعارات.' };
+  if (!rid) return { ok: false, status: 400, error: 'لم يتم تحديد المنيو.' };
+  const allData = await readAll(false);
+  const rest = allData[`restaurants/${rid}`] as Record<string, unknown> | undefined;
+  if (!rest || typeof rest !== 'object') {
+    return { ok: false, status: 404, error: 'المنيو غير موجود.' };
+  }
+  if (!ses.admin) {
+    const owned = getOwnedPartnerRids(allData, ses.personalRid || ses.rid, ses);
+    if (!owned.has(rid)) {
+      return { ok: false, status: 403, error: 'غير مصرح بإشعارات هذا المنيو.' };
+    }
+  }
+  return { ok: true, rest: { ...rest, id: rid } };
+}
 
 function normalizeCustomerLoyaltyPhone(raw: unknown): string {
   const digits = String(raw || '').replace(/[\s\-()+]/g, '').replace(/[^\d]/g, '');
@@ -5122,6 +5232,16 @@ async function startServer() {
     ensureWebPushVapidKeys().catch((err) => {
       console.warn('[WebPush] Failed to initialize VAPID keys:', err);
     });
+    const runExpiryPushCheck = async () => {
+      try {
+        const { items } = await readPrefixFromStore<Record<string, unknown>>('restaurants/');
+        await runSubscriptionExpiryPushCheck(items);
+      } catch (err) {
+        console.warn('[WebPush expiry] check failed:', err instanceof Error ? err.message : err);
+      }
+    };
+    setTimeout(() => void runExpiryPushCheck(), 5 * 60_000).unref?.();
+    setInterval(() => void runExpiryPushCheck(), 60 * 60_000).unref?.();
     migrateMediaToPersistentStorage()
       .then(({ copied, backedUp, dir }) =>
         console.log(`[MEDIA] Uploads folder: ${dir} (recovered ${copied} file(s), backed up ${backedUp} to the database)`)
