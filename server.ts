@@ -4766,6 +4766,47 @@ app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
 
 const ASSET_EXTENSION_RE = /\.(?:js|mjs|css|map|png|jpe?g|webp|gif|svg|ico|woff2?|ttf|otf|eot|json|txt|xml)$/i;
 
+// 5.5. Dedicated admin host: admin.menuplus.io serves the platform admin panel only,
+// and /admin on the main domain moves there. Cookies are shared on .menuplus.io,
+// so an admin session carries across both hosts.
+const ADMIN_HOST = `admin.${BASE_DOMAIN}`;
+const ADMIN_HOST_PAGE_RE = /^\/(?:admin(?:\/.*)?|login|forgot)$/i;
+
+app.use((req, res, next) => {
+  if (
+    (req.method !== 'GET' && req.method !== 'HEAD') ||
+    req.path.startsWith('/api/') ||
+    req.path.startsWith('/assets/') ||
+    req.path.startsWith('/uploads/') ||
+    req.path.startsWith('/@') ||
+    req.path.startsWith('/node_modules/') ||
+    ASSET_EXTENSION_RE.test(req.path)
+  ) {
+    return next();
+  }
+
+  const host = extractEffectiveHostname(req);
+  const query = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '';
+
+  if (host === ADMIN_HOST) {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    const cleanPath = req.path.replace(/\/+$/, '') || '/';
+    if (cleanPath === '/') {
+      return res.redirect(302, `/admin/home${query}`);
+    }
+    if (ADMIN_HOST_PAGE_RE.test(cleanPath)) {
+      return next();
+    }
+    return res.redirect(302, `https://${BASE_DOMAIN}${req.path}${query}`);
+  }
+
+  if ((host === BASE_DOMAIN || host === `www.${BASE_DOMAIN}`) && /^\/admin(?:\/|$)/i.test(req.path)) {
+    return res.redirect(301, `https://${ADMIN_HOST}${req.path}${query}`);
+  }
+
+  return next();
+});
+
 // 6. Subdomain interception + Vite middleware (dev) or static dist/ + SPA fallback (prod)
 app.use(subdomainMiddleware());
 

@@ -94,6 +94,23 @@ declare global {
   }
 }
 
+function isAdminHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  return /^admin\./i.test(window.location.hostname);
+}
+
+function isAdminHostPage(page: ParsedRoute['page']): boolean {
+  return page === 'admin' || page === 'login' || page === 'forgot' || page === 'not_found';
+}
+
+/** On admin.menuplus.io, anything other than the admin panel lives on the main domain. */
+function leaveAdminHostIfNeeded(parsed: ParsedRoute, search: string): boolean {
+  if (!isAdminHost() || isAdminHostPage(parsed.page)) return false;
+  const mainHost = window.location.hostname.replace(/^admin\./i, '');
+  window.location.assign(`${window.location.protocol}//${mainHost}${parsed.path}${search || ''}`);
+  return true;
+}
+
 function routesEqual(a: ParsedRoute, b: ParsedRoute): boolean {
   if (a === b) return true;
   if (a.page !== b.page || a.path !== b.path) return false;
@@ -309,6 +326,12 @@ export default function App() {
   const applyGuardedRoute = useCallback(
     (pathname: string, search: string, options: { isInitial?: boolean; replaceUrl?: boolean } = {}) => {
       const parsed = parsePathRoute(pathname);
+      if (parsed.page === 'home' && isAdminHost()) {
+        window.history.replaceState(null, '', `/admin/home${search || ''}`);
+        setRouteIfChanged(parsePathRoute('/admin/home'));
+        return;
+      }
+      if (leaveAdminHostIfNeeded(parsed, search)) return;
       if (parsed.page === 'menu' && isMenuRouteOnActiveSubdomain(parsed.restaurantId, subdomainRestaurantId)) {
         if (typeof window !== 'undefined') window.__MENUPLUS_NOT_FOUND__ = false;
         const rootUrl = `/${search || ''}`;
@@ -1011,6 +1034,7 @@ export default function App() {
       const normalized = normalizeRouteTarget(target);
       const [nextPathname, nextQuery] = normalized.split('?');
       const parsed = parsePathRoute(nextPathname);
+      if (leaveAdminHostIfNeeded(parsed, nextQuery ? `?${nextQuery}` : '')) return;
       if (parsed.page === 'menu' && isMenuRouteOnActiveSubdomain(parsed.restaurantId, subdomainRestaurantId)) {
         const rootUrl = `/${nextQuery ? `?${nextQuery}` : ''}`;
         const currentFull = `${window.location.pathname}${window.location.search}`;
@@ -1164,6 +1188,10 @@ export default function App() {
 
     await logoutFromServer('all');
     setSessionState(null);
+    if (isAdminHost()) {
+      window.location.href = '/login';
+      return;
+    }
     if (typeof window !== 'undefined') {
       if (window.location.pathname === '/') {
         window.location.reload();
