@@ -380,6 +380,17 @@ export default function App() {
         return;
       }
 
+      // An admin opening a store dashboard arrives here from admin.menuplus.io: the session cached on this
+      // domain can be stale (no store selected), so wait for the server session before redirecting anywhere.
+      if (
+        options.isInitial &&
+        !initialSyncDoneRef.current &&
+        curSession?.admin &&
+        (parsed.page === 'dashboard' || parsed.page === 'onboard')
+      ) {
+        return;
+      }
+
       // PWA standalone launch: send user directly into dashboard (preserving last active branch)
       const isPwaSource =
         typeof window !== 'undefined' &&

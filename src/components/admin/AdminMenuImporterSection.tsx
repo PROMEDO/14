@@ -51,6 +51,7 @@ import {
   uploadMenuImportJobChunkApi,
 } from '../../utils/adminApi';
 import {
+  getImpersonationDashboardPath,
   impersonateWithServer,
   isValidUploadImageFile,
   logActivity,
@@ -696,7 +697,7 @@ export const AdminMenuImporterSection: React.FC<AdminMenuImporterSectionProps> =
           menuLoggedOut: false,
         });
         setActionTarget(null);
-        onNavigate('/dashboard/home');
+        onNavigate(getImpersonationDashboardPath(rid));
       } catch (err: unknown) {
         showToast(err instanceof Error ? err.message : 'تعذر فتح لوحة التحكم الكاملة للمنيو');
       } finally {

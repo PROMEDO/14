@@ -49,6 +49,7 @@ import {
 import {
   formatNumber,
   getExpiryDetails,
+  getImpersonationDashboardPath,
   impersonateWithServer,
   logActivity,
   setSession,
@@ -695,7 +696,8 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
         admin: true,
         menuLoggedOut: false,
       });
-      onNavigate('/dashboard/home');
+      const knownSlug = records.find((a) => a.rid === rid)?.slug;
+      onNavigate(getImpersonationDashboardPath(rid, knownSlug));
     } finally {
       setImpersonatingRid(null);
     }

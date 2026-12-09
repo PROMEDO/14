@@ -29,7 +29,7 @@ import {
   isValidSixCharCode,
   sanitizeSlug,
 } from './businessDefaults';
-import { isAdminPanelPath, isDashboardPath, parsePathRoute } from './router';
+import { getDashboardTabPath, isAdminPanelPath, isDashboardPath, parsePathRoute } from './router';
 import { DEFAULT_MOTION_CONFIG, syncDashboardMotionFromSite } from './dashboardMotion';
 
 export function today(): string {
@@ -4169,6 +4169,16 @@ export async function impersonateWithServer(targetRid: string | null): Promise<{
     await syncFromServer(true).catch(() => false);
   }
   return { ok: true, session: normalized };
+}
+
+/**
+ * Dashboard home link of a specific store, carrying its slug (`/<slug>/dashboard/home`).
+ * The slug matters when the admin panel runs on admin.menuplus.io: the dashboard opens on the
+ * main domain, whose locally cached session may still point at another store (or none).
+ */
+export function getImpersonationDashboardPath(rid: string, fallbackSlug?: string): string {
+  const slug = getSlugForRestaurantId(rid) || sanitizeSlug(String(fallbackSlug || ''));
+  return getDashboardTabPath('home', slug ? undefined : rid, slug || undefined);
 }
 
 export async function logoutFromServer(
