@@ -334,7 +334,7 @@ export function getMainSiteOrigin(site?: Partial<SiteSettings> | null): string {
     return `${protocol}//localhost${port}`;
   }
   const hasBootSub = Boolean((window as { __MENUPLUS_SUBDOMAIN__?: { subdomain?: string } }).__MENUPLUS_SUBDOMAIN__?.subdomain);
-  if (hasBootSub || detectClientSubdomain(site)) {
+  if (hasBootSub || detectClientSubdomain(site) || host.startsWith('admin.')) {
     return `https://${baseDomain}`;
   }
   return window.location.origin;
@@ -344,7 +344,7 @@ export function getMainSiteUrl(path = '/', site?: Partial<SiteSettings> | null):
   const cleanPath = path.startsWith('/') ? path : `/${path}`;
   if (typeof window !== 'undefined') {
     const hasBootSub = Boolean((window as { __MENUPLUS_SUBDOMAIN__?: { subdomain?: string } }).__MENUPLUS_SUBDOMAIN__?.subdomain);
-    if (hasBootSub || detectClientSubdomain(site)) {
+    if (hasBootSub || detectClientSubdomain(site) || window.location.hostname.toLowerCase().startsWith('admin.')) {
       return `${getMainSiteOrigin(site)}${cleanPath}`;
     }
   }

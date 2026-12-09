@@ -28,7 +28,7 @@ import {
   isValidSixCharCode,
   sanitizeSlug,
 } from './businessDefaults';
-import { isDashboardPath, parsePathRoute } from './router';
+import { isAdminPanelPath, isDashboardPath, parsePathRoute } from './router';
 import { DEFAULT_MOTION_CONFIG, syncDashboardMotionFromSite } from './dashboardMotion';
 
 export function today(): string {
@@ -806,7 +806,7 @@ export function applyScopedTheme(pathname?: string) {
 
   let mode: 'light' | 'dark' = 'light';
   const curSite = getSite();
-  if (path.startsWith('/admin')) {
+  if (isAdminPanelPath(path)) {
     mode = resolveEffectiveThemeMode(curSite.adminThemeMode || 'light');
     applyShellBackdrop(curSite.adminBackdrop === 'liquid-image' ? 'liquid-image' : 'grid');
   } else if (isDashboardPath(path)) {

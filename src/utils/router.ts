@@ -212,7 +212,44 @@ export function getDashboardTabPath(tab: DashboardTabId, branchId?: string, menu
   return `/dashboard/${seg}`;
 }
 
+/** URL segment of each admin tab on admin.menuplus.io (home is the bare root). */
+const ADMIN_TAB_TO_HOST_SEGMENT: Record<AdminTabId, string> = {
+  home: '',
+  add_menu: 'add-menu',
+  partners: 'partners',
+  notes: 'notes',
+  reports: 'reports',
+  staff: 'staff',
+  home_editor: 'home-editor',
+  settings: 'settings',
+  database: 'database',
+  account: 'account',
+};
+
+/** True on the dedicated admin host (admin.menuplus.io). */
+export function isAdminHostname(hostname?: string): boolean {
+  const host = String(hostname ?? (typeof window !== 'undefined' ? window.location.hostname : ''))
+    .trim()
+    .toLowerCase();
+  return host.startsWith('admin.');
+}
+
+/** True when the path shows the admin panel: '/admin/*', or any page but login on the admin host. */
+export function isAdminPanelPath(pathname: string): boolean {
+  const path = String(pathname || '').toLowerCase();
+  if (path.startsWith('/admin')) return true;
+  if (!isAdminHostname()) return false;
+  return !/^\/(?:login|forgot)\/?$/.test(path);
+}
+
+/** Clean admin path used on the admin host: '/', '/partners', '/notes', ... */
+export function getAdminHostTabPath(tab: AdminTabId): string {
+  const seg = ADMIN_TAB_TO_HOST_SEGMENT[ADMIN_TABS.includes(tab) ? tab : 'home'];
+  return seg ? `/${seg}` : '/';
+}
+
 export function getAdminTabPath(tab: AdminTabId): string {
+  if (isAdminHostname()) return getAdminHostTabPath(tab);
   return `/admin/${ADMIN_TABS.includes(tab) ? tab : 'home'}`;
 }
 
@@ -319,6 +356,23 @@ export function parsePathRoute(pathname: string): ParsedRoute {
 
   const rootLower = root.toLowerCase();
   const subLower = sub.toLowerCase();
+
+  // admin.menuplus.io: '/' is the admin home and admin tabs live at the root ('/partners').
+  if (isAdminHostname()) {
+    if (!root) {
+      return { page: 'admin', tab: 'home', path: '/' };
+    }
+    if (rootLower === 'admin') {
+      if (segments.length > 2) return { page: 'not_found', path: clean };
+      const tab = resolveAdminTabStrict(subLower);
+      if (!tab) return { page: 'not_found', path: clean };
+      return { page: 'admin', tab, path: getAdminHostTabPath(tab) };
+    }
+    if (segments.length === 1 && rootLower !== 'login' && rootLower !== 'forgot') {
+      const tab = resolveAdminTabStrict(rootLower);
+      if (tab) return { page: 'admin', tab, path: getAdminHostTabPath(tab) };
+    }
+  }
 
   if (!root || (rootLower === 'home' && segments.length === 1)) {
     return { page: 'home', path: '/' };

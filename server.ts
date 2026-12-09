@@ -4770,7 +4770,32 @@ const ASSET_EXTENSION_RE = /\.(?:js|mjs|css|map|png|jpe?g|webp|gif|svg|ico|woff2
 // and /admin on the main domain moves there. Cookies are shared on .menuplus.io,
 // so an admin session carries across both hosts.
 const ADMIN_HOST = `admin.${BASE_DOMAIN}`;
-const ADMIN_HOST_PAGE_RE = /^\/(?:admin(?:\/.*)?|login|forgot)$/i;
+// Admin tabs served at the root of the admin host ('/partners' etc.); '/' is the admin home.
+const ADMIN_HOST_TAB_SEGMENTS = new Set([
+  'home',
+  'add-menu',
+  'add_menu',
+  'menu-importer',
+  'import-menu',
+  'partners',
+  'accounts',
+  'notes',
+  'reports',
+  'staff',
+  'home-editor',
+  'home_editor',
+  'plans',
+  'settings',
+  'database',
+  'db',
+  'account',
+]);
+
+/** Clean admin-host path for an old '/admin/<tab>' path: '/admin/home' -> '/', '/admin/partners' -> '/partners'. */
+function toAdminHostPath(adminPath: string): string {
+  const tab = adminPath.replace(/^\/admin\/?/i, '').replace(/\/+$/, '');
+  return !tab || tab.toLowerCase() === 'home' ? '/' : `/${tab}`;
+}
 
 app.use((req, res, next) => {
   if (
@@ -4792,20 +4817,33 @@ app.use((req, res, next) => {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     const cleanPath = req.path.replace(/\/+$/, '') || '/';
     const isAdminSession = Boolean(req.authSession?.admin);
-    if (cleanPath === '/') {
-      return res.redirect(302, isAdminSession ? `/admin/home${query}` : '/login');
+
+    // Old links: /admin/partners -> /partners
+    if (/^\/admin(?:\/|$)/i.test(cleanPath)) {
+      return res.redirect(301, `${toAdminHostPath(cleanPath)}${query}`);
     }
-    if (/^\/admin(?:\/|$)/i.test(cleanPath) && !isAdminSession) {
-      return res.redirect(302, '/login');
-    }
-    if (ADMIN_HOST_PAGE_RE.test(cleanPath)) {
+    if (/^\/(?:login|forgot)$/i.test(cleanPath)) {
       return next();
     }
+
+    const seg = cleanPath === '/' ? 'home' : cleanPath.slice(1).toLowerCase();
+    if (!seg.includes('/') && ADMIN_HOST_TAB_SEGMENTS.has(seg)) {
+      if (!isAdminSession) {
+        return res.redirect(302, '/login');
+      }
+      if (seg === 'home' && cleanPath !== '/') {
+        return res.redirect(301, `/${query}`);
+      }
+      // Serve the admin page: the SPA handler checks access on the internal /admin/<tab> path.
+      req.url = `/admin/${seg}${query}`;
+      return next();
+    }
+
     return res.redirect(302, `https://${BASE_DOMAIN}${req.path}${query}`);
   }
 
   if ((host === BASE_DOMAIN || host === `www.${BASE_DOMAIN}`) && /^\/admin(?:\/|$)/i.test(req.path)) {
-    return res.redirect(301, `https://${ADMIN_HOST}${req.path}${query}`);
+    return res.redirect(301, `https://${ADMIN_HOST}${toAdminHostPath(req.path)}${query}`);
   }
 
   return next();

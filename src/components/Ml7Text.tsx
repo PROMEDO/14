@@ -8,7 +8,7 @@
 import React, { useRef } from 'react';
 import { motion, useInView, useReducedMotion } from 'motion/react';
 import { isLowEndDevice } from '../utils/dashboardMotion';
-import { isDashboardPath } from '../utils/router';
+import { isAdminPanelPath, isDashboardPath } from '../utils/router';
 
 interface Ml7TextProps {
   text: string;
@@ -40,7 +40,7 @@ export const Ml7Text: React.FC<Ml7TextProps> = ({
   const skipHeavyWordSpin =
     Boolean(prefersReducedMotion) ||
     isLowEndDevice() ||
-    currentPath.startsWith('/admin') ||
+    isAdminPanelPath(currentPath) ||
     isDashboardPath(currentPath);
   const isInView = useInView(containerRef, { once: true, amount: 0.05 });
   const cleanText = String(text || '').trim();

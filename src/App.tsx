@@ -34,7 +34,10 @@ import { syncDashboardMotionFromSite } from './utils/dashboardMotion';
 import {
   AdminTabId,
   ParsedRoute,
+  getAdminHostTabPath,
+  getAdminTabPath,
   getDashboardTabPath,
+  isAdminHostname,
   isDashboardPath,
   migrateLegacyHashToPath,
   normalizeRouteTarget,
@@ -94,21 +97,40 @@ declare global {
   }
 }
 
-function isAdminHost(): boolean {
-  if (typeof window === 'undefined') return false;
-  return /^admin\./i.test(window.location.hostname);
-}
+const isAdminHost = (): boolean => isAdminHostname();
 
 function isAdminHostPage(page: ParsedRoute['page']): boolean {
   return page === 'admin' || page === 'login' || page === 'forgot' || page === 'not_found';
 }
 
-/** On admin.menuplus.io, anything other than the admin panel lives on the main domain. */
+/** The live main domain (menuplus.io / www), where the admin panel must not be shown. */
+function isMainProductionHost(): boolean {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname.toLowerCase();
+  return host === 'menuplus.io' || host === 'www.menuplus.io';
+}
+
+/**
+ * Keeps the admin panel on admin.menuplus.io and everything else on the main domain.
+ * Returns true when it started a full-page move to the other host.
+ */
 function leaveAdminHostIfNeeded(parsed: ParsedRoute, search: string): boolean {
-  if (!isAdminHost() || isAdminHostPage(parsed.page)) return false;
-  const mainHost = window.location.hostname.replace(/^admin\./i, '');
-  window.location.assign(`${window.location.protocol}//${mainHost}${parsed.path}${search || ''}`);
-  return true;
+  if (typeof window === 'undefined') return false;
+  if (isAdminHost()) {
+    if (isAdminHostPage(parsed.page)) return false;
+    const mainHost = window.location.hostname.replace(/^admin\./i, '');
+    window.location.assign(`${window.location.protocol}//${mainHost}${parsed.path}${search || ''}`);
+    return true;
+  }
+  if (parsed.page === 'admin' && isMainProductionHost()) {
+    window.location.assign(`https://admin.menuplus.io${getAdminHostTabPath(parsed.tab)}${search || ''}`);
+    return true;
+  }
+  return false;
+}
+
+function adminHomeRoute(): ParsedRoute {
+  return { page: 'admin', tab: 'home', path: getAdminTabPath('home') };
 }
 
 function routesEqual(a: ParsedRoute, b: ParsedRoute): boolean {
@@ -326,11 +348,6 @@ export default function App() {
   const applyGuardedRoute = useCallback(
     (pathname: string, search: string, options: { isInitial?: boolean; replaceUrl?: boolean } = {}) => {
       const parsed = parsePathRoute(pathname);
-      if (parsed.page === 'home' && isAdminHost()) {
-        window.history.replaceState(null, '', `/admin/home${search || ''}`);
-        setRouteIfChanged(parsePathRoute('/admin/home'));
-        return;
-      }
       if (leaveAdminHostIfNeeded(parsed, search)) return;
       if (parsed.page === 'menu' && isMenuRouteOnActiveSubdomain(parsed.restaurantId, subdomainRestaurantId)) {
         if (typeof window !== 'undefined') window.__MENUPLUS_NOT_FOUND__ = false;
@@ -370,8 +387,9 @@ export default function App() {
 
       if (parsed.page === 'home' && !parsed.scrollSection && !parsed.infoPage && !window.__MENUPLUS_SUBDOMAIN__ && isPwaSource) {
         if (curSession?.admin && curSession.menuLoggedOut && !curSession.rid) {
-          window.history.replaceState(null, '', '/admin/home');
-          setRouteIfChanged({ page: 'admin', tab: 'home', path: '/admin/home' });
+          if (leaveAdminHostIfNeeded(adminHomeRoute(), '')) return;
+    window.history.replaceState(null, '', getAdminTabPath('home'));
+          setRouteIfChanged(adminHomeRoute());
           return;
         }
         if (curSession?.rid) {
@@ -423,14 +441,16 @@ export default function App() {
           // ignore storage errors
         }
         if (curSession.admin && (!curSession.rid || curSession.menuLoggedOut) && !targetDashUrl) {
-          window.history.replaceState(null, '', '/admin/home');
-          setRouteIfChanged({ page: 'admin', tab: 'home', path: '/admin/home' });
+          if (leaveAdminHostIfNeeded(adminHomeRoute(), '')) return;
+    window.history.replaceState(null, '', getAdminTabPath('home'));
+          setRouteIfChanged(adminHomeRoute());
           return;
         }
         const rid = (curSession.rid || curSession.personalRid || '') as string;
         if (curSession.admin && !rid) {
-          window.history.replaceState(null, '', '/admin/home');
-          setRouteIfChanged({ page: 'admin', tab: 'home', path: '/admin/home' });
+          if (leaveAdminHostIfNeeded(adminHomeRoute(), '')) return;
+    window.history.replaceState(null, '', getAdminTabPath('home'));
+          setRouteIfChanged(adminHomeRoute());
           return;
         }
         const curR = rid === 'demo' ? ({ done: 1 } as Restaurant) : getItem<Restaurant>(`restaurants/${rid}`);
@@ -489,8 +509,9 @@ export default function App() {
         !(parsed.page === 'dashboard' && parsed.menuSlug) &&
         ((curSession.menuLoggedOut && !curSession.rid) || (!curSession.rid && !curSession.personalRid))
       ) {
-        window.history.replaceState(null, '', '/admin/home');
-        setRouteIfChanged({ page: 'admin', tab: 'home', path: '/admin/home' });
+        if (leaveAdminHostIfNeeded(adminHomeRoute(), '')) return;
+    window.history.replaceState(null, '', getAdminTabPath('home'));
+        setRouteIfChanged(adminHomeRoute());
         return;
       }
 
@@ -1060,8 +1081,9 @@ export default function App() {
         !(parsed.page === 'dashboard' && parsed.menuSlug) &&
         ((curSession.menuLoggedOut && !curSession.rid) || (!curSession.rid && !curSession.personalRid))
       ) {
-        window.history.pushState(null, '', '/admin/home');
-        setRouteIfChanged({ page: 'admin', tab: 'home', path: '/admin/home' });
+        if (leaveAdminHostIfNeeded(adminHomeRoute(), '')) return;
+        window.history.pushState(null, '', getAdminTabPath('home'));
+        setRouteIfChanged(adminHomeRoute());
         window.scrollTo({ top: 0, behavior: 'auto' });
         return;
       }

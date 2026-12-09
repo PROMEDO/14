@@ -5,7 +5,7 @@
 
 
 import type { MotionSettingsConfig, SiteSettings } from '../types';
-import { isDashboardPath } from './router';
+import { isAdminPanelPath, isDashboardPath } from './router';
 
 export const DASH_EASE = [0.22, 1, 0.36, 1] as const;
 
@@ -560,7 +560,7 @@ export function detectMotionScopeFromPathname(pathname?: string): MotionScope {
       ? window.location.pathname
       : '';
   const path = String(raw || '').toLowerCase();
-  if (path.startsWith('/admin')) return 'admin';
+  if (isAdminPanelPath(path)) return 'admin';
   if (isDashboardPath(path)) return 'dashboard';
   return 'site';
 }
