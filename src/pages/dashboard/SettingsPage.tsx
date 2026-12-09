@@ -43,6 +43,7 @@ import {
   Send,
   Settings2,
   Share2,
+  Sparkles,
   ShoppingBag,
   Smartphone,
   Star,
@@ -58,7 +59,11 @@ import {
 import { CustomSubdomainPanel } from '../../components/CustomSubdomainPanel';
 import { MediaLibraryModal } from '../../components/MediaLibraryModal';
 import { TimePickerField } from '../../components/TimePickerField';
-import { fetchDashboardTelegramStatusApi } from '../../utils/adminApi';
+import {
+  fetchDashboardSubdomainApi,
+  fetchDashboardTelegramStatusApi,
+  type CustomSubdomainState,
+} from '../../utils/adminApi';
 import {
   MAX_PUBLIC_CUISINE_TAGS,
   RESTAURANT_CUISINE_TAGS,
@@ -392,7 +397,12 @@ export const SettingsPage: React.FC = () => {
   const previewSubdomainHost = subdomainEnabled
     ? `${restSlug || 'your-store'}.${baseDomain}`
     : `${baseDomain}/${restSlug || 'your-store'}`;
-  const menuUrl = resolvedPlan.perms.customSlug && restSlug ? `https://${previewSubdomainHost}` : liveMenuUrl;
+  // An active special link (cap.menuplus.io) is THE link everywhere; the old path only forwards to it.
+  const menuUrl = fullSubdomainUrl
+    ? fullSubdomainUrl
+    : resolvedPlan.perms.customSlug && restSlug
+    ? `https://${previewSubdomainHost}`
+    : liveMenuUrl;
   const menuUrlLabel = menuUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '');
 
   const openPreview = async () => {
@@ -405,6 +415,31 @@ export const SettingsPage: React.FC = () => {
   };
 
   const [linkSheetOpen, setLinkSheetOpen] = useState(false);
+
+  // Special link (cap.menuplus.io): the server says if the plan allows it and its state.
+  const [subState, setSubState] = useState<CustomSubdomainState | null>(null);
+  useEffect(() => {
+    if (!activeRid) return undefined;
+    let alive = true;
+    fetchDashboardSubdomainApi(activeRid)
+      .then((s) => alive && setSubState(s))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [activeRid, linkSheetOpen]);
+  const specialLinkActive = Boolean(subState?.subdomain) && subState?.status === 'active';
+  const specialLinkPending = Boolean(subState?.subdomain) && subState?.status !== 'active';
+  const showMagicLinkButton = subState?.allowed === true && !subState?.subdomain;
+  const oldPathLabel = subState?.pathUrl ? subState.pathUrl.replace(/^https?:\/\//i, '') : '';
+  const openSpecialLinkSheet = () => {
+    setLinkSheetOpen(true);
+    window.setTimeout(() => {
+      document
+        .querySelector('[data-testid="custom-subdomain-panel"]')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 320);
+  };
   const [slugDraft, setSlugDraft] = useState(restSlug);
   const [hasTypedSlug, setHasTypedSlug] = useState(false);
   const [slugFormatError, setSlugFormatError] = useState('');
@@ -1516,6 +1551,30 @@ export const SettingsPage: React.FC = () => {
             </button>
           )}
         </div>
+
+        {specialLinkActive && oldPathLabel && (
+          <div className="mp-s3-oldlink" dir="rtl">
+            <span>الرابط القديم</span>
+            <code dir="ltr">{oldPathLabel}</code>
+            <span>يعمل ويحوّل تلقائياً للرابط الجديد</span>
+          </div>
+        )}
+        {specialLinkPending && (
+          <div className="mp-s3-oldlink" dir="rtl">
+            <Loader2 size={13} className="animate-spin" />
+            <span>رابطك المميز {subState?.subdomain}.{subState?.baseDomain || baseDomain} قيد التجهيز…</span>
+          </div>
+        )}
+        {showMagicLinkButton && (
+          <button type="button" className="mp-magic-link-btn" onClick={openSpecialLinkSheet}>
+            <span className="mp-magic-link-glow" aria-hidden="true" />
+            <Sparkles size={17} />
+            <span className="mp-magic-link-text">
+              <strong>أنشئ رابطك المميز</strong>
+              <em dir="ltr">{(restSlug || 'name')}.{baseDomain}</em>
+            </span>
+          </button>
+        )}
       </div>
 
       {/* 12 — WhatsApp number stays here with the contact info */}

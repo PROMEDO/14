@@ -43,7 +43,7 @@ import {
   normalizeRouteTarget,
   parsePathRoute,
 } from './utils/router';
-import { detectClientSubdomain, sanitizeSlug } from './utils/businessDefaults';
+import { detectClientSubdomain, getSubdomainBaseDomain, sanitizeSlug } from './utils/businessDefaults';
 import { checkAndNotifyPendingOrders, playBellTone, unlockBellAudio } from './utils/orderBell';
 import {
   getLocalPushRids,
@@ -1333,6 +1333,21 @@ export default function App() {
     if (route.page !== 'menu') return '';
     return resolveRestaurantByIdOrSlug(route.restaurantId)?.id || route.restaurantId;
   }, [route, dataVersion]);
+
+  // Old path link (menuplus.io/cap) of a menu with an active special link → open the new link.
+  // The server does the same for direct visits; this covers in-app navigation.
+  useEffect(() => {
+    if (route.page !== 'menu' || !resolvedMenuTargetId || subdomainRestaurantId) return;
+    if (typeof window === 'undefined') return;
+    const base = getSubdomainBaseDomain(site).replace(/^www\./, '');
+    const host = window.location.hostname.toLowerCase();
+    if (host !== base && host !== `www.${base}`) return;
+    const rest = getItem<Restaurant>(`restaurants/${resolvedMenuTargetId}`);
+    if (!rest || rest.subdomainCustom !== true || rest.subdomainStatus !== 'active') return;
+    const sub = sanitizeSlug(String(rest.subdomain || ''));
+    if (!sub) return;
+    window.location.replace(`https://${sub}.${base}/${window.location.search}`);
+  }, [route.page, resolvedMenuTargetId, subdomainRestaurantId, site, dataVersion]);
 
   return (
     <div className="min-h-screen">

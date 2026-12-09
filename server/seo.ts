@@ -2070,6 +2070,48 @@ function isSubdomainSelfMenuPath(
   return Boolean(subFamilyRootId && (fam.rest.id === subRest.id || famRootId === subFamilyRootId));
 }
 
+/**
+ * Old path link on the main domain (menuplus.io/cap, /menu-cap, /menu/cap) of a
+ * menu that now has an ACTIVE custom subdomain → its new link (cap.menuplus.io).
+ * The old link keeps working; it just forwards. Dashboard paths never match
+ * (only 1-segment menu paths and /menu/<slug>). 302 so it stays reversible if the
+ * owner removes the subdomain later.
+ */
+export function resolveCustomSubdomainRedirect(
+  req: Request,
+  cleanPath: string,
+  allData: Record<string, unknown>,
+  baseDomain: string,
+  subdomainResolved?: ResolvedSubdomainResult
+): string | null {
+  if (subdomainResolved?.found) return null;
+  const base = String(baseDomain || '').toLowerCase().replace(/^www\./, '');
+  const host = String(req.hostname || '').toLowerCase().replace(/\.+$/, '');
+  if (!base || (host !== base && host !== `www.${base}`)) return null;
+
+  const segs = cleanPath.replace(/^\/+/, '').split('/').filter(Boolean);
+  let target = '';
+  if (segs.length === 1) {
+    const legacy = /^menu-([a-zA-Z0-9_-]+)$/.exec(segs[0]);
+    if (legacy) target = safeDecodeUriSegment(legacy[1]) || '';
+    else if (!SEO_RESERVED_SEGMENTS.has(segs[0].toLowerCase())) target = safeDecodeUriSegment(segs[0]) || '';
+  } else if (segs.length === 2 && segs[0].toLowerCase() === 'menu') {
+    target = safeDecodeUriSegment(segs[1]) || '';
+  }
+  if (!target) return null;
+
+  const fam = resolvePublicMenuFamily(allData, target);
+  const rest = fam?.rest as Record<string, unknown> | undefined;
+  if (!rest || rest.deleted === true) return null;
+  if (rest.subdomainCustom !== true || String(rest.subdomainStatus || '') !== 'active') return null;
+  const sub = sanitizeSubdomainValue(String(rest.subdomain || ''));
+  if (!sub) return null;
+
+  const qIdx = req.originalUrl.indexOf('?');
+  const qs = qIdx >= 0 ? req.originalUrl.slice(qIdx) : '';
+  return `https://${sub}.${base}/${qs}`;
+}
+
 export function createSpaPageHandler(opts: SpaPageHandlerOptions) {
   return async (req: Request, res: Response, next: NextFunction) => {
     if (opts.shouldSkipRequest(req.path)) {
@@ -2091,6 +2133,19 @@ export function createSpaPageHandler(opts: SpaPageHandlerOptions) {
         const qIdx = req.originalUrl.indexOf('?');
         const qs = qIdx >= 0 ? req.originalUrl.slice(qIdx) : '';
         return res.redirect(302, `/${qs}`);
+      }
+      if (req.method === 'GET' || req.method === 'HEAD') {
+        const customTarget = resolveCustomSubdomainRedirect(
+          req,
+          cleanPath,
+          allData,
+          opts.baseDomain,
+          subdomainResolved
+        );
+        if (customTarget) {
+          res.setHeader('Cache-Control', 'no-store');
+          return res.redirect(302, customTarget);
+        }
       }
       const routeExists = doesRouteExistOnServer(cleanPath, allData, subdomainResolved, req);
       if (!routeExists) {
