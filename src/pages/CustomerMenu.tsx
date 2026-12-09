@@ -4528,7 +4528,9 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                       aria-label="شريك منيو بلس - الصفحة الرئيسية"
                     >
                       <img
-                        src="/assets/aistudio/2211_aac548f9.png"
+                        src="/assets/partner-badge.webp"
+                        width={54}
+                        height={18}
                         alt="شريك منيو بلس"
                         className="pm-t6-partner-badge-img"
                         decoding="async"
@@ -6247,7 +6249,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
               aria-label="شريك منيو - الصفحة الرئيسية"
             >
               <img
-                src="/assets/aistudio/2211_aac548f9.png"
+                src="/assets/partner-badge.webp"
                 alt="شريك منيو"
                 style={{
                   width: '100%',
