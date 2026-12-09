@@ -359,7 +359,9 @@ export function navigateToMainSite(
   const cleanPath = path.startsWith('/') ? path : `/${path}`;
   if (typeof window !== 'undefined') {
     const hasBootSub = Boolean((window as { __MENUPLUS_SUBDOMAIN__?: { subdomain?: string } }).__MENUPLUS_SUBDOMAIN__?.subdomain);
-    if (hasBootSub || detectClientSubdomain(site)) {
+    // On admin.menuplus.io "/" is the admin home, so the public site needs a full jump to the main host.
+    const onAdminHost = window.location.hostname.toLowerCase().startsWith('admin.');
+    if (hasBootSub || onAdminHost || detectClientSubdomain(site)) {
       window.location.assign(`${getMainSiteOrigin(site)}${cleanPath}`);
       return;
     }
