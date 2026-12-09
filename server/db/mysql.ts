@@ -2446,7 +2446,11 @@ async function resolveMysqlHostCandidates(cfg: MysqlResolvedConfig): Promise<Mys
   return candidates;
 }
 
+/** Idle pooled connections older than this are closed by the pool itself. */
+const MYSQL_POOL_IDLE_TIMEOUT_MS = 30_000;
+
 function buildPoolForConfig(cfg: MysqlResolvedConfig, connectTimeoutMs = 10_000, connectionLimit?: number): Pool {
+  const limit = connectionLimit ?? cfg.connectionLimit;
   const pool = mysql.createPool({
     host: cfg.host,
     port: Number(cfg.port || 3306),
@@ -2454,7 +2458,12 @@ function buildPoolForConfig(cfg: MysqlResolvedConfig, connectTimeoutMs = 10_000,
     password: cfg.password,
     database: cfg.database,
     waitForConnections: true,
-    connectionLimit: connectionLimit ?? cfg.connectionLimit,
+    connectionLimit: limit,
+    // mysql2 only runs its idle-connection cleanup when maxIdle < connectionLimit
+    // (default maxIdle = connectionLimit → idle sockets were kept forever until the
+    // MySQL server dropped them, which showed up as ECONNRESET on idle connections).
+    // Keep at most 3 warm connections and close any idle for 30s before the server does.
+    ...(limit > 1 ? { maxIdle: Math.min(3, limit - 1), idleTimeout: MYSQL_POOL_IDLE_TIMEOUT_MS } : {}),
     queueLimit: 0,
     enableKeepAlive: true,
     keepAliveInitialDelay: 10_000,
