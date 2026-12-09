@@ -3,31 +3,39 @@
  * SPDX-License-Identifier: Apache-2.0
  *
  * «برمجة الموقع» — chat with Gemini that works on the whole site (platform owner only).
- * Code changes arrive as review cards: «اعتمد وانشر» merges (Hostinger deploys), «ارفض» discards,
- * «تراجع» restores a published change. Risky actions wait for «نفّذ».
+ * Live replies, file/image attachments, voice messages, read-aloud, work steps,
+ * review cards for code changes (اعتمد وانشر / ارفض / تراجع) and «نفّذ» for risky actions.
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  Bot,
+  ArrowUp,
   Check,
   CheckCircle2,
   ChevronDown,
-  ChevronUp,
   Code2,
+  Copy,
   Database,
   ExternalLink,
+  FileText,
   GitPullRequest,
   Globe,
   Loader2,
-  MessageSquarePlus,
+  Mic,
+  PanelRightClose,
+  PanelRightOpen,
+  Paperclip,
+  Plus,
   RotateCcw,
-  Send,
+  Search,
   Server,
   ShieldAlert,
+  Sparkles,
   Square,
   Trash2,
+  Volume2,
+  VolumeX,
   Wrench,
   X,
   XCircle,
@@ -36,8 +44,15 @@ import { getAuthHeaders } from '../../utils/storage';
 import '../../styles/dev-agent.css';
 
 // ---------------------------------------------------------------------------
-// API
+// Types & API
 // ---------------------------------------------------------------------------
+
+interface AttachmentMeta {
+  name: string;
+  mimeType: string;
+  size: number;
+  thumb?: string;
+}
 
 interface AgentEvent {
   id: string;
@@ -49,6 +64,8 @@ interface AgentEvent {
   ok?: boolean;
   pr?: { number: number; url: string; title: string };
   decision?: 'approved' | 'rejected';
+  attachments?: AttachmentMeta[];
+  voice?: { durationSec: number; transcript?: string; transcribing?: boolean };
 }
 
 interface AgentSessionView {
@@ -59,6 +76,8 @@ interface AgentSessionView {
   events: AgentEvent[];
   pending: { summary: string; danger: string; tool: string } | null;
   updatedAt: number;
+  draft?: string;
+  stopping?: boolean;
 }
 
 interface AgentStatus {
@@ -75,6 +94,21 @@ interface PrView {
   files: Array<{ filename: string; status: string; additions: number; deletions: number; patch: string }>;
 }
 
+interface SessionListItem {
+  id: string;
+  title: string;
+  updatedAt: number;
+}
+
+interface PendingFile {
+  key: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  data: string; // base64 without prefix
+  thumb?: string;
+}
+
 async function api<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
     method,
@@ -89,53 +123,215 @@ async function api<T>(method: string, url: string, body?: unknown): Promise<T> {
 }
 
 const BASE = '/api/admin/dev-agent';
+const MAX_FILES = 6;
+const MAX_FILE_BYTES = 8 * 1024 * 1024;
+const MAX_RECORD_SEC = 300;
 
 // ---------------------------------------------------------------------------
-// Light markdown (no HTML injection): ``` blocks, `code`, **bold**, line breaks
+// Helpers
 // ---------------------------------------------------------------------------
 
-function renderInline(text: string, keyBase: string): React.ReactNode[] {
+function formatBytes(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function formatDuration(sec: number): string {
+  const s = Math.max(0, Math.round(sec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+function readFileBase64(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result || '').replace(/^data:[^,]*,/, ''));
+    r.onerror = () => reject(r.error || new Error('read failed'));
+    r.readAsDataURL(file);
+  });
+}
+
+function makeThumb(file: File): Promise<string | undefined> {
+  if (!/^image\/(png|jpe?g|webp|gif)$/i.test(file.type)) return Promise.resolve(undefined);
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 220 / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      canvas.getContext('2d')?.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      resolve(canvas.toDataURL('image/jpeg', 0.72));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(undefined);
+    };
+    img.src = url;
+  });
+}
+
+function guessMime(file: File): string {
+  if (file.type) return file.type;
+  if (/\.(ts|tsx|js|jsx|mjs|css|json|md|txt|csv|sql|html|yml|yaml|xml|log|sh|py|php)$/i.test(file.name)) return 'text/plain';
+  return 'application/octet-stream';
+}
+
+function dayGroup(ts: number): string {
+  const now = new Date();
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  if (ts >= startToday) return 'اليوم';
+  if (ts >= startToday - 86_400_000) return 'أمس';
+  if (ts >= startToday - 7 * 86_400_000) return 'آخر 7 أيام';
+  return new Date(ts).toLocaleDateString('ar-IQ-u-nu-latn', { month: 'long', year: 'numeric' });
+}
+
+function stripForSpeech(text: string): string {
+  return text
+    .replace(/```[\s\S]*?```/g, ' (كود) ')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/[*#>_~]/g, '')
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+    .trim();
+}
+
+// ---------------------------------------------------------------------------
+// Markdown (safe: builds React nodes, never HTML)
+// ---------------------------------------------------------------------------
+
+function renderInline(text: string, key: string): React.ReactNode[] {
   const out: React.ReactNode[] = [];
-  const re = /(`[^`\n]+`|\*\*[^*\n]+\*\*)/g;
+  const re = /(`[^`\n]+`|\*\*[^*\n]+\*\*|\*[^*\n]+\*|\[[^\]\n]+\]\(https?:\/\/[^)\s]+\))/g;
   let last = 0;
   let m: RegExpExecArray | null;
   let i = 0;
   while ((m = re.exec(text))) {
     if (m.index > last) out.push(text.slice(last, m.index));
     const tok = m[0];
-    if (tok.startsWith('`')) out.push(<code key={`${keyBase}-c${i++}`}>{tok.slice(1, -1)}</code>);
-    else out.push(<strong key={`${keyBase}-b${i++}`}>{tok.slice(2, -2)}</strong>);
+    const k = `${key}-${i++}`;
+    if (tok.startsWith('`')) out.push(<code key={k}>{tok.slice(1, -1)}</code>);
+    else if (tok.startsWith('**')) out.push(<strong key={k}>{tok.slice(2, -2)}</strong>);
+    else if (tok.startsWith('[')) {
+      const mm = /^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/.exec(tok);
+      out.push(
+        <a key={k} href={mm?.[2]} target="_blank" rel="noopener noreferrer">
+          {mm?.[1]}
+        </a>
+      );
+    } else out.push(<em key={k}>{tok.slice(1, -1)}</em>);
     last = m.index + tok.length;
   }
   if (last < text.length) out.push(text.slice(last));
   return out;
 }
 
-function RichText({ text }: { text: string }) {
-  const blocks = text.split(/```/);
+const CodeBlock: React.FC<{ code: string; lang: string }> = ({ code, lang }) => {
+  const [copied, setCopied] = useState(false);
   return (
-    <>
-      {blocks.map((block, bi) => {
-        if (bi % 2 === 1) {
-          const body = block.replace(/^[a-zA-Z0-9_-]*\n/, '');
-          return (
-            <pre key={bi} className="mp-dev-pre" dir="ltr">
-              {body}
-            </pre>
-          );
-        }
-        return (
-          <div key={bi} className="mp-dev-text">
-            {block.split('\n').map((line, li) => (
-              <React.Fragment key={li}>
-                {renderInline(line, `${bi}-${li}`)}
-                {li < block.split('\n').length - 1 && <br />}
-              </React.Fragment>
-            ))}
-          </div>
-        );
-      })}
-    </>
+    <div className="mpd-code">
+      <div className="mpd-code-head">
+        <span>{lang || 'code'}</span>
+        <button
+          type="button"
+          onClick={() => {
+            void navigator.clipboard?.writeText(code).then(() => {
+              setCopied(true);
+              window.setTimeout(() => setCopied(false), 1500);
+            });
+          }}
+        >
+          {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? 'نُسخ' : 'نسخ'}
+        </button>
+      </div>
+      <pre dir="ltr">
+        <code>{code}</code>
+      </pre>
+    </div>
+  );
+};
+
+const LIST_RE = /^\s*([-*•]|\d+[.)])\s+/;
+
+function Markdown({ text, live }: { text: string; live?: boolean }) {
+  const nodes: React.ReactNode[] = [];
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  let i = 0;
+  let key = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    const fence = /^```\s*([\w+-]*)\s*$/.exec(line.trim());
+    if (fence) {
+      const body: string[] = [];
+      i += 1;
+      while (i < lines.length && !/^```\s*$/.test(lines[i].trim())) body.push(lines[i++]);
+      i += 1;
+      nodes.push(<CodeBlock key={key++} code={body.join('\n')} lang={fence[1]} />);
+      continue;
+    }
+    const h = /^(#{1,4})\s+(.*)$/.exec(line);
+    if (h) {
+      const level = Math.min(4, h[1].length + 1);
+      const Tag = `h${level}` as 'h2' | 'h3' | 'h4';
+      nodes.push(<Tag key={key++}>{renderInline(h[2], `h${key}`)}</Tag>);
+      i += 1;
+      continue;
+    }
+    if (LIST_RE.test(line)) {
+      const ordered = /^\s*\d+[.)]\s+/.test(line);
+      const items: string[] = [];
+      while (i < lines.length && LIST_RE.test(lines[i])) {
+        items.push(lines[i].replace(LIST_RE, ''));
+        i += 1;
+      }
+      const List = ordered ? 'ol' : 'ul';
+      nodes.push(
+        <List key={key++}>
+          {items.map((it, j) => (
+            <li key={j}>{renderInline(it, `l${key}-${j}`)}</li>
+          ))}
+        </List>
+      );
+      continue;
+    }
+    if (/^>\s?/.test(line)) {
+      const q: string[] = [];
+      while (i < lines.length && /^>\s?/.test(lines[i])) q.push(lines[i++].replace(/^>\s?/, ''));
+      nodes.push(<blockquote key={key++}>{renderInline(q.join(' '), `q${key}`)}</blockquote>);
+      continue;
+    }
+    if (!line.trim()) {
+      i += 1;
+      continue;
+    }
+    const para: string[] = [];
+    while (
+      i < lines.length &&
+      lines[i].trim() &&
+      !/^```/.test(lines[i].trim()) &&
+      !/^#{1,4}\s/.test(lines[i]) &&
+      !LIST_RE.test(lines[i]) &&
+      !/^>\s?/.test(lines[i])
+    ) {
+      para.push(lines[i++]);
+    }
+    nodes.push(
+      <p key={key++}>
+        {para.map((pl, j) => (
+          <React.Fragment key={j}>
+            {renderInline(pl, `p${key}-${j}`)}
+            {j < para.length - 1 && <br />}
+          </React.Fragment>
+        ))}
+      </p>
+    );
+  }
+  return (
+    <div className={`mpd-md ${live ? 'is-live' : ''}`}>
+      {nodes}
+      {live && <span className="mpd-caret" />}
+    </div>
   );
 }
 
@@ -152,10 +348,42 @@ function toolIcon(tool?: string) {
   return Wrench;
 }
 
-function DiffView({ patch }: { patch: string }) {
-  if (!patch) return <div className="mp-dev-muted">لا يوجد عرض للفرق (ملف كبير أو ثنائي)</div>;
+const ToolSteps: React.FC<{ steps: AgentEvent[]; live: boolean }> = ({ steps, live }) => {
+  const [open, setOpen] = useState(false);
+  const failed = steps.filter((s) => s.ok === false).length;
+  const last = steps[steps.length - 1];
   return (
-    <pre className="mp-dev-diff" dir="ltr">
+    <div className={`mpd-steps ${open ? 'is-open' : ''}`}>
+      <button type="button" className="mpd-steps-head" onClick={() => setOpen((v) => !v)}>
+        {live ? <Loader2 size={14} className="animate-spin" /> : <Wrench size={14} />}
+        <span>
+          {live && last ? last.label : `${steps.length} ${steps.length === 1 ? 'خطوة' : 'خطوات'} عمل`}
+          {failed > 0 && <em> · {failed} فشلت</em>}
+        </span>
+        <ChevronDown size={14} className="mpd-chev" />
+      </button>
+      {open && (
+        <ol className="mpd-steps-list">
+          {steps.map((st) => {
+            const Icon = toolIcon(st.tool);
+            return (
+              <li key={st.id} className={st.ok === false ? 'is-fail' : ''}>
+                <Icon size={13} />
+                <span>{st.label}</span>
+                {st.ok === false ? <XCircle size={13} /> : <CheckCircle2 size={13} />}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </div>
+  );
+};
+
+function DiffView({ patch }: { patch: string }) {
+  if (!patch) return <div className="mpd-muted">لا يوجد عرض للفرق (ملف كبير أو ثنائي)</div>;
+  return (
+    <pre className="mpd-diff" dir="ltr">
       {patch.split('\n').map((line, i) => {
         const cls = line.startsWith('+') ? 'is-add' : line.startsWith('-') ? 'is-del' : line.startsWith('@@') ? 'is-hunk' : '';
         return (
@@ -208,13 +436,15 @@ const PrCard: React.FC<{ number: number; title: string; showToast: (m: string) =
   const dels = data?.files.reduce((n, f) => n + f.deletions, 0) || 0;
 
   return (
-    <div className={`mp-dev-pr is-${state || 'loading'}`}>
-      <div className="mp-dev-pr-head">
-        <GitPullRequest size={18} />
-        <div className="mp-dev-pr-title">
+    <div className={`mpd-card mpd-pr is-${state || 'loading'}`}>
+      <div className="mpd-pr-head">
+        <span className="mpd-pr-icon">
+          <GitPullRequest size={17} />
+        </span>
+        <div className="mpd-pr-title">
           <strong>{title}</strong>
           <span>
-            #{number}
+            تعديل #{number}
             {data && (
               <>
                 {' · '}
@@ -223,23 +453,23 @@ const PrCard: React.FC<{ number: number; title: string; showToast: (m: string) =
             )}
           </span>
         </div>
-        <span className={`mp-dev-pr-state is-${state}`}>
+        <span className={`mpd-pill is-${state}`}>
           {state === 'merged' ? 'منشور' : state === 'closed' ? 'مرفوض' : state === 'open' ? 'بانتظار اعتمادك' : '…'}
         </span>
       </div>
 
-      {error && <div className="mp-dev-error-line">{error}</div>}
+      {error && <div className="mpd-error-line">{error}</div>}
 
       {data && (
         <>
-          <button type="button" className="mp-dev-link-btn" onClick={() => setOpen((v) => !v)}>
-            {open ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+          <button type="button" className="mpd-link" onClick={() => setOpen((v) => !v)}>
+            <ChevronDown size={14} className={open ? 'is-up' : ''} />
             {open ? 'إخفاء التغييرات' : 'عرض التغييرات'}
           </button>
           {open && (
-            <div className="mp-dev-files">
+            <div className="mpd-files">
               {data.files.map((f) => (
-                <details key={f.filename} className="mp-dev-file" open={data.files.length <= 3}>
+                <details key={f.filename} className="mpd-file" open={data.files.length <= 3}>
                   <summary dir="ltr">
                     <span>{f.filename}</span>
                     <span>
@@ -252,34 +482,34 @@ const PrCard: React.FC<{ number: number; title: string; showToast: (m: string) =
             </div>
           )}
 
-          <div className="mp-dev-pr-actions">
+          <div className="mpd-actions">
             {state === 'open' && !confirmMerge && (
               <>
-                <button type="button" className="mp-dev-btn is-primary" onClick={() => setConfirmMerge(true)} disabled={!!busy}>
+                <button type="button" className="mpd-btn is-primary" onClick={() => setConfirmMerge(true)} disabled={!!busy}>
                   <Check size={15} /> اعتمد وانشر
                 </button>
-                <button type="button" className="mp-dev-btn" onClick={() => void act('close')} disabled={!!busy}>
+                <button type="button" className="mpd-btn" onClick={() => void act('close')} disabled={!!busy}>
                   {busy === 'close' ? <Loader2 size={15} className="animate-spin" /> : <X size={15} />} ارفض
                 </button>
               </>
             )}
             {state === 'open' && confirmMerge && (
-              <div className="mp-dev-confirm-inline">
-                <span>سيُنشر هذا التعديل على الموقع الحي خلال دقيقتين. متأكد؟</span>
-                <button type="button" className="mp-dev-btn is-primary" onClick={() => void act('merge')} disabled={!!busy}>
+              <div className="mpd-inline-confirm">
+                <span>سيُنشر على الموقع الحي خلال دقيقتين. متأكد؟</span>
+                <button type="button" className="mpd-btn is-primary" onClick={() => void act('merge')} disabled={!!busy}>
                   {busy === 'merge' ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />} نعم، انشر
                 </button>
-                <button type="button" className="mp-dev-btn" onClick={() => setConfirmMerge(false)} disabled={!!busy}>
+                <button type="button" className="mpd-btn" onClick={() => setConfirmMerge(false)} disabled={!!busy}>
                   إلغاء
                 </button>
               </div>
             )}
             {state === 'merged' && (
-              <button type="button" className="mp-dev-btn" onClick={() => void act('rollback')} disabled={!!busy}>
+              <button type="button" className="mpd-btn" onClick={() => void act('rollback')} disabled={!!busy}>
                 {busy === 'rollback' ? <Loader2 size={15} className="animate-spin" /> : <RotateCcw size={15} />} تراجع عن هذا التعديل
               </button>
             )}
-            <a className="mp-dev-btn is-ghost" href={data.pr.url} target="_blank" rel="noopener noreferrer">
+            <a className="mpd-btn is-ghost" href={data.pr.url} target="_blank" rel="noopener noreferrer">
               <ExternalLink size={14} /> GitHub
             </a>
           </div>
@@ -288,6 +518,135 @@ const PrCard: React.FC<{ number: number; title: string; showToast: (m: string) =
     </div>
   );
 };
+
+const AttachmentChips: React.FC<{ items: AttachmentMeta[] }> = ({ items }) => (
+  <div className="mpd-att-row">
+    {items.map((a, i) =>
+      a.thumb ? (
+        <figure key={i} className="mpd-att-img" title={a.name}>
+          <img src={a.thumb} alt={a.name} />
+        </figure>
+      ) : (
+        <div key={i} className="mpd-att-file" title={a.name}>
+          <FileText size={16} />
+          <div>
+            <span>{a.name}</span>
+            <em>{formatBytes(a.size)}</em>
+          </div>
+        </div>
+      )
+    )}
+  </div>
+);
+
+// ---------------------------------------------------------------------------
+// Voice recorder
+// ---------------------------------------------------------------------------
+
+function pickRecorderMime(): string {
+  const options = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
+  for (const m of options) {
+    if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported?.(m)) return m;
+  }
+  return '';
+}
+
+function useVoiceRecorder(onDone: (blob: Blob, mimeType: string, durationSec: number) => void, onError: (msg: string) => void) {
+  const [recording, setRecording] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  const [level, setLevel] = useState(0);
+  const recRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const startRef = useRef(0);
+  const cancelledRef = useRef(false);
+  const streamRef = useRef<MediaStream | null>(null);
+  const timerRef = useRef<number>(0);
+  const rafRef = useRef<number>(0);
+  const ctxRef = useRef<AudioContext | null>(null);
+  const doneRef = useRef(onDone);
+  doneRef.current = onDone;
+
+  const cleanup = useCallback(() => {
+    window.clearInterval(timerRef.current);
+    window.cancelAnimationFrame(rafRef.current);
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    void ctxRef.current?.close().catch(() => {});
+    ctxRef.current = null;
+    setRecording(false);
+    setLevel(0);
+  }, []);
+
+  const start = useCallback(async () => {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      onError('المتصفح لا يدعم تسجيل الصوت.');
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      const mime = pickRecorderMime();
+      const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      chunksRef.current = [];
+      cancelledRef.current = false;
+      rec.ondataavailable = (e) => {
+        if (e.data.size > 0) chunksRef.current.push(e.data);
+      };
+      rec.onstop = () => {
+        const dur = (Date.now() - startRef.current) / 1000;
+        const type = (rec.mimeType || mime || 'audio/webm').split(';')[0];
+        const blob = new Blob(chunksRef.current, { type });
+        cleanup();
+        if (!cancelledRef.current && blob.size > 0) doneRef.current(blob, type, dur);
+      };
+      recRef.current = rec;
+      startRef.current = Date.now();
+      rec.start(250);
+      setRecording(true);
+      setElapsed(0);
+      timerRef.current = window.setInterval(() => {
+        const s = (Date.now() - startRef.current) / 1000;
+        setElapsed(s);
+        if (s >= MAX_RECORD_SEC && rec.state !== 'inactive') rec.stop();
+      }, 200);
+      try {
+        const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        const ctx = new Ctx();
+        ctxRef.current = ctx;
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        ctx.createMediaStreamSource(stream).connect(analyser);
+        const buf = new Uint8Array(analyser.frequencyBinCount);
+        const tick = () => {
+          analyser.getByteTimeDomainData(buf);
+          let peak = 0;
+          for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+          setLevel(Math.min(1, peak / 64));
+          rafRef.current = window.requestAnimationFrame(tick);
+        };
+        tick();
+      } catch {
+        /* level meter is optional */
+      }
+    } catch {
+      cleanup();
+      onError('لم يُسمح باستخدام الميكروفون. اسمح به من إعدادات المتصفح.');
+    }
+  }, [cleanup, onError]);
+
+  const stop = useCallback(() => {
+    if (recRef.current && recRef.current.state !== 'inactive') recRef.current.stop();
+  }, []);
+
+  const cancel = useCallback(() => {
+    cancelledRef.current = true;
+    stop();
+  }, [stop]);
+
+  useEffect(() => () => cleanup(), [cleanup]);
+
+  return { recording, elapsed, level, start, stop, cancel };
+}
 
 // ---------------------------------------------------------------------------
 // Main section
@@ -298,27 +657,36 @@ interface Props {
   showToast: (msg: string) => void;
 }
 
-const SUGGESTIONS = [
-  'افحص صحة الخادم وقاعدة البيانات وأعطني ملخصاً',
-  'كم مطعم ومتجر عندنا، وكم منها باقته مدفوعة؟',
-  'اشرح لي كيف تعمل صفحة الطلبات في لوحة التحكم',
-  'تحقق من آخر عملية نشر على Hostinger',
+const SUGGESTIONS: Array<{ icon: React.ElementType; text: string }> = [
+  { icon: Server, text: 'افحص صحة الخادم وقاعدة البيانات وأعطني ملخصاً' },
+  { icon: Database, text: 'كم مطعم ومتجر عندنا، وكم منها باقته مدفوعة؟' },
+  { icon: Code2, text: 'اشرح لي كيف تعمل صفحة الطلبات في لوحة التحكم' },
+  { icon: Globe, text: 'تحقق من آخر عملية نشر على Hostinger' },
 ];
 
 export const AdminDevAgentSection: React.FC<Props> = ({ pageTitle, showToast }) => {
   const [status, setStatus] = useState<AgentStatus | null>(null);
-  const [sessions, setSessions] = useState<Array<{ id: string; title: string; updatedAt: number }>>([]);
+  const [sessions, setSessions] = useState<SessionListItem[]>([]);
   const [current, setCurrent] = useState<AgentSessionView | null>(null);
   const [draft, setDraft] = useState('');
+  const [files, setFiles] = useState<PendingFile[]>([]);
   const [sending, setSending] = useState(false);
   const [loadError, setLoadError] = useState('');
-  const [showList, setShowList] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(() => (typeof window !== 'undefined' ? window.innerWidth > 900 : true));
+  const [query, setQuery] = useState('');
+  const [dragging, setDragging] = useState(false);
+  const [speakingId, setSpeakingId] = useState('');
+  const [copiedId, setCopiedId] = useState('');
+  const logRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
-  const lastEventCount = useRef(0);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const textRef = useRef<HTMLTextAreaElement | null>(null);
+  const stickToBottom = useRef(true);
 
+  // ---------- data ----------
   const loadSessions = useCallback(async () => {
     try {
-      const res = await api<{ sessions: Array<{ id: string; title: string; updatedAt: number }> }>('GET', `${BASE}/sessions`);
+      const res = await api<{ sessions: SessionListItem[] }>('GET', `${BASE}/sessions`);
       setSessions(res.sessions);
       return res.sessions;
     } catch (err) {
@@ -327,26 +695,27 @@ export const AdminDevAgentSection: React.FC<Props> = ({ pageTitle, showToast }) 
     }
   }, []);
 
-  const openSession = useCallback(async (id: string) => {
-    try {
-      const res = await api<{ session: AgentSessionView }>('GET', `${BASE}/sessions/${id}`);
-      setCurrent(res.session);
-      setShowList(false);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'تعذّر فتح المحادثة');
-    }
-  }, [showToast]);
+  const openSession = useCallback(
+    async (id: string) => {
+      try {
+        const res = await api<{ session: AgentSessionView }>('GET', `${BASE}/sessions/${id}`);
+        setCurrent(res.session);
+        stickToBottom.current = true;
+        if (window.innerWidth <= 900) setSidebarOpen(false);
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'تعذّر فتح المحادثة');
+      }
+    },
+    [showToast]
+  );
 
-  const newSession = useCallback(async () => {
-    try {
-      const res = await api<{ session: AgentSessionView }>('POST', `${BASE}/sessions`, {});
-      setCurrent(res.session);
-      setShowList(false);
-      void loadSessions();
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'تعذّر إنشاء محادثة');
-    }
-  }, [loadSessions, showToast]);
+  const newChat = useCallback(() => {
+    setCurrent(null);
+    setDraft('');
+    setFiles([]);
+    if (window.innerWidth <= 900) setSidebarOpen(false);
+    window.setTimeout(() => textRef.current?.focus(), 50);
+  }, []);
 
   useEffect(() => {
     void (async () => {
@@ -356,48 +725,103 @@ export const AdminDevAgentSection: React.FC<Props> = ({ pageTitle, showToast }) 
         setLoadError(err instanceof Error ? err.message : 'تعذّر التحميل');
         return;
       }
-      const list = await loadSessions();
-      if (list[0]) void openSession(list[0].id);
+      await loadSessions();
     })();
-  }, [loadSessions, openSession]);
+  }, [loadSessions]);
 
-  // Poll while the agent works
+  // Live polling while Gemini works
   const running = current?.status === 'running';
   useEffect(() => {
     if (!current || !running) return undefined;
+    let alive = true;
     const timer = window.setInterval(async () => {
       try {
         const res = await api<{ session: AgentSessionView }>('GET', `${BASE}/sessions/${current.id}`);
+        if (!alive) return;
         setCurrent(res.session);
         if (res.session.status !== 'running') void loadSessions();
       } catch {
         /* keep polling */
       }
-    }, 1500);
-    return () => window.clearInterval(timer);
+    }, 700);
+    return () => {
+      alive = false;
+      window.clearInterval(timer);
+    };
   }, [current?.id, running, loadSessions]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Auto-scroll only when the reader is already at the bottom
   useEffect(() => {
-    const n = current?.events.length || 0;
-    if (n !== lastEventCount.current) {
-      lastEventCount.current = n;
-      bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
-    }
-  }, [current?.events.length, current?.status]);
+    if (stickToBottom.current) bottomRef.current?.scrollIntoView({ block: 'end' });
+  }, [current?.events.length, current?.draft, current?.status]);
 
-  const send = async (textArg?: string) => {
-    const text = (textArg ?? draft).trim();
-    if (!text || sending) return;
-    let target = current;
+  const onLogScroll = () => {
+    const el = logRef.current;
+    if (!el) return;
+    stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+  };
+
+  // Auto-grow textarea
+  useEffect(() => {
+    const el = textRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(220, el.scrollHeight)}px`;
+  }, [draft]);
+
+  // ---------- files ----------
+  const addFiles = useCallback(
+    async (list: FileList | File[]) => {
+      const incoming = Array.from(list);
+      const room = MAX_FILES - files.length;
+      if (incoming.length > room) showToast(`الحد الأقصى ${MAX_FILES} ملفات في الرسالة`);
+      const accepted: PendingFile[] = [];
+      for (const f of incoming.slice(0, Math.max(0, room))) {
+        if (f.size > MAX_FILE_BYTES) {
+          showToast(`${f.name}: أكبر من 8MB`);
+          continue;
+        }
+        if (/(^|\/)\.env($|\.)/i.test(f.name) && !/\.example$/i.test(f.name)) {
+          showToast('لا ترفع ملفات .env — فيها أسرار');
+          continue;
+        }
+        try {
+          const [data, thumb] = await Promise.all([readFileBase64(f), makeThumb(f)]);
+          accepted.push({ key: `${f.name}-${f.size}-${Math.random()}`, name: f.name, mimeType: guessMime(f), size: f.size, data, thumb });
+        } catch {
+          showToast(`تعذّر قراءة ${f.name}`);
+        }
+      }
+      if (accepted.length) setFiles((prev) => [...prev, ...accepted]);
+    },
+    [files.length, showToast]
+  );
+
+  const onPaste = (e: React.ClipboardEvent) => {
+    const imgs = Array.from(e.clipboardData.files || []).filter((f) => f.type.startsWith('image/'));
+    if (imgs.length) {
+      e.preventDefault();
+      void addFiles(imgs);
+    }
+  };
+
+  // ---------- sending ----------
+  const send = async (opts?: { text?: string; audio?: { mimeType: string; data: string; durationSec: number } }) => {
+    const text = (opts?.text ?? draft).trim();
+    if (sending || running || current?.status === 'awaiting_confirm') return;
+    if (!text && files.length === 0 && !opts?.audio) return;
     setSending(true);
     try {
-      if (!target) {
-        const created = await api<{ session: AgentSessionView }>('POST', `${BASE}/sessions`, {});
-        target = created.session;
-      }
-      const res = await api<{ session: AgentSessionView }>('POST', `${BASE}/sessions/${target.id}/message`, { text });
+      const target = current || (await api<{ session: AgentSessionView }>('POST', `${BASE}/sessions`, {})).session;
+      const res = await api<{ session: AgentSessionView }>('POST', `${BASE}/sessions/${target.id}/message`, {
+        text,
+        attachments: files.map((f) => ({ name: f.name, mimeType: f.mimeType, data: f.data, thumb: f.thumb })),
+        ...(opts?.audio ? { audio: opts.audio } : {}),
+      });
+      stickToBottom.current = true;
       setCurrent(res.session);
       setDraft('');
+      setFiles([]);
       void loadSessions();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'تعذّر الإرسال');
@@ -405,6 +829,17 @@ export const AdminDevAgentSection: React.FC<Props> = ({ pageTitle, showToast }) 
       setSending(false);
     }
   };
+
+  const voice = useVoiceRecorder(
+    (blob, mimeType, durationSec) => {
+      if (durationSec < 0.8) {
+        showToast('التسجيل قصير جداً');
+        return;
+      }
+      void readFileBase64(blob).then((data) => send({ audio: { mimeType, data, durationSec } }));
+    },
+    useCallback((msg: string) => showToast(msg), [showToast])
+  );
 
   const decide = async (approve: boolean) => {
     if (!current) return;
@@ -436,209 +871,419 @@ export const AdminDevAgentSection: React.FC<Props> = ({ pageTitle, showToast }) 
     }
   };
 
+  // ---------- read aloud ----------
+  const speak = (id: string, text: string) => {
+    const synth = window.speechSynthesis;
+    if (!synth) {
+      showToast('المتصفح لا يدعم القراءة الصوتية');
+      return;
+    }
+    if (speakingId === id) {
+      synth.cancel();
+      setSpeakingId('');
+      return;
+    }
+    synth.cancel();
+    const u = new SpeechSynthesisUtterance(stripForSpeech(text));
+    u.lang = 'ar-SA';
+    const arVoice = synth.getVoices().find((v) => v.lang?.toLowerCase().startsWith('ar'));
+    if (arVoice) u.voice = arVoice;
+    u.onend = () => setSpeakingId('');
+    u.onerror = () => setSpeakingId('');
+    setSpeakingId(id);
+    synth.speak(u);
+  };
+
+  useEffect(() => () => window.speechSynthesis?.cancel(), []);
+
+  const copyText = (id: string, text: string) => {
+    void navigator.clipboard?.writeText(text).then(() => {
+      setCopiedId(id);
+      window.setTimeout(() => setCopiedId(''), 1500);
+    });
+  };
+
+  // ---------- derived ----------
   const lastUndecidedConfirmId = useMemo(() => {
     if (current?.status !== 'awaiting_confirm') return '';
     const ev = [...(current.events || [])].reverse().find((e) => e.kind === 'confirm' && !e.decision);
     return ev?.id || '';
   }, [current]);
 
+  /** Groups consecutive tool events into one «work steps» block. */
+  const blocks = useMemo(() => {
+    const out: Array<{ type: 'event'; ev: AgentEvent } | { type: 'steps'; id: string; steps: AgentEvent[] }> = [];
+    for (const ev of current?.events || []) {
+      const prev = out[out.length - 1];
+      if (ev.kind === 'tool') {
+        if (prev && prev.type === 'steps') prev.steps.push(ev);
+        else out.push({ type: 'steps', id: ev.id, steps: [ev] });
+      } else out.push({ type: 'event', ev });
+    }
+    return out;
+  }, [current?.events]);
+
+  const groupedSessions = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list = q ? sessions.filter((s) => s.title.toLowerCase().includes(q)) : sessions;
+    const groups: Array<{ label: string; items: SessionListItem[] }> = [];
+    for (const s of list) {
+      const label = dayGroup(s.updatedAt);
+      const g = groups.find((x) => x.label === label);
+      if (g) g.items.push(s);
+      else groups.push({ label, items: [s] });
+    }
+    return groups;
+  }, [sessions, query]);
+
+  const awaiting = current?.status === 'awaiting_confirm';
+  const noGemini = status !== null && !status.gemini;
+  const canSend = !noGemini && !awaiting && !sending && !running && (draft.trim().length > 0 || files.length > 0);
+  const isEmpty = !current || current.events.length === 0;
+
   if (loadError && !status) {
     return (
-      <div className="mp-dev" dir="rtl">
-        <div className="mp-dev-banner is-error">
+      <div className="mpd" dir="rtl">
+        <div className="mpd-banner is-error">
           <ShieldAlert size={18} /> {loadError}
         </div>
       </div>
     );
   }
 
-  return (
-    <div className="mp-dev" dir="rtl">
-      <div className="mp-dev-top">
-        <div className="mp-dev-heading">
-          <Bot size={22} />
-          <div>
-            <h2>{pageTitle || 'برمجة الموقع'}</h2>
-            <p>تكلّم مع Gemini ليعدّل الموقع وقاعدة البيانات ويدير Hostinger. تعديلات الكود لا تُنشر إلا بعد اعتمادك.</p>
-          </div>
-        </div>
-        <div className="mp-dev-chips">
-          <span className={`mp-dev-chip ${status?.gemini ? 'is-on' : 'is-off'}`}>Gemini {status?.gemini ? `✓ ${status.geminiKeys}` : '✗'}</span>
-          <span className={`mp-dev-chip ${status?.github ? 'is-on' : 'is-off'}`}>GitHub {status?.github ? '✓' : '✗'}</span>
-          <span className={`mp-dev-chip ${status?.hostinger ? 'is-on' : 'is-off'}`}>Hostinger {status?.hostinger ? '✓' : '✗'}</span>
-          <span className="mp-dev-chip is-on">قاعدة البيانات ✓</span>
-        </div>
-      </div>
-
-      {status && !status.github && (
-        <div className="mp-dev-banner is-warn">
-          <AlertTriangle size={18} />
-          <div>
-            <strong>تعديل الكود غير مفعّل بعد: ينقص GITHUB_TOKEN</strong>
-            <span>
-              أنشئ في GitHub مفتاحاً (Fine-grained token) لمستودع {status.repo} فقط بصلاحيتي Contents و Pull requests (قراءة وكتابة)، ثم أضفه في
-              Hostinger ← متغيرات البيئة باسم GITHUB_TOKEN. القراءة من قاعدة البيانات و Hostinger تعمل الآن.
-            </span>
-          </div>
+  // ---------- composer ----------
+  const composer = (
+    <div
+      className={`mpd-composer ${dragging ? 'is-drag' : ''} ${voice.recording ? 'is-recording' : ''}`}
+      onDragOver={(e) => {
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={() => setDragging(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDragging(false);
+        if (e.dataTransfer.files?.length) void addFiles(e.dataTransfer.files);
+      }}
+    >
+      {files.length > 0 && (
+        <div className="mpd-pending">
+          {files.map((f) => (
+            <div key={f.key} className={`mpd-pending-item ${f.thumb ? 'is-img' : ''}`} title={f.name}>
+              {f.thumb ? (
+                <img src={f.thumb} alt={f.name} />
+              ) : (
+                <>
+                  <FileText size={16} />
+                  <div>
+                    <span>{f.name}</span>
+                    <em>{formatBytes(f.size)}</em>
+                  </div>
+                </>
+              )}
+              <button type="button" aria-label="إزالة" onClick={() => setFiles((p) => p.filter((x) => x.key !== f.key))}>
+                <X size={12} />
+              </button>
+            </div>
+          ))}
         </div>
       )}
-      {status && !status.gemini && (
-        <div className="mp-dev-banner is-error">
-          <ShieldAlert size={18} /> مفاتيح Gemini غير مضافة على الخادم (GEMINI_API_KEYS1 … GEMINI_API_KEYS20).
-        </div>
-      )}
 
-      <div className="mp-dev-body">
-        <aside className={`mp-dev-sessions ${showList ? 'is-open' : ''}`}>
-          <button type="button" className="mp-dev-btn is-primary is-block" onClick={() => void newSession()}>
-            <MessageSquarePlus size={16} /> محادثة جديدة
-          </button>
-          <div className="mp-dev-session-list">
-            {sessions.length === 0 && <div className="mp-dev-muted">لا توجد محادثات بعد</div>}
-            {sessions.map((s) => (
-              <div key={s.id} className={`mp-dev-session ${current?.id === s.id ? 'is-active' : ''}`}>
-                <button type="button" onClick={() => void openSession(s.id)}>
-                  <span>{s.title}</span>
-                  <em>{new Date(s.updatedAt).toLocaleString('ar-IQ-u-nu-latn', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</em>
-                </button>
-                <button type="button" className="mp-dev-icon-btn" aria-label="حذف المحادثة" onClick={() => void removeSession(s.id)}>
-                  <Trash2 size={14} />
-                </button>
-              </div>
+      {voice.recording ? (
+        <div className="mpd-recbar">
+          <span className="mpd-rec-dot" />
+          <span className="mpd-rec-time">{formatDuration(voice.elapsed)}</span>
+          <div className="mpd-rec-wave" aria-hidden>
+            {Array.from({ length: 28 }).map((_, i) => (
+              <i key={i} style={{ transform: `scaleY(${0.15 + voice.level * (0.35 + 0.65 * Math.abs(Math.sin(i * 1.7 + voice.elapsed * 6)))})` }} />
             ))}
           </div>
-        </aside>
-
-        <section className="mp-dev-chat">
-          <button type="button" className="mp-dev-list-toggle" onClick={() => setShowList((v) => !v)}>
-            {showList ? 'إخفاء المحادثات' : `المحادثات (${sessions.length})`}
-          </button>
-
-          <div className="mp-dev-log">
-            {(!current || current.events.length === 0) && (
-              <div className="mp-dev-empty">
-                <Bot size={34} />
-                <strong>ماذا تريد أن أفعل في الموقع؟</strong>
-                <div className="mp-dev-suggestions">
-                  {SUGGESTIONS.map((s) => (
-                    <button key={s} type="button" onClick={() => void send(s)} disabled={sending || !status?.gemini}>
-                      {s}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {current?.events.map((ev) => {
-              if (ev.kind === 'user') {
-                return (
-                  <div key={ev.id} className="mp-dev-msg is-user">
-                    <RichText text={ev.text || ''} />
-                  </div>
-                );
-              }
-              if (ev.kind === 'assistant') {
-                return (
-                  <div key={ev.id} className="mp-dev-msg is-bot">
-                    <RichText text={ev.text || ''} />
-                  </div>
-                );
-              }
-              if (ev.kind === 'tool') {
-                const Icon = toolIcon(ev.tool);
-                return (
-                  <div key={ev.id} className={`mp-dev-step ${ev.ok === false ? 'is-fail' : ''}`}>
-                    <Icon size={13} />
-                    <span>{ev.label}</span>
-                    {ev.ok === false ? <XCircle size={13} /> : <CheckCircle2 size={13} />}
-                  </div>
-                );
-              }
-              if (ev.kind === 'confirm') {
-                const live = ev.id === lastUndecidedConfirmId;
-                return (
-                  <div key={ev.id} className={`mp-dev-confirm ${live ? 'is-live' : ''}`}>
-                    <div className="mp-dev-confirm-head">
-                      <ShieldAlert size={17} />
-                      <strong>يحتاج موافقتك</strong>
-                      {ev.decision && <span className={`mp-dev-decision is-${ev.decision}`}>{ev.decision === 'approved' ? 'نُفّذ' : 'رُفض'}</span>}
-                    </div>
-                    <div className="mp-dev-confirm-text">{ev.text}</div>
-                    {ev.label && <div className="mp-dev-confirm-danger">{ev.label}</div>}
-                    {live && (
-                      <div className="mp-dev-pr-actions">
-                        <button type="button" className="mp-dev-btn is-danger" onClick={() => void decide(true)}>
-                          <Check size={15} /> نفّذ
-                        </button>
-                        <button type="button" className="mp-dev-btn" onClick={() => void decide(false)}>
-                          <X size={15} /> ارفض
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                );
-              }
-              if (ev.kind === 'pr' && ev.pr) {
-                return <PrCard key={ev.id} number={ev.pr.number} title={ev.pr.title} showToast={showToast} />;
-              }
-              if (ev.kind === 'error') {
-                return (
-                  <div key={ev.id} className="mp-dev-banner is-error">
-                    <XCircle size={16} /> {ev.text}
-                  </div>
-                );
-              }
-              return (
-                <div key={ev.id} className="mp-dev-system">
-                  {ev.text}
-                </div>
-              );
-            })}
-
-            {running && (
-              <div className="mp-dev-thinking">
-                <Loader2 size={15} className="animate-spin" /> يعمل…
-              </div>
-            )}
-            <div ref={bottomRef} />
-          </div>
-
-          <form
-            className="mp-dev-composer"
-            onSubmit={(e) => {
+          <span className="mpd-rec-hint">يسجّل… اضغط ↑ للإرسال</span>
+        </div>
+      ) : (
+        <textarea
+          ref={textRef}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onPaste={onPaste}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
               e.preventDefault();
-              void send();
+              if (canSend) void send();
+            }
+          }}
+          placeholder={
+            noGemini
+              ? 'مفاتيح Gemini غير مضافة على الخادم'
+              : awaiting
+                ? 'وافق أو ارفض الإجراء المعلّق أولاً'
+                : 'اكتب لـ Gemini… أو أرفق صورة، أو سجّل رسالة صوتية'
+          }
+          rows={1}
+          disabled={noGemini || awaiting}
+        />
+      )}
+
+      <div className="mpd-composer-bar">
+        <div className="mpd-composer-tools">
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            hidden
+            accept="image/*,application/pdf,.txt,.md,.csv,.json,.ts,.tsx,.js,.jsx,.css,.html,.sql,.yml,.yaml,.xml,.log"
+            onChange={(e) => {
+              if (e.target.files?.length) void addFiles(e.target.files);
+              e.target.value = '';
             }}
-          >
-            <textarea
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  void send();
-                }
-              }}
-              placeholder={
-                current?.status === 'awaiting_confirm'
-                  ? 'وافق أو ارفض الإجراء المعلّق أولاً'
-                  : 'اكتب ما تريد… مثلاً: غيّر لون زر الطلب في المنيو إلى الأخضر'
-              }
-              rows={2}
-              disabled={running || current?.status === 'awaiting_confirm' || !status?.gemini}
-            />
-            {running ? (
-              <button type="button" className="mp-dev-send is-stop" onClick={() => void stop()} aria-label="إيقاف">
-                <Square size={16} />
-              </button>
-            ) : (
-              <button type="submit" className="mp-dev-send" disabled={sending || !draft.trim() || current?.status === 'awaiting_confirm'} aria-label="إرسال">
-                {sending ? <Loader2 size={17} className="animate-spin" /> : <Send size={17} />}
-              </button>
-            )}
-          </form>
-        </section>
+          />
+          {voice.recording ? (
+            <button type="button" className="mpd-tool-btn" onClick={voice.cancel} title="إلغاء التسجيل">
+              <Trash2 size={17} />
+            </button>
+          ) : (
+            <button type="button" className="mpd-tool-btn" onClick={() => fileInputRef.current?.click()} title="إرفاق ملف أو صورة" disabled={running || awaiting}>
+              <Paperclip size={17} />
+            </button>
+          )}
+          <span className="mpd-model-chip" title="النموذج المستخدم">
+            <Sparkles size={13} /> {status?.model || 'Gemini'}
+          </span>
+        </div>
+
+        <div className="mpd-composer-send">
+          {!voice.recording && !running && (
+            <button type="button" className="mpd-tool-btn" onClick={() => void voice.start()} title="تسجيل رسالة صوتية" disabled={noGemini || awaiting || sending}>
+              <Mic size={17} />
+            </button>
+          )}
+          {running ? (
+            <button type="button" className="mpd-send is-stop" onClick={() => void stop()} title="إيقاف" disabled={current?.stopping}>
+              <Square size={13} fill="currentColor" />
+            </button>
+          ) : voice.recording ? (
+            <button type="button" className="mpd-send is-rec" onClick={voice.stop} title="إرسال التسجيل">
+              <ArrowUp size={18} />
+            </button>
+          ) : (
+            <button type="button" className="mpd-send" onClick={() => void send()} disabled={!canSend} title="إرسال">
+              {sending ? <Loader2 size={17} className="animate-spin" /> : <ArrowUp size={18} />}
+            </button>
+          )}
+        </div>
       </div>
+      {dragging && <div className="mpd-drop-hint">أفلت الملفات هنا</div>}
+    </div>
+  );
+
+  return (
+    <div className={`mpd ${sidebarOpen ? 'has-sidebar' : ''}`} dir="rtl">
+      {/* ---------------- Sidebar ---------------- */}
+      <aside className="mpd-side">
+        <div className="mpd-side-top">
+          <button type="button" className="mpd-new" onClick={newChat}>
+            <Plus size={16} /> محادثة جديدة
+          </button>
+          <button type="button" className="mpd-icon-btn" onClick={() => setSidebarOpen(false)} title="إخفاء القائمة">
+            <PanelRightClose size={17} />
+          </button>
+        </div>
+        <label className="mpd-search">
+          <Search size={14} />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="ابحث في المحادثات" />
+        </label>
+        <div className="mpd-side-list">
+          {groupedSessions.length === 0 && <div className="mpd-muted mpd-pad">لا توجد محادثات</div>}
+          {groupedSessions.map((g) => (
+            <div key={g.label} className="mpd-side-group">
+              <div className="mpd-side-label">{g.label}</div>
+              {g.items.map((s) => (
+                <div key={s.id} className={`mpd-side-item ${current?.id === s.id ? 'is-active' : ''}`}>
+                  <button type="button" onClick={() => void openSession(s.id)} title={s.title}>
+                    {s.title}
+                  </button>
+                  <button type="button" className="mpd-side-del" aria-label="حذف المحادثة" onClick={() => void removeSession(s.id)}>
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+        <div className="mpd-side-foot">
+          <span className={status?.gemini ? 'is-on' : 'is-off'}>Gemini{status?.gemini ? ` · ${status.geminiKeys}` : ''}</span>
+          <span className={status?.github ? 'is-on' : 'is-off'}>GitHub</span>
+          <span className={status?.hostinger ? 'is-on' : 'is-off'}>Hostinger</span>
+          <span className="is-on">قاعدة البيانات</span>
+        </div>
+      </aside>
+      {sidebarOpen && <div className="mpd-scrim" onClick={() => setSidebarOpen(false)} />}
+
+      {/* ---------------- Main ---------------- */}
+      <section className="mpd-main">
+        <header className="mpd-top">
+          {!sidebarOpen && (
+            <button type="button" className="mpd-icon-btn" onClick={() => setSidebarOpen(true)} title="المحادثات">
+              <PanelRightOpen size={17} />
+            </button>
+          )}
+          <div className="mpd-top-title">
+            <strong>{current?.title && !isEmpty ? current.title : pageTitle || 'برمجة الموقع'}</strong>
+          </div>
+          {!sidebarOpen && (
+            <button type="button" className="mpd-icon-btn" onClick={newChat} title="محادثة جديدة">
+              <Plus size={17} />
+            </button>
+          )}
+        </header>
+
+        {status && !status.github && (
+          <div className="mpd-banner is-warn">
+            <AlertTriangle size={17} />
+            <span>تعديل الكود غير مفعّل: أضف GITHUB_TOKEN في متغيرات البيئة على Hostinger ثم أعد التشغيل.</span>
+          </div>
+        )}
+
+        {isEmpty ? (
+          <div className="mpd-welcome">
+            <div className="mpd-hello">
+              <span className="mpd-hello-mark">
+                <Sparkles size={26} />
+              </span>
+              <h1>كيف أساعدك في الموقع اليوم؟</h1>
+              <p>أعدّل الكود (بعد اعتمادك)، وأقرأ وأعدّل قاعدة البيانات، وأدير Hostinger. أرفق صورة أو ملفاً، أو سجّل صوتك.</p>
+            </div>
+            {composer}
+            <div className="mpd-suggest">
+              {SUGGESTIONS.map(({ icon: Icon, text }) => (
+                <button key={text} type="button" onClick={() => void send({ text })} disabled={noGemini || sending}>
+                  <Icon size={15} /> {text}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <>
+            <div className="mpd-log" ref={logRef} onScroll={onLogScroll}>
+              <div className="mpd-thread">
+                {blocks.map((b, idx) => {
+                  if (b.type === 'steps') {
+                    const live = running && idx === blocks.length - 1 && !current?.draft;
+                    return <ToolSteps key={b.id} steps={b.steps} live={live} />;
+                  }
+                  const ev = b.ev;
+                  if (ev.kind === 'user') {
+                    return (
+                      <div key={ev.id} className="mpd-user">
+                        {ev.attachments && ev.attachments.length > 0 && <AttachmentChips items={ev.attachments} />}
+                        {ev.voice && (
+                          <div className="mpd-voice">
+                            <span className="mpd-voice-head">
+                              <Mic size={14} /> رسالة صوتية · {formatDuration(ev.voice.durationSec)}
+                            </span>
+                            {ev.voice.transcribing ? (
+                              <em>
+                                <Loader2 size={12} className="animate-spin" /> أستمع…
+                              </em>
+                            ) : (
+                              ev.voice.transcript && <q>{ev.voice.transcript}</q>
+                            )}
+                          </div>
+                        )}
+                        {ev.text && <div className="mpd-user-bubble">{ev.text}</div>}
+                      </div>
+                    );
+                  }
+                  if (ev.kind === 'assistant') {
+                    return (
+                      <div key={ev.id} className="mpd-bot">
+                        <span className="mpd-bot-mark">
+                          <Sparkles size={15} />
+                        </span>
+                        <div className="mpd-bot-body">
+                          <Markdown text={ev.text || ''} />
+                          <div className="mpd-msg-actions">
+                            <button type="button" onClick={() => copyText(ev.id, ev.text || '')} title="نسخ">
+                              {copiedId === ev.id ? <Check size={14} /> : <Copy size={14} />}
+                            </button>
+                            <button type="button" onClick={() => speak(ev.id, ev.text || '')} title={speakingId === ev.id ? 'إيقاف القراءة' : 'اقرأ بصوت'}>
+                              {speakingId === ev.id ? <VolumeX size={14} /> : <Volume2 size={14} />}
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
+                  if (ev.kind === 'confirm') {
+                    const live = ev.id === lastUndecidedConfirmId;
+                    return (
+                      <div key={ev.id} className={`mpd-card mpd-confirm ${live ? 'is-live' : ''}`}>
+                        <div className="mpd-confirm-head">
+                          <ShieldAlert size={17} />
+                          <strong>يحتاج موافقتك</strong>
+                          {ev.decision && <span className={`mpd-pill is-${ev.decision}`}>{ev.decision === 'approved' ? 'نُفّذ' : 'رُفض'}</span>}
+                        </div>
+                        <div className="mpd-confirm-text">{ev.text}</div>
+                        {ev.label && <div className="mpd-muted">{ev.label}</div>}
+                        {live && (
+                          <div className="mpd-actions">
+                            <button type="button" className="mpd-btn is-danger" onClick={() => void decide(true)}>
+                              <Check size={15} /> نفّذ
+                            </button>
+                            <button type="button" className="mpd-btn" onClick={() => void decide(false)}>
+                              <X size={15} /> ارفض
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }
+                  if (ev.kind === 'pr' && ev.pr) {
+                    return <PrCard key={ev.id} number={ev.pr.number} title={ev.pr.title} showToast={showToast} />;
+                  }
+                  if (ev.kind === 'error') {
+                    return (
+                      <div key={ev.id} className="mpd-banner is-error">
+                        <XCircle size={16} /> {ev.text}
+                      </div>
+                    );
+                  }
+                  return (
+                    <div key={ev.id} className="mpd-system">
+                      {ev.text}
+                    </div>
+                  );
+                })}
+
+                {running && (
+                  <div className="mpd-bot">
+                    <span className="mpd-bot-mark is-busy">
+                      <Sparkles size={15} />
+                    </span>
+                    <div className="mpd-bot-body">
+                      {current?.draft ? (
+                        <Markdown text={current.draft} live />
+                      ) : (
+                        <div className="mpd-thinking">
+                          <i />
+                          <i />
+                          <i />
+                          <span>{current?.stopping ? 'يتوقف…' : 'يفكّر…'}</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
+                <div ref={bottomRef} />
+              </div>
+            </div>
+            <div className="mpd-dock">
+              {composer}
+              <div className="mpd-disclaimer">تعديلات الكود لا تُنشر إلا بعد «اعتمد وانشر»، والحذف ينتظر «نفّذ».</div>
+            </div>
+          </>
+        )}
+      </section>
     </div>
   );
 };
