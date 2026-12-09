@@ -101,6 +101,7 @@ import {
   PRIMARY_PLATFORM_OWNER_TITLE,
 } from './server/owner-bootstrap.ts';
 import { createAdminRouter } from './server/admin-routes.ts';
+import { createDevAgentRouter } from './server/dev-agent.ts';
 import { getGoogleClientId, verifyGoogleIdToken } from './server/google-auth.ts';
 import {
   flushVisitorAnalytics,
@@ -4276,6 +4277,8 @@ app.get('/api/proxy-image', mediaProxyRateLimiter, async (req, res) => {
 
 // 4.5. Admin persistent Staff CRUD & Accounts management endpoints
 app.use(createAdminRouter());
+// 4.5.1 «برمجة الموقع» — platform-owner Gemini agent (code via GitHub PRs, DB, Hostinger)
+app.use(createDevAgentRouter());
 
 // 4.6. Dynamic subdomain resolution, availability check & admin listing endpoints
 app.use(createSubdomainRouter());
@@ -4845,6 +4848,7 @@ const ADMIN_HOST_TAB_SEGMENTS = new Set([
   'settings',
   'database',
   'db',
+  'dev',
   'account',
 ]);
 

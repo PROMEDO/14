@@ -52,6 +52,9 @@ const AdminMenuImporterSection = lazy(() =>
 const AdminDatabaseSection = lazy(() =>
   import('../components/admin/AdminDatabaseSection').then((m) => ({ default: m.AdminDatabaseSection }))
 );
+const AdminDevAgentSection = lazy(() =>
+  import('../components/admin/AdminDevAgentSection').then((m) => ({ default: m.AdminDevAgentSection }))
+);
 import { cleanupUnusedImagesApi } from '../utils/adminApi';
 import {
   applyTheme,
@@ -95,6 +98,7 @@ import {
   Trash2,
   FilePlus2,
   Database,
+  Bot,
 } from 'lucide-react';
 
 interface AdminViewProps {
@@ -110,7 +114,7 @@ interface AdminViewProps {
   showToast: (msg: string) => void;
 }
 
-type MainTab = 'home' | 'add_menu' | 'partners' | 'home_editor' | 'notes' | 'reports' | 'staff' | 'settings' | 'database' | 'account';
+type MainTab = 'home' | 'add_menu' | 'partners' | 'home_editor' | 'notes' | 'reports' | 'staff' | 'settings' | 'database' | 'dev' | 'account';
 
 function normalizeInitialTab(sub?: string): MainTab {
   if (!sub) return 'home';
@@ -118,7 +122,7 @@ function normalizeInitialTab(sub?: string): MainTab {
   if (sub === 'home-editor' || sub === 'plans') return 'home_editor';
   if (sub === 'add-menu' || sub === 'menu-importer' || sub === 'import-menu') return 'add_menu';
   if (sub === 'db') return 'database';
-  if (['home', 'add_menu', 'partners', 'home_editor', 'notes', 'reports', 'staff', 'settings', 'database', 'account'].includes(sub)) {
+  if (['home', 'add_menu', 'partners', 'home_editor', 'notes', 'reports', 'staff', 'settings', 'database', 'dev', 'account'].includes(sub)) {
     return sub as MainTab;
   }
   return 'home';
@@ -670,6 +674,7 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
     { id: 'reports', def: 'البلاغات' },
     { id: 'settings', def: 'الإعدادات' },
     { id: 'database', def: 'قاعدة البيانات' },
+    { id: 'dev', def: 'برمجة الموقع' },
   ];
 
   const DEFAULT_DASH_TAB_META: Array<{ id: string; def: string; legacyId?: string }> = [
@@ -747,6 +752,12 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
       id: 'database' as const,
       Icon: Database,
       label: customAdminLabel('database', 'قاعدة البيانات'),
+      perm: isSuperAdmin,
+    },
+    {
+      id: 'dev' as const,
+      Icon: Bot,
+      label: customAdminLabel('dev', 'برمجة الموقع'),
       perm: isSuperAdmin,
     },
   ].filter((t) => t.perm);
@@ -1676,6 +1687,13 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
             pageTitle={customAdminLabel('database', 'قاعدة البيانات')}
             showToast={showToast}
           />
+        )}
+
+        {/* ============================================================== */}
+        {/* TAB 7.6: «برمجة الموقع» — GEMINI SITE AGENT (OWNER ONLY)        */}
+        {/* ============================================================== */}
+        {effectiveTab === 'dev' && isSuperAdmin && (
+          <AdminDevAgentSection pageTitle={customAdminLabel('dev', 'برمجة الموقع')} showToast={showToast} />
         )}
 
         {/* ============================================================== */}

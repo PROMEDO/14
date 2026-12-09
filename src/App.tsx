@@ -193,6 +193,7 @@ function canClientSessionAccessAdminTab(ses: Session | null | undefined, tab: Ad
   const canSettings = Boolean(rawPerms.canManageSettings ?? canPlans);
   switch (tab) {
     case 'database':
+    case 'dev':
       return false;
     case 'home':
       return rawPerms.canViewHome !== false;

@@ -27,6 +27,7 @@ export type AdminTabId =
   | 'home_editor'
   | 'settings'
   | 'database'
+  | 'dev'
   | 'account';
 
 export type InfoPageId = 'about' | 'contact' | 'terms' | 'privacy';
@@ -92,6 +93,7 @@ const ADMIN_TABS: AdminTabId[] = [
   'home_editor',
   'settings',
   'database',
+  'dev',
   'account',
 ];
 
@@ -223,6 +225,7 @@ const ADMIN_TAB_TO_HOST_SEGMENT: Record<AdminTabId, string> = {
   home_editor: 'home-editor',
   settings: 'settings',
   database: 'database',
+  dev: 'dev',
   account: 'account',
 };
 

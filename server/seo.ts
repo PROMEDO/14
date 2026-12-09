@@ -103,6 +103,7 @@ const VALID_ADMIN_TABS_SERVER = new Set([
   'settings',
   'database',
   'db',
+  'dev',
   'account',
 ]);
 
@@ -263,7 +264,7 @@ function canServerSessionAccessAdminTab(req: Request, rawTab: string): boolean {
   if (isOwner) return true;
 
   const perms = req.authPermissions || normalizeHierarchicalPermissions(ses.permissions);
-  if (clean === 'database' || clean === 'db') return false;
+  if (clean === 'database' || clean === 'db' || clean === 'dev') return false;
   if (clean === 'home') return perms.canViewHome !== false;
   if (clean === 'add_menu' || clean === 'add-menu' || clean === 'menu-importer' || clean === 'import-menu') {
     return Boolean(perms.canCreatePartner || perms.canManageRestaurants);
