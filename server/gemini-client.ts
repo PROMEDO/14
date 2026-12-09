@@ -135,6 +135,111 @@ function orderKeysForAttempt(pool: ResolvedGeminiKey[]): ResolvedGeminiKey[] {
   return [...ready, ...cooling];
 }
 
+// ---------------------------------------------------------------------------
+// Sequential mode («برمجة الموقع»): stay on one key until it runs out, then move to the next.
+// ---------------------------------------------------------------------------
+
+const DAILY_QUOTA_COOLDOWN_MS = 3 * 60 * 60_000;
+let sequentialKey = '';
+
+/** GEMINI_API_KEYS7 → 7 (GEMINI_API_KEY → 0). */
+export function geminiSlotNumber(slot: string): number {
+  const m = /(\d+)$/.exec(slot);
+  return m ? Number(m[1]) : 0;
+}
+
+export interface GeminiKeySwitch {
+  fromNumber: number;
+  toNumber: number;
+  total: number;
+  /** Why the previous key was left (Arabic, for the owner). */
+  reason: string;
+}
+
+function failureKind(err: unknown): 'quota' | 'invalid' | 'temporary' | 'fatal' {
+  const msg = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
+  if (/resource_exhausted|429|quota|rate limit|too many requests/.test(msg)) return 'quota';
+  if (/api_key_invalid|api key not valid|permission_denied|403|401|unauthenticated|api key expired/.test(msg)) return 'invalid';
+  if (/\b5\d\d\b|unavailable|overloaded|internal error|fetch failed|econn|etimedout|timeout|deadline|socket|network/.test(msg)) return 'temporary';
+  return 'fatal';
+}
+
+const FAILURE_REASON: Record<string, string> = {
+  quota: 'انتهى رصيده',
+  invalid: 'المفتاح مرفوض أو غير صالح',
+  temporary: 'خطأ مؤقت من Google',
+};
+
+export function getSequentialKeyState(): { activeNumber: number; total: number; cooling: number[] } {
+  const pool = resolveGeminiApiKeyPool();
+  const now = Date.now();
+  const active = pool.find((e) => e.apiKey === sequentialKey) || pool[0];
+  return {
+    activeNumber: active ? geminiSlotNumber(active.slot) : 0,
+    total: pool.length,
+    cooling: pool.filter((e) => (keyCooldownUntil.get(e.apiKey) || 0) > now).map((e) => geminiSlotNumber(e.slot)),
+  };
+}
+
+/** Runs `runner` with the current key; on quota/invalid/temporary errors moves on to the next key and reports the switch. */
+export async function executeWithGeminiSequential<T>(
+  runner: (client: GoogleGenAI, meta: { slot: string; number: number; total: number }) => Promise<T>,
+  options?: {
+    shouldAbortOnError?: (err: unknown) => boolean;
+    onSwitch?: (info: GeminiKeySwitch) => void;
+  }
+): Promise<T> {
+  const pool = resolveGeminiApiKeyPool();
+  if (pool.length === 0) throw new GeminiMissingKeyError();
+
+  const start = Math.max(0, pool.findIndex((e) => e.apiKey === sequentialKey));
+  const rotated = [...pool.slice(start), ...pool.slice(0, start)];
+  const now = Date.now();
+  const ordered = [
+    ...rotated.filter((e) => (keyCooldownUntil.get(e.apiKey) || 0) <= now),
+    ...rotated.filter((e) => (keyCooldownUntil.get(e.apiKey) || 0) > now),
+  ];
+  const previous = pool.find((e) => e.apiKey === sequentialKey) || pool[0];
+  let lastReason = (keyCooldownUntil.get(previous.apiKey) || 0) > now ? FAILURE_REASON.quota : '';
+  let lastError: unknown = null;
+
+  for (const entry of ordered) {
+    const number = geminiSlotNumber(entry.slot);
+    try {
+      const result = await runner(createGeminiClient(entry.apiKey), { slot: entry.slot, number, total: pool.length });
+      keyCooldownUntil.delete(entry.apiKey);
+      if (entry.apiKey !== previous.apiKey) {
+        options?.onSwitch?.({
+          fromNumber: geminiSlotNumber(previous.slot),
+          toNumber: number,
+          total: pool.length,
+          reason: lastReason || FAILURE_REASON.temporary,
+        });
+      }
+      sequentialKey = entry.apiKey;
+      return result;
+    } catch (err: unknown) {
+      if (options?.shouldAbortOnError?.(err)) throw err;
+      const kind = failureKind(err);
+      if (kind === 'fatal') throw err; // a bad request fails on every key; do not burn through them
+      const msg = (err instanceof Error ? err.message : String(err || '')).toLowerCase();
+      const cooldown =
+        kind === 'quota'
+          ? /per ?day|perday|daily/.test(msg)
+            ? DAILY_QUOTA_COOLDOWN_MS
+            : RATE_LIMIT_COOLDOWN_MS
+          : kind === 'invalid'
+            ? INVALID_KEY_COOLDOWN_MS
+            : 15_000;
+      keyCooldownUntil.set(entry.apiKey, Date.now() + cooldown);
+      if (entry.apiKey === previous.apiKey || !lastReason) lastReason = FAILURE_REASON[kind];
+      lastError = err;
+      console.warn(`[Gemini] key #${number} failed (${kind}); trying the next key`);
+    }
+  }
+  throw lastError;
+}
+
 export async function executeWithGeminiRotation<T>(
   runner: (client: GoogleGenAI, meta: { slot: string; attempt: number; total: number }) => Promise<T>,
   options?: {

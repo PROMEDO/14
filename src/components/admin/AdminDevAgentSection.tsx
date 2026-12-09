@@ -21,7 +21,15 @@ import {
   FileText,
   GitPullRequest,
   Globe,
+  HelpCircle,
+  KeyRound,
+  ListChecks,
   Loader2,
+  Activity,
+  Circle,
+  CircleDot,
+  RefreshCw,
+  Headphones,
   Mic,
   PanelRightClose,
   PanelRightOpen,
@@ -54,10 +62,46 @@ interface AttachmentMeta {
   thumb?: string;
 }
 
+interface PlanStep {
+  title: string;
+  status: 'pending' | 'in_progress' | 'done';
+}
+
+interface OwnerQuestion {
+  question: string;
+  header?: string;
+  multiSelect?: boolean;
+  options: Array<{ label: string; description?: string }>;
+}
+
+interface OwnerAnswer {
+  question: string;
+  chosen: string[];
+  other?: string;
+}
+
+interface KeyState {
+  activeNumber: number;
+  total: number;
+  cooling: number[];
+}
+
+interface ConnectionCheck {
+  ok: boolean;
+  title: string;
+  lines: string[];
+  ms: number;
+}
+
 interface AgentEvent {
   id: string;
   at: number;
-  kind: 'user' | 'assistant' | 'tool' | 'confirm' | 'pr' | 'error' | 'system';
+  kind: 'user' | 'assistant' | 'tool' | 'confirm' | 'pr' | 'error' | 'system' | 'plan' | 'question' | 'notice';
+  plan?: PlanStep[];
+  questions?: OwnerQuestion[];
+  answers?: OwnerAnswer[];
+  answered?: 'answered' | 'cancelled';
+  keySwitch?: { fromNumber: number; toNumber: number; total: number; reason: string };
   text?: string;
   tool?: string;
   label?: string;
@@ -71,13 +115,14 @@ interface AgentEvent {
 interface AgentSessionView {
   id: string;
   title: string;
-  status: 'idle' | 'running' | 'awaiting_confirm' | 'error';
+  status: 'idle' | 'running' | 'awaiting_confirm' | 'awaiting_answer' | 'error';
   error: string;
   events: AgentEvent[];
   pending: { summary: string; danger: string; tool: string } | null;
   updatedAt: number;
   draft?: string;
   stopping?: boolean;
+  geminiKey?: KeyState;
 }
 
 interface AgentStatus {
@@ -87,6 +132,7 @@ interface AgentStatus {
   repo: string;
   hostinger: boolean;
   model: string;
+  geminiKey?: KeyState;
 }
 
 interface PrView {
@@ -519,6 +565,211 @@ const PrCard: React.FC<{ number: number; title: string; showToast: (m: string) =
   );
 };
 
+/** Claude-style task list: what Gemini is doing now, what is done, what is next. */
+const PlanCard: React.FC<{ steps: PlanStep[]; live: boolean }> = ({ steps, live }) => {
+  const done = steps.filter((s) => s.status === 'done').length;
+  return (
+    <div className={`mpd-card mpd-plan ${live ? 'is-live' : ''}`}>
+      <div className="mpd-plan-head">
+        <ListChecks size={16} />
+        <strong>خطوات العمل</strong>
+        <span className="mpd-plan-count">
+          {done}/{steps.length}
+        </span>
+      </div>
+      <div className="mpd-plan-bar">
+        <i style={{ width: `${steps.length ? (done / steps.length) * 100 : 0}%` }} />
+      </div>
+      <ol className="mpd-plan-list">
+        {steps.map((st, i) => {
+          const active = st.status === 'in_progress';
+          return (
+            <li key={i} className={`is-${st.status}`}>
+              <span className="mpd-plan-icon">
+                {st.status === 'done' ? (
+                  <CheckCircle2 size={16} />
+                ) : active ? (
+                  live ? <Loader2 size={16} className="animate-spin" /> : <CircleDot size={16} />
+                ) : (
+                  <Circle size={16} />
+                )}
+              </span>
+              <span>{st.title}</span>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+};
+
+/** Questions with choices (like Claude asking before it builds). */
+const QuestionCard: React.FC<{
+  ev: AgentEvent;
+  live: boolean;
+  onSubmit: (answers: Array<{ chosen: string[]; other?: string }>) => Promise<void>;
+}> = ({ ev, live, onSubmit }) => {
+  const qs = ev.questions || [];
+  const [chosen, setChosen] = useState<string[][]>(() => qs.map(() => []));
+  const [other, setOther] = useState<string[]>(() => qs.map(() => ''));
+  const [otherOpen, setOtherOpen] = useState<boolean[]>(() => qs.map(() => false));
+  const [busy, setBusy] = useState(false);
+
+  const toggle = (qi: number, label: string, multi: boolean) => {
+    setChosen((prev) =>
+      prev.map((c, i) => {
+        if (i !== qi) return c;
+        if (multi) return c.includes(label) ? c.filter((x) => x !== label) : [...c, label];
+        return c[0] === label ? [] : [label];
+      })
+    );
+    if (!multi) setOtherOpen((p) => p.map((o, i) => (i === qi ? false : o)));
+  };
+  const complete = qs.every((_, i) => chosen[i]?.length || other[i]?.trim());
+
+  if (!live) {
+    return (
+      <div className="mpd-card mpd-question is-done">
+        <div className="mpd-question-head">
+          <HelpCircle size={16} />
+          <strong>{ev.answered === 'cancelled' ? 'أُلغيت الأسئلة' : 'أسئلة Gemini'}</strong>
+        </div>
+        {qs.map((q, i) => {
+          const a = ev.answers?.[i];
+          return (
+            <div key={i} className="mpd-q-summary">
+              <span>{q.question}</span>
+              {a && <b>{[...a.chosen, ...(a.other ? [a.other] : [])].join('، ')}</b>}
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  return (
+    <div className="mpd-card mpd-question is-live">
+      <div className="mpd-question-head">
+        <HelpCircle size={16} />
+        <strong>Gemini يحتاج رأيك قبل أن يكمل</strong>
+      </div>
+      {qs.map((q, qi) => (
+        <div key={qi} className="mpd-q">
+          <div className="mpd-q-title">
+            {q.header && <span className="mpd-q-chip">{q.header}</span>}
+            <span>{q.question}</span>
+            {q.multiSelect && <em>(يمكن اختيار أكثر من واحد)</em>}
+          </div>
+          <div className="mpd-q-options">
+            {q.options.map((op) => {
+              const on = chosen[qi]?.includes(op.label);
+              return (
+                <button key={op.label} type="button" className={`mpd-q-option ${on ? 'is-on' : ''}`} onClick={() => toggle(qi, op.label, !!q.multiSelect)}>
+                  <span className={`mpd-q-mark ${q.multiSelect ? 'is-box' : ''}`}>{on && <Check size={12} />}</span>
+                  <span className="mpd-q-text">
+                    <strong>{op.label}</strong>
+                    {op.description && <small>{op.description}</small>}
+                  </span>
+                </button>
+              );
+            })}
+            {otherOpen[qi] ? (
+              <input
+                className="mpd-q-other"
+                autoFocus
+                value={other[qi]}
+                placeholder="اكتب إجابتك…"
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setOther((p) => p.map((o, i) => (i === qi ? v : o)));
+                  if (!q.multiSelect && v.trim()) setChosen((p) => p.map((c, i) => (i === qi ? [] : c)));
+                }}
+              />
+            ) : (
+              <button type="button" className="mpd-q-option is-other" onClick={() => setOtherOpen((p) => p.map((o, i) => (i === qi ? true : o)))}>
+                <span className="mpd-q-mark" />
+                <span className="mpd-q-text">
+                  <strong>إجابة أخرى…</strong>
+                </span>
+              </button>
+            )}
+          </div>
+        </div>
+      ))}
+      <div className="mpd-actions">
+        <button
+          type="button"
+          className="mpd-btn is-primary"
+          disabled={!complete || busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await onSubmit(qs.map((_, i) => ({ chosen: chosen[i] || [], other: other[i]?.trim() || undefined })));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {busy ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />} أرسل الإجابة
+        </button>
+        <span className="mpd-muted">أو اكتب إجابتك في الأسفل</span>
+      </div>
+    </div>
+  );
+};
+
+const CONNECTION_ICONS: Record<string, React.ElementType> = {
+  gemini: Sparkles,
+  github: GitPullRequest,
+  database: Database,
+  hostinger: Server,
+};
+
+const ConnectionsPanel: React.FC<{
+  checks: Record<string, ConnectionCheck> | null;
+  checking: boolean;
+  checkedAt: number;
+  onCheck: () => void;
+  onClose: () => void;
+}> = ({ checks, checking, checkedAt, onCheck, onClose }) => (
+  <div className="mpd-conn">
+    <div className="mpd-conn-head">
+      <Activity size={16} />
+      <strong>حالة الربط</strong>
+      {checkedAt > 0 && <span className="mpd-muted">آخر فحص {new Date(checkedAt).toLocaleTimeString('ar-IQ-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}</span>}
+      <button type="button" className="mpd-btn" onClick={onCheck} disabled={checking}>
+        {checking ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} افحص الآن
+      </button>
+      <button type="button" className="mpd-icon-btn" onClick={onClose} aria-label="إغلاق">
+        <X size={16} />
+      </button>
+    </div>
+    <div className="mpd-conn-grid">
+      {(['gemini', 'github', 'database', 'hostinger'] as const).map((k) => {
+        const c = checks?.[k];
+        const Icon = CONNECTION_ICONS[k];
+        const state = !c ? 'wait' : c.ok ? 'ok' : 'bad';
+        return (
+          <div key={k} className={`mpd-conn-card is-${state}`}>
+            <div className="mpd-conn-title">
+              <Icon size={16} />
+              <strong>{c?.title || { gemini: 'Gemini', github: 'GitHub', database: 'قاعدة البيانات', hostinger: 'Hostinger' }[k]}</strong>
+              <span className="mpd-conn-dot" />
+              <em>{!c ? (checking ? 'يفحص…' : '—') : c.ok ? 'مربوط' : 'مشكلة'}</em>
+            </div>
+            {c?.lines.map((l, i) => (
+              <div key={i} className="mpd-conn-line">
+                {l}
+              </div>
+            ))}
+            {c && <div className="mpd-conn-ms">{c.ms} ms</div>}
+          </div>
+        );
+      })}
+    </div>
+  </div>
+);
+
 const AttachmentChips: React.FC<{ items: AttachmentMeta[] }> = ({ items }) => (
   <div className="mpd-att-row">
     {items.map((a, i) =>
@@ -583,10 +834,13 @@ function useVoiceRecorder(onDone: (blob: Blob, mimeType: string, durationSec: nu
       return;
     }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Clear speech: echo/noise removal and automatic level, mono, good bitrate.
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, sampleRate: 48000 },
+      });
       streamRef.current = stream;
       const mime = pickRecorderMime();
-      const rec = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+      const rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), audioBitsPerSecond: 96_000 });
       chunksRef.current = [];
       cancelledRef.current = false;
       rec.ondataavailable = (e) => {
@@ -677,6 +931,18 @@ export const AdminDevAgentSection: React.FC<Props> = ({ pageTitle, showToast }) 
   const [dragging, setDragging] = useState(false);
   const [speakingId, setSpeakingId] = useState('');
   const [copiedId, setCopiedId] = useState('');
+  const [connOpen, setConnOpen] = useState(false);
+  const [checks, setChecks] = useState<Record<string, ConnectionCheck> | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [checkedAt, setCheckedAt] = useState(0);
+  const [voiceMode, setVoiceMode] = useState(() => {
+    try {
+      return localStorage.getItem('mpd-voice-mode') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const lastSpokenRef = useRef('');
   const logRef = useRef<HTMLDivElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -717,6 +983,19 @@ export const AdminDevAgentSection: React.FC<Props> = ({ pageTitle, showToast }) 
     window.setTimeout(() => textRef.current?.focus(), 50);
   }, []);
 
+  const runChecks = useCallback(async () => {
+    setChecking(true);
+    try {
+      const res = await api<{ checks: Record<string, ConnectionCheck>; checkedAt: number }>('GET', `${BASE}/connections`);
+      setChecks(res.checks);
+      setCheckedAt(res.checkedAt);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'تعذّر الفحص');
+    } finally {
+      setChecking(false);
+    }
+  }, [showToast]);
+
   useEffect(() => {
     void (async () => {
       try {
@@ -726,8 +1005,9 @@ export const AdminDevAgentSection: React.FC<Props> = ({ pageTitle, showToast }) 
         return;
       }
       await loadSessions();
+      void runChecks();
     })();
-  }, [loadSessions]);
+  }, [loadSessions, runChecks]);
 
   // Live polling while Gemini works
   const running = current?.status === 'running';
@@ -806,9 +1086,24 @@ export const AdminDevAgentSection: React.FC<Props> = ({ pageTitle, showToast }) 
   };
 
   // ---------- sending ----------
+  const answer = async (answers: Array<{ chosen: string[]; other?: string }>) => {
+    if (!current) return;
+    try {
+      const res = await api<{ session: AgentSessionView }>('POST', `${BASE}/sessions/${current.id}/answer`, { answers });
+      stickToBottom.current = true;
+      setCurrent(res.session);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'تعذّر إرسال الإجابة');
+    }
+  };
+
   const send = async (opts?: { text?: string; audio?: { mimeType: string; data: string; durationSec: number } }) => {
     const text = (opts?.text ?? draft).trim();
     if (sending || running || current?.status === 'awaiting_confirm') return;
+    if (current?.status === 'awaiting_answer' && (opts?.audio || files.length)) {
+      showToast('أجب على الأسئلة أولاً (اختر أو اكتب إجابتك)');
+      return;
+    }
     if (!text && files.length === 0 && !opts?.audio) return;
     setSending(true);
     try {
@@ -896,6 +1191,33 @@ export const AdminDevAgentSection: React.FC<Props> = ({ pageTitle, showToast }) 
 
   useEffect(() => () => window.speechSynthesis?.cancel(), []);
 
+  // Voice conversation mode: read each new reply aloud when Gemini finishes.
+  const prevStatusRef = useRef<string>('');
+  useEffect(() => {
+    const prev = prevStatusRef.current;
+    prevStatusRef.current = current?.status || '';
+    if (!voiceMode || !current || prev !== 'running' || current.status === 'running') return;
+    const last = [...current.events].reverse().find((e) => e.kind === 'assistant' || e.kind === 'user');
+    if (last?.kind === 'assistant' && last.text && lastSpokenRef.current !== last.id) {
+      lastSpokenRef.current = last.id;
+      speak(last.id, last.text);
+    }
+  }, [current?.status, current?.events.length, voiceMode]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const toggleVoiceMode = () => {
+    setVoiceMode((v) => {
+      const next = !v;
+      try {
+        localStorage.setItem('mpd-voice-mode', next ? '1' : '0');
+      } catch {
+        /* ignore */
+      }
+      if (!next) window.speechSynthesis?.cancel();
+      showToast(next ? 'وضع المحادثة الصوتية: سأقرأ لك كل رد بصوت' : 'أُوقفت القراءة التلقائية');
+      return next;
+    });
+  };
+
   const copyText = (id: string, text: string) => {
     void navigator.clipboard?.writeText(text).then(() => {
       setCopiedId(id);
@@ -937,8 +1259,13 @@ export const AdminDevAgentSection: React.FC<Props> = ({ pageTitle, showToast }) 
   }, [sessions, query]);
 
   const awaiting = current?.status === 'awaiting_confirm';
+  const awaitingAnswer = current?.status === 'awaiting_answer';
   const noGemini = status !== null && !status.gemini;
-  const canSend = !noGemini && !awaiting && !sending && !running && (draft.trim().length > 0 || files.length > 0);
+  const canSend = !noGemini && !awaiting && !sending && !running && (draft.trim().length > 0 || (!awaitingAnswer && files.length > 0));
+  const keyState = current?.geminiKey || status?.geminiKey;
+  const liveQuestionId = awaitingAnswer ? [...(current?.events || [])].reverse().find((e) => e.kind === 'question' && !e.answered)?.id || '' : '';
+  const lastPlanId = [...(current?.events || [])].reverse().find((e) => e.kind === 'plan')?.id || '';
+  const connBad = checks ? Object.values(checks).filter((c) => !c.ok).length : 0;
   const isEmpty = !current || current.events.length === 0;
 
   if (loadError && !status) {
@@ -1017,7 +1344,9 @@ export const AdminDevAgentSection: React.FC<Props> = ({ pageTitle, showToast }) 
               ? 'مفاتيح Gemini غير مضافة على الخادم'
               : awaiting
                 ? 'وافق أو ارفض الإجراء المعلّق أولاً'
-                : 'اكتب لـ Gemini… أو أرفق صورة، أو سجّل رسالة صوتية'
+                : awaitingAnswer
+                  ? 'اختر من الأسئلة أعلاه… أو اكتب إجابتك هنا'
+                  : 'اكتب لـ Gemini… أو أرفق صورة، أو سجّل رسالة صوتية'
           }
           rows={1}
           disabled={noGemini || awaiting}
@@ -1046,9 +1375,17 @@ export const AdminDevAgentSection: React.FC<Props> = ({ pageTitle, showToast }) 
               <Paperclip size={17} />
             </button>
           )}
-          <span className="mpd-model-chip" title="النموذج المستخدم">
-            <Sparkles size={13} /> {status?.model || 'Gemini'}
+          <span className="mpd-model-chip" title="مفتاح Gemini الذي يعمل الآن">
+            <KeyRound size={13} /> {keyState?.total ? `مفتاح ${keyState.activeNumber}/${keyState.total}` : status?.model || 'Gemini'}
           </span>
+          <button
+            type="button"
+            className={`mpd-tool-btn ${voiceMode ? 'is-on' : ''}`}
+            onClick={toggleVoiceMode}
+            title={voiceMode ? 'وضع المحادثة الصوتية مفعّل: يقرأ كل رد بصوت' : 'تفعيل وضع المحادثة الصوتية (يقرأ الردود بصوت)'}
+          >
+            <Headphones size={16} />
+          </button>
         </div>
 
         <div className="mpd-composer-send">
@@ -1110,12 +1447,18 @@ export const AdminDevAgentSection: React.FC<Props> = ({ pageTitle, showToast }) 
             </div>
           ))}
         </div>
-        <div className="mpd-side-foot">
-          <span className={status?.gemini ? 'is-on' : 'is-off'}>Gemini{status?.gemini ? ` · ${status.geminiKeys}` : ''}</span>
-          <span className={status?.github ? 'is-on' : 'is-off'}>GitHub</span>
-          <span className={status?.hostinger ? 'is-on' : 'is-off'}>Hostinger</span>
-          <span className="is-on">قاعدة البيانات</span>
-        </div>
+        <button type="button" className="mpd-side-foot" onClick={() => setConnOpen(true)} title="حالة الربط">
+          {(['gemini', 'github', 'database', 'hostinger'] as const).map((k) => {
+            const c = checks?.[k];
+            const label = { gemini: 'Gemini', github: 'GitHub', database: 'قاعدة البيانات', hostinger: 'Hostinger' }[k];
+            return (
+              <span key={k} className={!c ? 'is-wait' : c.ok ? 'is-on' : 'is-off'}>
+                <i />
+                {label}
+              </span>
+            );
+          })}
+        </button>
       </aside>
       {sidebarOpen && <div className="mpd-scrim" onClick={() => setSidebarOpen(false)} />}
 
@@ -1130,12 +1473,23 @@ export const AdminDevAgentSection: React.FC<Props> = ({ pageTitle, showToast }) 
           <div className="mpd-top-title">
             <strong>{current?.title && !isEmpty ? current.title : pageTitle || 'برمجة الموقع'}</strong>
           </div>
+          <button
+            type="button"
+            className={`mpd-conn-pill ${!checks ? 'is-wait' : connBad ? 'is-bad' : 'is-ok'}`}
+            onClick={() => setConnOpen((v) => !v)}
+            title="حالة الربط مع Gemini و GitHub وقاعدة البيانات و Hostinger"
+          >
+            {checking ? <Loader2 size={13} className="animate-spin" /> : <Activity size={13} />}
+            {!checks ? 'يفحص الربط…' : connBad ? `${connBad} مشكلة في الربط` : 'كل شيء مربوط'}
+          </button>
           {!sidebarOpen && (
             <button type="button" className="mpd-icon-btn" onClick={newChat} title="محادثة جديدة">
               <Plus size={17} />
             </button>
           )}
         </header>
+
+        {connOpen && <ConnectionsPanel checks={checks} checking={checking} checkedAt={checkedAt} onCheck={() => void runChecks()} onClose={() => setConnOpen(false)} />}
 
         {status && !status.github && (
           <div className="mpd-banner is-warn">
@@ -1238,6 +1592,20 @@ export const AdminDevAgentSection: React.FC<Props> = ({ pageTitle, showToast }) 
                       </div>
                     );
                   }
+                  if (ev.kind === 'plan' && ev.plan) {
+                    return <PlanCard key={ev.id} steps={ev.plan} live={running && ev.id === lastPlanId} />;
+                  }
+                  if (ev.kind === 'question') {
+                    return <QuestionCard key={ev.id} ev={ev} live={ev.id === liveQuestionId} onSubmit={answer} />;
+                  }
+                  if (ev.kind === 'notice') {
+                    return (
+                      <div key={ev.id} className="mpd-notice">
+                        <KeyRound size={15} />
+                        <span>{ev.text}</span>
+                      </div>
+                    );
+                  }
                   if (ev.kind === 'pr' && ev.pr) {
                     return <PrCard key={ev.id} number={ev.pr.number} title={ev.pr.title} showToast={showToast} />;
                   }
@@ -1278,6 +1646,24 @@ export const AdminDevAgentSection: React.FC<Props> = ({ pageTitle, showToast }) 
               </div>
             </div>
             <div className="mpd-dock">
+              {running &&
+                (() => {
+                  const plan = current?.events.find((e) => e.id === lastPlanId)?.plan;
+                  const now = plan?.find((s) => s.status === 'in_progress');
+                  if (!plan || !now) return null;
+                  const done = plan.filter((s) => s.status === 'done').length;
+                  return (
+                    <div className="mpd-now">
+                      <Loader2 size={13} className="animate-spin" />
+                      <span>
+                        الآن: <b>{now.title}</b>
+                      </span>
+                      <em>
+                        {done}/{plan.length}
+                      </em>
+                    </div>
+                  );
+                })()}
               {composer}
               <div className="mpd-disclaimer">تعديلات الكود لا تُنشر إلا بعد «اعتمد وانشر»، والحذف ينتظر «نفّذ».</div>
             </div>
