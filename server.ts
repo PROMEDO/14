@@ -151,6 +151,7 @@ import { createSeoAndMcpRouter, createSpaPageHandler } from './server/seo.ts';
 import { renderUnavailableHtmlPage } from './server/unavailable-page.ts';
 import { getGeminiKeyPoolStatus } from './server/gemini-client.ts';
 import { recalculateOrderPricing } from './server/order-pricing.ts';
+import { sanitizeMenuRecord } from './server/menu-sanitize.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -380,8 +381,14 @@ app.use((req, res, next) => {
   return next();
 });
 
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+// Large bodies (base64 images, bulk menu imports) are only needed on signed-in
+// management routes; public routes (login, orders, reviews, analytics…) get a small cap.
+const LARGE_BODY_PATH_RE =
+  /^\/api\/(db|media\/|admin\/|onboard\/|partners|accounts\/|my-account|staff|maintenance\/|dashboard\/)/;
+const parseLargeJson = express.json({ limit: '50mb' });
+const parseSmallJson = express.json({ limit: '2mb' });
+app.use((req, res, next) => (LARGE_BODY_PATH_RE.test(req.path) ? parseLargeJson : parseSmallJson)(req, res, next));
+app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 app.use(
   compression({
     threshold: 1024,
@@ -1343,7 +1350,7 @@ app.post('/api/db', publicWriteRateLimiter, async (req, res) => {
     if (payload.put && typeof payload.put === 'object' && !Array.isArray(payload.put)) {
       for (const [k, v] of Object.entries(payload.put)) {
         if (checkKeyWritable(k, v, false)) {
-          filteredPut[k] = v;
+          filteredPut[k] = sanitizeMenuRecord(k, v);
         }
       }
     }
@@ -5053,6 +5060,9 @@ app.all('/api/*', (_req, res) => {
 app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
   if (err?.type === 'entity.parse.failed' || err instanceof SyntaxError) {
     return res.status(400).json({ error: 'Invalid JSON request body' });
+  }
+  if (err?.type === 'entity.too.large') {
+    return res.status(413).json({ error: 'حجم الطلب أكبر من المسموح.' });
   }
   console.error('[Server Error]', err?.message || err);
   return res.status(500).json({ error: 'Internal server error' });
