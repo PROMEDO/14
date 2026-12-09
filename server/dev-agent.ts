@@ -17,7 +17,7 @@
  * personal data (phones, emails, addresses, locations) — they are masked in every tool output.
  *
  * Env:
- *   GEMINI_API_KEYS1..3        existing Gemini key pool (server/gemini-client.ts)
+ *   GEMINI_API_KEYS1..20       existing Gemini key pool (server/gemini-client.ts)
  *   GITHUB_TOKEN               fine-grained token: this repo only, Contents + Pull requests read/write
  *   GITHUB_REPO                owner/name (default PROMEDO/14)
  *   HOSTINGER_API_TOKEN        existing token (server/custom-subdomain.ts)

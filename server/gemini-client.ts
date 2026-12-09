@@ -5,13 +5,14 @@
 
 import { GoogleGenAI } from '@google/genai';
 
-export const GEMINI_API_KEY_SLOTS = [
-  'GEMINI_API_KEYS1',
-  'GEMINI_API_KEYS2',
-  'GEMINI_API_KEYS3',
-] as const;
+/** GEMINI_API_KEYS1 … GEMINI_API_KEYS20 — every filled slot joins the rotation pool. */
+export const GEMINI_API_KEY_SLOT_COUNT = 20;
+export const GEMINI_API_KEY_SLOTS: readonly string[] = Array.from(
+  { length: GEMINI_API_KEY_SLOT_COUNT },
+  (_, i) => `GEMINI_API_KEYS${i + 1}`
+);
 
-export type GeminiApiKeySlot = (typeof GEMINI_API_KEY_SLOTS)[number];
+export type GeminiApiKeySlot = string;
 
 export interface ResolvedGeminiKey {
   slot: GeminiApiKeySlot | 'GEMINI_API_KEY';
@@ -20,19 +21,14 @@ export interface ResolvedGeminiKey {
 
 export class GeminiMissingKeyError extends Error {
   constructor(
-    message = 'Missing Gemini API key configuration. Set at least one key in GEMINI_API_KEYS1, GEMINI_API_KEYS2, or GEMINI_API_KEYS3.'
+    message = 'Missing Gemini API key configuration. Set at least one key in GEMINI_API_KEYS1 … GEMINI_API_KEYS20.'
   ) {
     super(message);
     this.name = 'GeminiMissingKeyError';
   }
 }
 
-const PLACEHOLDER_KEY_VALUES = new Set([
-  'MY_GEMINI_API_KEY',
-  'MY_GEMINI_API_KEYS1',
-  'MY_GEMINI_API_KEYS2',
-  'MY_GEMINI_API_KEYS3',
-]);
+const PLACEHOLDER_KEY_VALUES = new Set(['MY_GEMINI_API_KEY', ...GEMINI_API_KEY_SLOTS.map((s) => `MY_${s}`)]);
 
 const RATE_LIMIT_COOLDOWN_MS = 60_000;
 const INVALID_KEY_COOLDOWN_MS = 5 * 60_000;
@@ -75,11 +71,8 @@ export function getGeminiKeyPoolStatus(): {
   totalKeys: number;
   slots: Record<GeminiApiKeySlot, boolean>;
 } {
-  const slots = {
-    GEMINI_API_KEYS1: parseKeySlotValues(process.env.GEMINI_API_KEYS1).length > 0,
-    GEMINI_API_KEYS2: parseKeySlotValues(process.env.GEMINI_API_KEYS2).length > 0,
-    GEMINI_API_KEYS3: parseKeySlotValues(process.env.GEMINI_API_KEYS3).length > 0,
-  };
+  const slots: Record<GeminiApiKeySlot, boolean> = {};
+  for (const slot of GEMINI_API_KEY_SLOTS) slots[slot] = parseKeySlotValues(process.env[slot]).length > 0;
   const totalKeys = resolveGeminiApiKeyPool().length;
   return {
     configured: totalKeys > 0,

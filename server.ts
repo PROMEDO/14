@@ -5227,7 +5227,7 @@ async function startServer() {
       );
     } else {
       console.log(
-        '[Gemini AI] No keys configured yet (set GEMINI_API_KEYS1, GEMINI_API_KEYS2, or GEMINI_API_KEYS3 to enable AI menu extraction).'
+        '[Gemini AI] No keys configured yet (set GEMINI_API_KEYS1 … GEMINI_API_KEYS20 to enable AI menu extraction).'
       );
     }
     startTelegramBotPolling().catch((err) => {

@@ -484,7 +484,7 @@ export const AdminDevAgentSection: React.FC<Props> = ({ pageTitle, showToast }) 
       )}
       {status && !status.gemini && (
         <div className="mp-dev-banner is-error">
-          <ShieldAlert size={18} /> مفاتيح Gemini غير مضافة على الخادم (GEMINI_API_KEYS1..3).
+          <ShieldAlert size={18} /> مفاتيح Gemini غير مضافة على الخادم (GEMINI_API_KEYS1 … GEMINI_API_KEYS20).
         </div>
       )}
 

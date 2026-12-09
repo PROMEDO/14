@@ -726,7 +726,7 @@ function classifyGeminiError(err: unknown): MenuImporterError {
   if (err instanceof MenuImporterError) return err;
   if (err instanceof GeminiMissingKeyError) {
     return new MenuImporterError(
-      'مفاتيح الذكاء الاصطناعي (GEMINI_API_KEYS1 / GEMINI_API_KEYS2 / GEMINI_API_KEYS3) غير مضافة حالياً على الخادم.',
+      'مفاتيح الذكاء الاصطناعي (GEMINI_API_KEYS1 … GEMINI_API_KEYS20) غير مضافة حالياً على الخادم.',
       400
     );
   }
