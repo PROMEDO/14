@@ -189,6 +189,11 @@ export const AuthView: React.FC<AuthViewProps> = ({
       }
       if (res.session) {
         onLoginSuccess(res.session);
+        if (res.session.admin) {
+          // The platform owner can sign in with Google too: straight to the admin panel.
+          onNavigate('/admin/home');
+          return;
+        }
         goAfterPartnerSignIn(res.session.rid || '', res.restaurant);
       }
     } catch {
@@ -216,7 +221,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
       });
       if (res.ok && res.session) {
         onLoginSuccess(res.session);
-        onNavigate('/onboard');
+        onNavigate(res.session.admin ? '/admin/home' : '/onboard');
         return;
       }
       if (/انتهت صلاحية/.test(res.error || '')) {

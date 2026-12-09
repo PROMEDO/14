@@ -95,6 +95,7 @@ import {
   ensureDemoTotersDefaultInStore,
   ensurePlatformDataPersistedToMysql,
   ensurePrimaryPlatformOwnerAccount,
+  getPlatformOwnerGoogleEmail,
   isCapBurgerAdminPhone,
   isPrimaryPlatformOwnerPhone,
   PRIMARY_PLATFORM_OWNER_DISPLAY_NAME,
@@ -2962,6 +2963,13 @@ function findAccountByGoogleIdentity(
   sub: string
 ): { key: string; accId: string; acc: Record<string, any> } | null {
   const cleanEmail = email.trim().toLowerCase();
+  // The platform owner's Google email always opens the owner account.
+  const ownerEmail = getPlatformOwnerGoogleEmail();
+  if (ownerEmail && cleanEmail === ownerEmail) {
+    for (const [key, val] of buckets.accounts) {
+      if (key === 'accounts/acc_admin_owner') return { key, accId: 'acc_admin_owner', acc: val as Record<string, any> };
+    }
+  }
   let emailMatch: { key: string; accId: string; acc: Record<string, any> } | null = null;
   for (const [key, val] of buckets.accounts) {
     const acc = val as Record<string, any>;
@@ -2987,6 +2995,43 @@ async function signInGoogleAccount(
   profile: { sub: string; email: string }
 ): Promise<Response> {
   const { key, accId, acc } = match;
+  const ownerEmail = getPlatformOwnerGoogleEmail();
+  if (accId === 'acc_admin_owner' && ownerEmail && profile.email.trim().toLowerCase() === ownerEmail) {
+    // Once bound, only the same Google identity (sub) may open the owner account.
+    const boundSub = String(acc.googleSub || '').trim();
+    if (boundSub && boundSub !== profile.sub) {
+      return res.status(403).json({ ok: false, error: 'حساب Google هذا غير مرتبط بمالك المنصة.' });
+    }
+    if (!boundSub || String(acc.googleEmail || '').toLowerCase() !== ownerEmail) {
+      await upsertRecordInStore(key, {
+        ...acc,
+        googleSub: profile.sub,
+        googleEmail: ownerEmail,
+        updatedAt: new Date().toISOString(),
+      }).catch(() => null);
+    }
+    const ses = await createServerAuthSession(req, res, {
+      role: 'owner',
+      admin: true,
+      accountId: accId,
+      name: String(acc.n && !/^1{5,}$/.test(String(acc.n).trim()) ? acc.n : PRIMARY_PLATFORM_OWNER_DISPLAY_NAME),
+      email: ownerEmail,
+      phone: String(acc.phone || acc.ph || ''),
+      roleTitle: String(acc.roleTitle || PRIMARY_PLATFORM_OWNER_TITLE),
+      permissions: FULL_OWNER_PERMISSIONS,
+    });
+    ensureCsrfCookie(req, res);
+    await recordChangeLog({
+      action: 'تسجيل دخول الإدارة عبر Google',
+      entityType: 'accounts',
+      entityId: accId,
+      actor: ownerEmail,
+      details: 'دخول مالك المنصة إلى لوحة الإدارة',
+      ip: req.ip || req.socket.remoteAddress || undefined,
+      type: 'auth',
+    }).catch(() => {});
+    return res.json({ ok: true, session: sanitizeAuthSessionForClient(ses), restaurant: null });
+  }
   if (isAdminAccountRecord(accId, acc)) {
     return res.status(403).json({
       ok: false,

@@ -17,6 +17,7 @@ import {
   getInternalStoreItem,
   readPrefixFromStore,
   recordChangeLog,
+  setInternalStoreItem,
   upsertRecordInStore,
 } from './db/store.ts';
 import { CAP_BURGER_ACCOUNT_PHONE, PRIMARY_PLATFORM_OWNER_PHONE } from './platform-constants.ts';
@@ -413,6 +414,113 @@ export const DEMO_MENUX_ITEMS_SEED: Array<Record<string, unknown>> = [
     badges: [{ type: 'accent', text: 'الأكثر مبيعاً' }],
   },
 ];
+
+/**
+ * Google email of the platform owner (env PLATFORM_OWNER_GOOGLE_EMAIL, kept out of the repo).
+ * Signing in with Google using this email opens the owner account (acc_admin_owner) with full rights.
+ */
+export function getPlatformOwnerGoogleEmail(): string {
+  const raw = String(process.env.PLATFORM_OWNER_GOOGLE_EMAIL || '').trim().toLowerCase();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(raw) ? raw : '';
+}
+
+function accountEmails(acc: Record<string, unknown>): string[] {
+  return [acc.googleEmail, acc.email, acc.em, acc.e, acc.username, acc.u]
+    .filter((x): x is string => typeof x === 'string' && x.includes('@'))
+    .map((x) => x.trim().toLowerCase());
+}
+
+/**
+ * Links the owner Google email to acc_admin_owner and removes any other (non-protected) account that
+ * uses the same email, together with its menus. The removed records are backed up first.
+ */
+export async function ensureOwnerGoogleEmailLinked(): Promise<{ linked: boolean; removedAccounts: number }> {
+  const email = getPlatformOwnerGoogleEmail();
+  if (!email) return { linked: false, removedAccounts: 0 };
+  try {
+    const accountsRes = await readPrefixFromStore<Record<string, unknown>>('accounts/', { force: true });
+    const owner = accountsRes.items.find((a) => a.id === 'acc_admin_owner');
+    if (!owner) return { linked: false, removedAccounts: 0 };
+
+    let linked = false;
+    if (String(owner.googleEmail || '').trim().toLowerCase() !== email) {
+      const next: Record<string, unknown> = { ...owner, googleEmail: email, updatedAt: new Date().toISOString() };
+      delete next.googleSub; // a new email must bind its own Google identity on first sign-in
+      const saved = await upsertRecordInStore('accounts/acc_admin_owner', next);
+      linked = saved.ok;
+    }
+
+    const others = accountsRes.items.filter(
+      (a) =>
+        a.id &&
+        a.id !== 'acc_admin_owner' &&
+        a.id !== CAP_BURGER_ACCOUNT_ID &&
+        a.isProtected !== true &&
+        !accountMatchesPrimaryOwnerPhone(a) &&
+        accountEmails(a).includes(email)
+    );
+    if (others.length === 0) return { linked, removedAccounts: 0 };
+
+    // Menus of those accounts, unless another remaining account also uses them
+    const removedIds = new Set(others.map((a) => String(a.id)));
+    const ridsKept = new Set<string>();
+    for (const acc of accountsRes.items) {
+      if (removedIds.has(String(acc.id))) continue;
+      if (acc.rid) ridsKept.add(String(acc.rid).trim());
+      if (Array.isArray(acc.extraRids)) for (const er of acc.extraRids) if (er) ridsKept.add(String(er).trim());
+    }
+    const ridsToRemove = new Set<string>();
+    for (const acc of others) {
+      const rids = [acc.rid, ...(Array.isArray(acc.extraRids) ? acc.extraRids : [])];
+      for (const r of rids) {
+        const rid = String(r || '').trim();
+        if (rid && rid !== 'demo' && !ridsKept.has(rid)) ridsToRemove.add(rid);
+      }
+    }
+
+    // Backup before deleting
+    const backup: Record<string, unknown> = {};
+    for (const acc of others) backup[`accounts/${String(acc.id)}`] = acc;
+    for (const rid of ridsToRemove) {
+      const rest = await getInternalStoreItem(`restaurants/${rid}`, { force: true }).catch(() => undefined);
+      if (rest) backup[`restaurants/${rid}`] = rest;
+    }
+    // Without a backup nothing is deleted.
+    const backupKey = `dev_agent_backups/${Date.now()}-owner-google-merge`;
+    await setInternalStoreItem(backupKey, {
+      at: Date.now(),
+      reason: 'دمج بريد Google مع حساب مالك المنصة وحذف الحساب المكرر',
+      records: backup,
+    });
+    const savedBackup = await getInternalStoreItem(backupKey, { force: true }).catch(() => undefined);
+    if (!savedBackup) {
+      console.warn('[PlatformOwner] Backup not confirmed; duplicate owner-email account was NOT deleted.');
+      return { linked, removedAccounts: 0 };
+    }
+
+    for (const acc of others) {
+      await deleteRecordPhysicallyFromStore(`accounts/${String(acc.id)}`).catch(() => null);
+      await clearAuthSessionsByTarget(undefined, String(acc.id)).catch(() => {});
+    }
+    const deletedKeys = await deleteRestaurantFamilyByIds(ridsToRemove);
+
+    console.log(
+      `[PlatformOwner] Linked owner Google email; removed ${others.length} duplicate account(s) and ${ridsToRemove.size} menu(s) (${deletedKeys} records).`
+    );
+    await recordChangeLog({
+      action: 'دمج بريد Google مع حساب مالك المنصة',
+      entityType: 'accounts',
+      entityId: 'acc_admin_owner',
+      actor: 'system',
+      details: `حذف ${others.length} حساب يستخدم بريد المالك و${ridsToRemove.size} منيو تابع له (مع نسخة احتياطية)`,
+      type: 'auth',
+    }).catch(() => {});
+    return { linked, removedAccounts: others.length };
+  } catch (err) {
+    console.warn('[PlatformOwner] ensureOwnerGoogleEmailLinked error:', err);
+    return { linked: false, removedAccounts: 0 };
+  }
+}
 
 export function isPrimaryPlatformOwnerPhone(val: unknown): boolean {
   if (typeof val !== 'string' || !val.trim()) return false;
@@ -1129,6 +1237,7 @@ export async function ensurePlatformDataPersistedToMysql(options?: {
 }> {
   const demoUpdated = await ensureDemoTotersDefaultInStore();
   const owner = await ensurePrimaryPlatformOwnerAccount({ forceRead: options?.forceRead });
+  await ensureOwnerGoogleEmailLinked();
   const capBurgerAdminSynced = await ensureCapBurgerAdminAccount({ forceRead: options?.forceRead });
   const hmoSeededCount = await ensureHmoImagesSyncedInStore();
   return { owner, demoUpdated, capBurgerAdminSynced, hmoSeededCount };
