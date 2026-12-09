@@ -1272,16 +1272,6 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
       return 0;
     }
   });
-  const [lastSavedOrderCart, setLastSavedOrderCart] = useState<CartLine[]>(() => {
-    try {
-      const raw = localStorage.getItem(`emenu_last_order_${restaurantId}`);
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  });
-
   const [needCutlery, setNeedCutlery] = useState(true);
   const [splitPeople, setSplitPeople] = useState(1);
   const [moodModalOpen, setMoodModalOpen] = useState(false);
@@ -2085,7 +2075,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
   }, [restaurantId, serverPopularCounts, syncTick, lastOrderSummary?.id]);
 
   // Real database-backed most-ordered ranking (only items with actual DB orders)
-  const { mostOrderedItems, popularItemIds } = useMemo(() => {
+  const popularItemIds = useMemo(() => {
     const ranked = allItems
       .map((it) => ({
         it,
@@ -2105,10 +2095,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
       });
     }
 
-    return {
-      mostOrderedItems: ranked.map((entry) => entry.it),
-      popularItemIds: topIds,
-    };
+    return topIds;
   }, [allItems, itemOrderCounts]);
 
   // Cart totals, quantity map, discounts, minOrder & Free delivery calculation
@@ -2997,7 +2984,6 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
       // Persist Quick Reorder, First Order & Loyalty Points
       try {
         localStorage.setItem(`emenu_last_order_${restaurantId}`, JSON.stringify(cart));
-        setLastSavedOrderCart(cart);
         localStorage.setItem(`emenu_ordered_${restaurantId}`, '1');
         setHasOrderedBefore(true);
         if (earnedLoyaltyPoints > 0) {

@@ -1223,7 +1223,6 @@ export default function App() {
     }
   }, []);
 
-  const isStorefrontRoute = route.page === 'menu' || Boolean(subdomainRestaurantId && route.page === 'home');
 
   useEffect(() => {
     if (typeof document === 'undefined' || route.page === 'dashboard') return;

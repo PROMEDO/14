@@ -4,6 +4,7 @@
  */
 
 
+import { PLATFORM_OWNER_PHONE, PLATFORM_SUPPORT_PHONE } from '../utils/platformConstants';
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import {
@@ -324,7 +325,7 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
     Object.entries(editSite.dashboardTabLabels || {}).forEach(([k, v]) => {
       if (v && v.trim()) cleanedDashLabels[k] = v.trim();
     });
-    const cleanWa = (editSite.supportWhatsapp || editSite.wa || '07724799679').trim();
+    const cleanWa = (editSite.supportWhatsapp || editSite.wa || PLATFORM_SUPPORT_PHONE).trim();
 
     return {
       ...site,
@@ -1120,7 +1121,7 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
         {/* ============================================================== */}
         {effectiveTab === 'staff' && (
           <StaffManagementSection
-            sessionEmail={session.phone || session.email || '07711448594'}
+            sessionEmail={session.phone || session.email || PLATFORM_OWNER_PHONE}
             pageTitle={site.adminTabLabels?.staff?.trim() || undefined}
             canManageStaff={isSuperAdmin || Boolean(staffPerms.canManageStaff)}
             onRefresh={onRefresh}
@@ -1420,7 +1421,7 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
                         <input
                           dir="ltr"
                           disabled={!allowThemePay}
-                          value={editSite.supportWhatsapp ?? editSite.wa ?? '07724799679'}
+                          value={editSite.supportWhatsapp ?? editSite.wa ?? PLATFORM_SUPPORT_PHONE}
                           onChange={(e) =>
                             setEditSite({
                               ...editSite,

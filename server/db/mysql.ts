@@ -358,10 +358,6 @@ export function inspectMysqlEnvConfig(): MysqlEnvDiagnostics {
   };
 }
 
-export function resolveMysqlConfigFromEnv(): MysqlResolvedConfig | null {
-  return inspectMysqlEnvConfig().config;
-}
-
 function isTransientMysqlError(err: unknown): boolean {
   if (!err || typeof err !== 'object') return false;
   const code = String((err as { code?: unknown }).code || '');

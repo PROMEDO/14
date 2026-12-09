@@ -4,6 +4,7 @@
  */
 
 
+import { PLATFORM_SUPPORT_PHONE } from './platformConstants';
 import type { Restaurant, SiteSettings } from '../types';
 import type { ResolvedPlanInfo } from './plans';
 import { isStoreProject } from './terminology';
@@ -398,5 +399,5 @@ export function getPublicMenuUrlPath(
 }
 
 export function getSupportWhatsapp(site?: Partial<SiteSettings> | null): string {
-  return String(site?.supportWhatsapp || site?.wa || '07724799679').trim();
+  return String(site?.supportWhatsapp || site?.wa || PLATFORM_SUPPORT_PHONE).trim();
 }

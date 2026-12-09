@@ -5,6 +5,7 @@
 
 
 
+import { PLATFORM_SUPPORT_PHONE } from '../utils/platformConstants';
 import React, { useState } from 'react';
 import { Check, Copy, CreditCard, MessageCircle, Smartphone, Sparkles, X } from 'lucide-react';
 import { PricingPlan, SiteSettings, SupportedLanguage } from '../types';
@@ -42,9 +43,9 @@ export const PlanPurchaseModal: React.FC<PlanPurchaseModalProps> = ({
   const priceValue = isAnnual
     ? Number(plan.annualPr || Math.round((Number(plan.pr) || 0) * 11))
     : Number(plan.pr || 0);
-  const zainCashAccount = String(site.zainCashNumber || site.supportWhatsapp || site.wa || '07724799679').trim();
+  const zainCashAccount = String(site.zainCashNumber || site.supportWhatsapp || site.wa || PLATFORM_SUPPORT_PHONE).trim();
   const qiCardAccount = String(site.qiCardNumber || '5284 7100 3920 1188').trim();
-  const supportPhone = String(site.supportWhatsapp || site.wa || '07724799679').trim();
+  const supportPhone = String(site.supportWhatsapp || site.wa || PLATFORM_SUPPORT_PHONE).trim();
 
   const handleCopy = async (val: string, key: 'zain' | 'qi') => {
     const ok = await copyTextReliable(val);

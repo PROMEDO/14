@@ -4,6 +4,7 @@
  */
 
 
+import { PLATFORM_SUPPORT_PHONE } from '../../utils/platformConstants';
 import React, { createContext, useContext, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
@@ -500,7 +501,7 @@ function useDashboardController({
       o: 0,
       v: 0,
       ow: 'كاب برجر',
-      ph: '07724799679',
+      ph: PLATFORM_SUPPORT_PHONE,
       lay: 'list',
       color: '#0F766E',
       currency: 'د.ع',

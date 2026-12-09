@@ -674,65 +674,6 @@ export interface ExtractMenuImagePayload {
   name?: string;
 }
 
-export async function extractMenuFromImagesApi(payload: {
-  images: ExtractMenuImagePayload[];
-  restaurantNameHint?: string;
-  currencyHint?: string;
-  projectTypeHint?: string;
-  extraNotes?: string;
-  generateMissingDescriptions?: boolean;
-  detectImages?: boolean;
-}): Promise<{
-  success: boolean;
-  extracted: ExtractedMenuDraft;
-}> {
-  const res = await fetch('/api/admin/menu-importer/extract', {
-    method: 'POST',
-    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-    credentials: 'include',
-    cache: 'no-store',
-    body: JSON.stringify(payload),
-  });
-  return parseApiJson(res);
-}
-
-export async function extractMenuFromUrlApi(payload: {
-  url: string;
-  restaurantNameHint?: string;
-  currencyHint?: string;
-  projectTypeHint?: string;
-  extraNotes?: string;
-  generateMissingDescriptions?: boolean;
-}): Promise<{
-  success: boolean;
-  extracted: ExtractedMenuDraft;
-}> {
-  const res = await fetch('/api/admin/menu-importer/extract-url', {
-    method: 'POST',
-    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-    credentials: 'include',
-    cache: 'no-store',
-    body: JSON.stringify(payload),
-  });
-  return parseApiJson(res);
-}
-
-export async function autoFillMenuImagesApi(
-  items: Array<{ key: string; name: string; searchQuery?: string; categoryName?: string }>
-): Promise<{
-  success: boolean;
-  images: Record<string, string>;
-}> {
-  const res = await fetch('/api/admin/menu-importer/auto-fill-images', {
-    method: 'POST',
-    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-    credentials: 'include',
-    cache: 'no-store',
-    body: JSON.stringify({ items }),
-  });
-  return parseApiJson(res);
-}
-
 export interface DemoMenuOptionsPayload {
   randomItemDiscount?: boolean;
   dineInDiscount?: boolean;
@@ -790,19 +731,6 @@ export interface PublishImportedMenuResult {
   catsCount: number;
   itemsCount: number;
   persisted?: boolean;
-}
-
-export async function publishImportedMenuApi(
-  payload: PublishImportedMenuPayload
-): Promise<PublishImportedMenuResult> {
-  const res = await fetch('/api/admin/menu-importer/publish', {
-    method: 'POST',
-    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-    credentials: 'include',
-    cache: 'no-store',
-    body: JSON.stringify(payload),
-  });
-  return parseApiJson(res);
 }
 
 export interface DemoMenuRecord {
@@ -964,57 +892,6 @@ export interface DemoMenuDetailsRestaurant {
   expiresAt: string;
   createdAt: string;
   isDemoMenu: boolean;
-}
-
-export async function fetchDemoMenuDetailsApi(rid: string): Promise<{
-  success: boolean;
-  restaurant: DemoMenuDetailsRestaurant;
-  categories: MenuImporterCategory[];
-}> {
-  const res = await fetch(`/api/admin/menu-importer/demos/${encodeURIComponent(rid)}`, {
-    method: 'GET',
-    headers: getAuthHeaders(),
-    credentials: 'include',
-    cache: 'no-store',
-  });
-  return parseApiJson(res);
-}
-
-export async function updateDemoMenuDetailsApi(
-  rid: string,
-  payload: {
-    name: string;
-    slug?: string;
-    projectType?: string;
-    themeShape?: string;
-    color?: string;
-    currency?: string;
-    tagline?: string;
-    aboutText?: string;
-    prepTime?: string;
-    deliveryTime?: string;
-    taxNote?: string;
-    logo?: string;
-    coverImage?: string;
-    viewOnlyMode?: boolean;
-    categories: MenuImporterCategory[];
-  }
-): Promise<{
-  success: boolean;
-  rid: string;
-  slug: string;
-  menuUrl: string;
-  catsCount: number;
-  itemsCount: number;
-}> {
-  const res = await fetch(`/api/admin/menu-importer/demos/${encodeURIComponent(rid)}`, {
-    method: 'PUT',
-    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-    credentials: 'include',
-    cache: 'no-store',
-    body: JSON.stringify(payload),
-  });
-  return parseApiJson(res);
 }
 
 export async function updateDemoMenuSlugApi(

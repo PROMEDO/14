@@ -31,6 +31,8 @@ import {
 } from './db/mysql.ts';
 import {
   CAP_BURGER_ACCOUNT_ID,
+  CAP_BURGER_ACCOUNT_PHONE,
+  PRIMARY_PLATFORM_OWNER_PHONE,
   ensureCapBurgerAdminAccount,
   ensurePlatformDataPersistedToMysql,
   ensurePrimaryPlatformOwnerAccount,
@@ -2440,7 +2442,7 @@ export function createAdminRouter(): Router {
       const matched =
         (authSes.accountId ? accountsRes.items.find((a) => a.id === authSes.accountId) : undefined) ||
         accountsRes.items.find((a) => {
-          if (a.id === PROTECTED_OWNER_ACCOUNT_ID && (!email || email === '07711448594' || a.em?.toLowerCase() === email)) {
+          if (a.id === PROTECTED_OWNER_ACCOUNT_ID && (!email || email === PRIMARY_PLATFORM_OWNER_PHONE || a.em?.toLowerCase() === email)) {
             return true;
           }
           if (email && (String(a.em || '').toLowerCase() === email || String(a.e || '').toLowerCase() === email || String(a.username || '').toLowerCase() === email)) {
@@ -2456,7 +2458,7 @@ export function createAdminRouter(): Router {
         }) ||
         accountsRes.items.find((a) => isProtectedOwnerRecord(a) || a.admin === true || a.r === 'admin');
 
-      const ownerPhone = String(matched?.phone || matched?.ph || phone || matched?.em || '07711448594').trim();
+      const ownerPhone = String(matched?.phone || matched?.ph || phone || matched?.em || PRIMARY_PLATFORM_OWNER_PHONE).trim();
       return res.json({
         success: true,
         profile: {
@@ -2624,8 +2626,10 @@ export function createAdminRouter(): Router {
       const normalizedDigits = phone.replace(/\D/g, '');
       const hashId =
         accId === PROTECTED_OWNER_ACCOUNT_ID &&
-        (normalizedDigits === '07711448594' || normalizedDigits === '9647711448594' || normalizedDigits === '7711448594')
-          ? '07711448594'
+        (normalizedDigits === PRIMARY_PLATFORM_OWNER_PHONE ||
+          normalizedDigits === `964${PRIMARY_PLATFORM_OWNER_PHONE.slice(1)}` ||
+          normalizedDigits === PRIMARY_PLATFORM_OWNER_PHONE.slice(1))
+          ? PRIMARY_PLATFORM_OWNER_PHONE
           : phone;
 
       const updatedPw = newPassword ? hashCredential(hashId, newPassword) : existingOwner?.pw;
@@ -3120,7 +3124,7 @@ export function createAdminRouter(): Router {
 
           const siteRec = siteRes.items[0] || {};
           const platformSupportPhone = String(
-            siteRec.supportWhatsapp || siteRec.wa || '07724799679'
+            siteRec.supportWhatsapp || siteRec.wa || CAP_BURGER_ACCOUNT_PHONE
           ).trim();
 
           const ownerName = isDemoMode
@@ -3619,7 +3623,7 @@ export function createAdminRouter(): Router {
 
         const siteRec = siteRes.items[0] || {};
         const platformSupportPhone = String(
-          siteRec.supportWhatsapp || siteRec.wa || '07724799679'
+          siteRec.supportWhatsapp || siteRec.wa || CAP_BURGER_ACCOUNT_PHONE
         ).trim();
 
         const countsByRid = new Map<string, { cats: number; items: number }>();

@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { PLATFORM_OWNER_PHONE, PLATFORM_SUPPORT_PHONE } from './platformConstants';
 import {
   ActivityLog,
   AdminNote,
@@ -505,8 +506,8 @@ export function applyPlatformTypography(t?: ThemeSettings): void {
 
 export const DEFAULT_SITE: SiteSettings = {
   name: 'Menu Plus',
-  wa: '07724799679',
-  supportWhatsapp: '07724799679',
+  wa: PLATFORM_SUPPORT_PHONE,
+  supportWhatsapp: PLATFORM_SUPPORT_PHONE,
   em: 'support@menuplus.io',
   su: 0,
   tr: 30,
@@ -911,10 +912,6 @@ export function applyTheme(t?: ThemeSettings, opts?: { silent?: boolean }) {
 const SESSION_KEY = 'menuplus_ses_v3';
 const SESSION_ID_KEY = 'menuplus_sid_v1';
 const LEGACY_AUTH_TOKEN_KEY = 'menuplus_auth_token_v1';
-
-export function getAuthToken(): string {
-  return '';
-}
 
 export function setAuthToken(_token: string | null): void {
   try {
@@ -1656,7 +1653,7 @@ export function migrateBrandInStore(store: StoreData, syncRemote = false): void 
     (demoRest.planId !== 'vip' ||
       demoRest.p !== 'باقة الاعمال الشاملة' ||
       demoRest.slug !== 'cap' ||
-      (needCapBurgerPhoneFix && demoRest.ph !== '07724799679'))
+      (needCapBurgerPhoneFix && demoRest.ph !== PLATFORM_SUPPORT_PHONE))
   ) {
     const nextDemo: Restaurant = {
       ...demoRest,
@@ -1664,7 +1661,7 @@ export function migrateBrandInStore(store: StoreData, syncRemote = false): void 
       p: 'باقة الاعمال الشاملة',
       isPaid: true,
       slug: !demoRest.slug || demoRest.slug === 'cap-burger' ? 'cap' : demoRest.slug,
-      ...(needCapBurgerPhoneFix ? { ph: '07724799679' } : {}),
+      ...(needCapBurgerPhoneFix ? { ph: PLATFORM_SUPPORT_PHONE } : {}),
     };
     store['restaurants/demo'] = nextDemo;
     diffPut['restaurants/demo'] = nextDemo;
@@ -1702,8 +1699,8 @@ export function migrateBrandInStore(store: StoreData, syncRemote = false): void 
     if (oldPlaceholders.has(curWa) || oldPlaceholders.has(curSupportWa)) {
       const nextSite: SiteSettings = {
         ...curSite,
-        wa: oldPlaceholders.has(curWa) ? '07724799679' : curWa,
-        supportWhatsapp: oldPlaceholders.has(curSupportWa) ? '07724799679' : curSupportWa,
+        wa: oldPlaceholders.has(curWa) ? PLATFORM_SUPPORT_PHONE : curWa,
+        supportWhatsapp: oldPlaceholders.has(curSupportWa) ? PLATFORM_SUPPORT_PHONE : curSupportWa,
       };
       store['settings/site'] = nextSite;
       diffPut['settings/site'] = nextSite;
@@ -1714,7 +1711,7 @@ export function migrateBrandInStore(store: StoreData, syncRemote = false): void 
       const curDemoSocialWa = String(curDemo.social?.whatsapp || '').trim();
       const nextDemo: Restaurant = {
         ...curDemo,
-        ph: '07724799679',
+        ph: PLATFORM_SUPPORT_PHONE,
         social: {
           ...(curDemo.social || {}),
           whatsapp:
@@ -2044,8 +2041,8 @@ export function migrateBrandInStore(store: StoreData, syncRemote = false): void 
       if (digits.length === 10 && digits.startsWith('7')) return `0${digits}`;
       return digits;
     };
-    const isPrimaryOwnerPhoneVal = (val: unknown): boolean => normIraqPhone(val) === '07711448594';
-    const isCapBurgerPhoneVal = (val: unknown): boolean => normIraqPhone(val) === '07724799679';
+    const isPrimaryOwnerPhoneVal = (val: unknown): boolean => normIraqPhone(val) === PLATFORM_OWNER_PHONE;
+    const isCapBurgerPhoneVal = (val: unknown): boolean => normIraqPhone(val) === PLATFORM_SUPPORT_PHONE;
 
     // 1. Strip any non-demo restaurant owned solely by 07711448594
     const ownerPurgedRids = new Set<string>();
@@ -2149,11 +2146,11 @@ export function migrateBrandInStore(store: StoreData, syncRemote = false): void 
     const nextCapDemoAcc: Record<string, unknown> = {
       ...(existingCapDemo || {}),
       id: 'acc_menu_demo',
-      u: '07724799679',
-      username: '07724799679',
-      phone: '07724799679',
-      ph: '07724799679',
-      em: '07724799679',
+      u: PLATFORM_SUPPORT_PHONE,
+      username: PLATFORM_SUPPORT_PHONE,
+      phone: PLATFORM_SUPPORT_PHONE,
+      ph: PLATFORM_SUPPORT_PHONE,
+      em: PLATFORM_SUPPORT_PHONE,
       n: 'كاب برجر',
       projectName: 'كاب برجر',
       projectType: 'restaurant',
@@ -2193,7 +2190,7 @@ export function migrateBrandInStore(store: StoreData, syncRemote = false): void 
       const matches =
         id === 'acc_admin_owner' ||
         [rec.phone, rec.ph, rec.u, rec.username, rec.em, rec.e].some(
-          (c) => normOwnerPhone(c) === '07711448594'
+          (c) => normOwnerPhone(c) === PLATFORM_OWNER_PHONE
         );
       if (matches) {
         primaryKeys.push({ key: k, id, rec });
@@ -2204,11 +2201,11 @@ export function migrateBrandInStore(store: StoreData, syncRemote = false): void 
       const singleOwnerAcc: Record<string, unknown> = {
         ...canonical,
         id: 'acc_admin_owner',
-        u: '07711448594',
-        username: '07711448594',
-        phone: '07711448594',
-        ph: '07711448594',
-        em: '07711448594',
+        u: PLATFORM_OWNER_PHONE,
+        username: PLATFORM_OWNER_PHONE,
+        phone: PLATFORM_OWNER_PHONE,
+        ph: PLATFORM_OWNER_PHONE,
+        em: PLATFORM_OWNER_PHONE,
         n: 'مدير المنصة',
         projectName: 'إدارة المنصة',
         r: 'admin',
@@ -4005,55 +4002,6 @@ export async function loginWithServer(payload: {
   return { ok: true, session: normalized, restaurant: data.restaurant || null };
 }
 
-export async function registerWithServer(payload: {
-  name: string;
-  projectName?: string;
-  phone: string;
-  fullPhone?: string;
-  email?: string;
-  password: string;
-  projectType?: 'restaurant' | 'store';
-}): Promise<{
-  ok: boolean;
-  session?: Session;
-  restaurant?: Restaurant | null;
-  persisted?: boolean;
-  error?: string;
-}> {
-  const res = await fetch('/api/auth/register', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    credentials: 'include',
-    cache: 'no-store',
-    body: JSON.stringify(payload),
-  });
-  const data = (await res.json().catch(() => ({}))) as {
-    ok?: boolean;
-    persisted?: boolean;
-    token?: string;
-    session?: Session;
-    restaurant?: Restaurant | null;
-    error?: string;
-  };
-  if (!res.ok || !data.ok || !data.session) {
-    return { ok: false, error: data.error || 'تعذر إنشاء الحساب.' };
-  }
-  if (data.token) setAuthToken(data.token);
-  const normalized = setLocalSessionOnly(data.session)!;
-  if (data.restaurant && data.restaurant.id) {
-    const store = loadStore();
-    store[`restaurants/${data.restaurant.id}`] = ensureRestaurantDefaults(data.restaurant);
-    saveStore(store);
-  }
-  await fetchDashboardBootstrapFast({ rid: normalized.rid, force: true }).catch(() => false);
-  return {
-    ok: true,
-    session: normalized,
-    restaurant: data.restaurant || null,
-    persisted: data.persisted,
-  };
-}
-
 async function finishServerSignIn(data: {
   token?: string;
   session?: Session;
@@ -4489,7 +4437,7 @@ export function ensureDemoRestaurant() {
       themePreset: 'menux-orange',
       themeMode: 'light',
       h: { m: 'c', f: '09:00', t: '23:59' },
-      ph: '07724799679',
+      ph: PLATFORM_SUPPORT_PHONE,
       isPaid: true,
       verifiedPartner: true,
       color: '#FF4E00',

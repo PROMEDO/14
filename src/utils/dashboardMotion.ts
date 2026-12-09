@@ -3,7 +3,6 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-
 import type { MotionSettingsConfig, SiteSettings } from '../types';
 import { isAdminPanelPath, isDashboardPath } from './router';
 
@@ -1159,10 +1158,6 @@ export function dashPillMotion(reduced: boolean | null, idx = 0, useInView = fal
 
 export function dashButtonMotion(reduced: boolean | null, delay = 0) {
   return dashShapeMotion('button', reduced, { delay, withHoverTap: true });
-}
-
-export function dashMediaMotion(reduced: boolean | null, delay = 0, useInView = false) {
-  return dashShapeMotion('media', reduced, { delay, useInView });
 }
 
 export function dashSubTabMotion(reduced: boolean | null) {

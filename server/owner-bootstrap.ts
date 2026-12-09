@@ -19,13 +19,13 @@ import {
   recordChangeLog,
   upsertRecordInStore,
 } from './db/store.ts';
+import { CAP_BURGER_ACCOUNT_PHONE, PRIMARY_PLATFORM_OWNER_PHONE } from './platform-constants.ts';
 
-export const PRIMARY_PLATFORM_OWNER_PHONE = '07711448594';
+export { CAP_BURGER_ACCOUNT_PHONE, PRIMARY_PLATFORM_OWNER_PHONE };
 export const PRIMARY_PLATFORM_OWNER_TITLE = 'مالك المنصة والمدير العام';
 export const PRIMARY_PLATFORM_OWNER_DISPLAY_NAME = 'مدير المنصة';
 
 export const CAP_BURGER_ACCOUNT_ID = 'acc_menu_demo';
-export const CAP_BURGER_ACCOUNT_PHONE = '07724799679';
 export const CAP_BURGER_ADMIN_TITLE = 'مدير المنصة - كاب برجر';
 
 function resolveCapBurgerBootstrapPasswordHash(): string {
@@ -55,7 +55,7 @@ export const DEMO_TOTERS_RESTAURANT_SEED: Record<string, unknown> = {
   themePreset: 'menux-orange',
   themeMode: 'light',
   h: { m: 'c', f: '09:00', t: '23:59' },
-  ph: '07724799679',
+  ph: CAP_BURGER_ACCOUNT_PHONE,
   isPaid: true,
   verifiedPartner: true,
   color: '#FF4E00',
@@ -422,10 +422,6 @@ export function isPrimaryPlatformOwnerPhone(val: unknown): boolean {
 export function isCapBurgerAdminPhone(val: unknown): boolean {
   if (typeof val !== 'string' || !val.trim()) return false;
   return matchesPhoneCandidates(val, CAP_BURGER_ACCOUNT_PHONE);
-}
-
-export function isProtectedAdminPhone(val: unknown): boolean {
-  return isPrimaryPlatformOwnerPhone(val) || isCapBurgerAdminPhone(val);
 }
 
 export function accountMatchesPrimaryOwnerPhone(acc: Record<string, unknown> | null | undefined): boolean {

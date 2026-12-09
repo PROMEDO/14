@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { PLATFORM_OWNER_PHONE } from '../../utils/platformConstants';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertCircle,
@@ -576,7 +577,7 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
                   <b>مالك المنصة والمدير العام</b>
                 </div>
                 <div className="muted tabular-nums" style={{ fontSize: '12px', marginTop: '2px' }} dir="ltr">
-                  {sessionEmail || '07711448594'} · الحساب الرئيسي
+                  {sessionEmail || PLATFORM_OWNER_PHONE} · الحساب الرئيسي
                 </div>
               </td>
               <td>الإدارة العليا والسيادة الكاملة</td>
@@ -705,7 +706,7 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
             </span>
           </div>
           <div className="muted tabular-nums" style={{ fontSize: '12px', marginBottom: '6px' }} dir="ltr">
-            {sessionEmail || '07711448594'} · الحساب الرئيسي
+            {sessionEmail || PLATFORM_OWNER_PHONE} · الحساب الرئيسي
           </div>
           <div className="muted" style={{ fontSize: '12px' }}>
             كافة الصلاحيات ({PERMISSION_DEFINITIONS.length} من {PERMISSION_DEFINITIONS.length}) · محمي من الحذف

@@ -12,6 +12,7 @@ import {
   setInternalStoreItem,
 } from './db/store.ts';
 import { normalizePhoneKeys } from './telegram-otp.ts';
+import { CAP_BURGER_ACCOUNT_PHONE, PRIMARY_PLATFORM_OWNER_PHONE } from './platform-constants.ts';
 
 export const AUTH_COOKIE_NAME = 'mp_sid';
 export const CSRF_COOKIE_NAME = 'mp_csrf';
@@ -181,15 +182,6 @@ export function verifyStoredCredentialWithStatus(
   }
 
   return { ok: false, needsRehash: false };
-}
-
-export function verifyStoredCredential(
-  storedHash: string | undefined | null,
-  candidateIdentifiers: Array<string | undefined | null>,
-  plainPassword: string,
-  allowPlainFallback = false
-): boolean {
-  return verifyStoredCredentialWithStatus(storedHash, candidateIdentifiers, plainPassword, allowPlainFallback).ok;
 }
 
 export function signSid(sid: string): string {
@@ -626,7 +618,7 @@ export async function attachAuthSession(
         if (
           !accRecord &&
           ses.accountId !== 'acc_admin_owner' &&
-          matchesPhoneCandidates(ses.phone || ses.email, '07711448594')
+          matchesPhoneCandidates(ses.phone || ses.email, PRIMARY_PLATFORM_OWNER_PHONE)
         ) {
           accRecord = await getInternalStoreItem<{
             active?: boolean;
@@ -650,7 +642,7 @@ export async function attachAuthSession(
         }
       }
       if (
-        matchesPhoneCandidates(ses.phone || accRecord?.phone || accRecord?.ph, '07711448594') &&
+        matchesPhoneCandidates(ses.phone || accRecord?.phone || accRecord?.ph, PRIMARY_PLATFORM_OWNER_PHONE) &&
         !ses.impersonating
       ) {
         ses.rid = undefined;
@@ -681,10 +673,10 @@ export async function attachAuthSession(
         req.authSession = null;
         return next();
       }
-      const isPrimaryOwner = matchesPhoneCandidates(ses.phone || acc?.phone || acc?.ph, '07711448594');
+      const isPrimaryOwner = matchesPhoneCandidates(ses.phone || acc?.phone || acc?.ph, PRIMARY_PLATFORM_OWNER_PHONE);
       const isCapBurgerAdmin =
         ses.accountId === 'acc_menu_demo' ||
-        matchesPhoneCandidates(ses.phone || acc?.phone || acc?.ph, '07724799679');
+        matchesPhoneCandidates(ses.phone || acc?.phone || acc?.ph, CAP_BURGER_ACCOUNT_PHONE);
       const isPromotedOwner = Boolean(
         acc?.admin === true ||
           String(acc?.r || '').trim().toLowerCase() === 'admin' ||

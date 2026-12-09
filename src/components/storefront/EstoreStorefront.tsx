@@ -22,7 +22,6 @@ import {
   Menu,
   MessageCircle,
   Minus,
-  Package,
   Percent,
   Phone,
   Plus,
