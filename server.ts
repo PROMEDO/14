@@ -3415,13 +3415,12 @@ app.post('/api/auth/google/register', loginRateLimiter, async (req, res) => {
     }
     const { email, sub } = verified.profile;
     const name = String(body.name || verified.profile.name || '').trim().slice(0, 120);
-    const projectName = String(body.projectName || '').trim().slice(0, 120);
+    // Project name and type are normally filled in on the next step (/onboard); the placeholder
+    // name is the one the onboarding page treats as "not set yet".
+    const projectName = String(body.projectName || '').trim().slice(0, 120) || 'مشروعي الجديد';
     const projectType = body.projectType === 'store' ? 'store' : 'restaurant';
     if (!name) {
       return res.status(400).json({ ok: false, error: 'يرجى إدخال الاسم الكامل.' });
-    }
-    if (!projectName) {
-      return res.status(400).json({ ok: false, error: 'يرجى إدخال اسم المطعم أو المتجر.' });
     }
 
     const dbGuard = await checkMysqlWriteReady();

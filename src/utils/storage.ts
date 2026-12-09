@@ -4122,8 +4122,8 @@ export async function googleAuthWithServer(credential: string): Promise<{
 export async function googleRegisterWithServer(payload: {
   credential: string;
   name: string;
-  projectName: string;
-  projectType: 'restaurant' | 'store';
+  projectName?: string;
+  projectType?: 'restaurant' | 'store';
 }): Promise<{ ok: boolean; session?: Session; restaurant?: Restaurant | null; error?: string }> {
   const res = await fetch('/api/auth/google/register', {
     method: 'POST',

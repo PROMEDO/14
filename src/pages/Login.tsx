@@ -8,6 +8,7 @@ import React, { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
   MessageCircle,
   ShieldCheck,
@@ -26,6 +27,7 @@ import {
 import { AppLogo } from '../components/AppLogo';
 import { AppSelect } from '../components/AppSelect';
 import { GoogleSignInButton } from '../components/GoogleSignInButton';
+import { UnifiedSetupProgressBar } from '../components/UnifiedSetupProgressBar';
 
 /** A Google sign-in from the login page with no account yet is carried to the signup form. */
 const GOOGLE_PENDING_KEY = 'mp_google_pending';
@@ -131,8 +133,6 @@ export const AuthView: React.FC<AuthViewProps> = ({
   const [phoneInput, setPhoneInput] = useState(() => (mode === 'login' ? '07' : ''));
   const [password, setPassword] = useState('');
   const [ownerName, setOwnerName] = useState('');
-  const [projectName, setProjectName] = useState('');
-  const [projectType, setProjectType] = useState<'restaurant' | 'store'>('restaurant');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [googlePending, setGooglePending] = useState<GooglePending | null>(null);
@@ -203,26 +203,20 @@ export const AuthView: React.FC<AuthViewProps> = ({
     if (!googlePending) return;
     setError('');
     const cleanName = ownerName.trim();
-    const cleanProject = projectName.trim();
     if (!cleanName) {
       setError('يرجى إدخال الاسم الكامل.');
       return;
     }
-    if (!cleanProject) {
-      setError('يرجى إدخال اسم المطعم أو المتجر.');
-      return;
-    }
     setIsSubmitting(true);
     try {
+      // Project name, type, picture and link are asked once, in the next step (/onboard).
       const res = await googleRegisterWithServer({
         credential: googlePending.credential,
         name: cleanName,
-        projectName: cleanProject,
-        projectType,
       });
       if (res.ok && res.session) {
         onLoginSuccess(res.session);
-        goAfterPartnerSignIn(res.session.rid || '', res.restaurant);
+        onNavigate('/onboard');
         return;
       }
       if (/انتهت صلاحية/.test(res.error || '')) {
@@ -376,6 +370,186 @@ export const AuthView: React.FC<AuthViewProps> = ({
       </div>
     );
 
+    // Signup is step 1 ("الحساب") of the same wizard as /onboard: same shell, card and progress bar.
+    if (mode === 'signup') {
+      const fieldLabelStyle: React.CSSProperties = {
+        display: 'block',
+        fontSize: '14px',
+        fontWeight: 800,
+        marginBottom: '7px',
+        color: 'var(--ink)',
+      };
+      const fieldInputStyle: React.CSSProperties = {
+        width: '100%',
+        padding: '12px 14px',
+        borderRadius: '14px',
+        border: '1px solid var(--mp-glass-border)',
+        background: 'var(--mp-glass-control)',
+        fontSize: '14.5px',
+        fontWeight: 600,
+      };
+      return (
+        <div
+          dir="rtl"
+          data-home-theme={homeTheme}
+          className={`mp-onboard-shell home-root theme-${homeTheme}`}
+          style={{
+            minHeight: '100vh',
+            color: 'var(--ink)',
+            padding: '24px 16px 56px',
+            maxWidth: '640px',
+            margin: '0 auto',
+            position: 'relative',
+          }}
+        >
+          <div style={{ textAlign: 'center', marginBottom: '18px' }}>
+            <a
+              href={getMainSiteUrl('/', _site)}
+              onClick={(e) => {
+                e.preventDefault();
+                navigateToMainSite('/', onNavigate, _site);
+              }}
+              style={{ display: 'inline-flex', alignItems: 'center', marginBottom: '8px' }}
+              aria-label="Menu Plus"
+            >
+              <AppLogo size={42} />
+            </a>
+            <h1 style={{ fontSize: '21px', fontWeight: 900, margin: '0 0 4px', color: 'var(--ink)' }}>
+              إنشاء حساب جديد
+            </h1>
+            <p className="muted" style={{ fontSize: '13px', margin: 0 }}>
+              أكمل الخطوات السريعة لتجهيز منيوك الإلكتروني
+            </p>
+          </div>
+
+          <motion.div
+            className="card mp-unified-card"
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 20, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
+          >
+            <UnifiedSetupProgressBar stage={googlePending ? 'signup-verify' : 'signup-form'} integrated />
+
+            <motion.div
+              key={googlePending ? 'profile' : 'google'}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.85, ease: [0.16, 1, 0.3, 1] }}
+              style={{ padding: '20px 22px 24px' }}
+            >
+              {renderError()}
+
+              <div style={{ marginBottom: '22px' }}>
+                <h2 style={{ fontSize: '20px', fontWeight: 900, margin: '0 0 6px', color: 'var(--ink)' }}>
+                  {googlePending ? 'تأكيد بيانات الحساب' : 'إنشاء الحساب'}
+                </h2>
+                <p className="muted" style={{ fontSize: '13.5px', margin: 0 }}>
+                  {googlePending
+                    ? 'تأكد من اسمك، وبعدها نجهّز مشروعك خطوة بخطوة'
+                    : 'سجّل بحساب Google بضغطة واحدة، بدون رقم هاتف أو كلمة مرور'}
+                </p>
+              </div>
+
+              {!googlePending ? (
+                <div>
+                  <GoogleSignInButton text="signup_with" onCredential={handleGoogleCredential} disabled={isSubmitting} />
+                  {isSubmitting && (
+                    <p className="muted" style={{ textAlign: 'center', fontSize: '13px', margin: '10px 0 0' }}>
+                      جاري التحقق من حساب Google...
+                    </p>
+                  )}
+                  <div
+                    style={{
+                      marginTop: '22px',
+                      paddingTop: '16px',
+                      borderTop: '1px solid var(--mp-glass-divider)',
+                      textAlign: 'center',
+                    }}
+                  >
+                    <a
+                      href="/login"
+                      className="muted mp-auth-footer-link"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        onNavigate('/login');
+                      }}
+                    >
+                      <ArrowRight size={14} />
+                      <span>لديك حساب بالفعل؟ تسجيل الدخول</span>
+                    </a>
+                  </div>
+                </div>
+              ) : (
+                <form onSubmit={handleGoogleSignup}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
+                    <div>
+                      <span style={fieldLabelStyle}>البريد الإلكتروني (Google)</span>
+                      <input
+                        type="email"
+                        value={googlePending.email}
+                        dir="ltr"
+                        readOnly
+                        style={{ ...fieldInputStyle, opacity: 0.75, textAlign: 'start' }}
+                      />
+                    </div>
+
+                    <label>
+                      <span style={fieldLabelStyle}>
+                        الاسم الكامل <span style={{ color: '#ef4444' }}>*</span>
+                      </span>
+                      <input
+                        type="text"
+                        maxLength={120}
+                        value={ownerName}
+                        onChange={(e) => {
+                          setOwnerName(e.target.value);
+                          setError('');
+                        }}
+                        placeholder="مثال: أحمد محمد"
+                        autoComplete="name"
+                        required
+                        autoFocus
+                        style={fieldInputStyle}
+                      />
+                    </label>
+                  </div>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '12px',
+                      marginTop: '24px',
+                      paddingTop: '16px',
+                      borderTop: '1px solid var(--mp-glass-divider)',
+                    }}
+                  >
+                    <a
+                      href="/signup"
+                      className="muted mp-auth-footer-link"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setGooglePending(null);
+                        setError('');
+                      }}
+                    >
+                      <ArrowRight size={14} />
+                      <span>حساب Google آخر</span>
+                    </a>
+                    <button type="submit" disabled={isSubmitting} className="btn p b">
+                      {isSubmitting ? 'جاري إنشاء الحساب...' : 'التالي'}
+                      {!isSubmitting && <ArrowLeft size={16} />}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </motion.div>
+          </motion.div>
+        </div>
+      );
+    }
+
     return (
       <div
         dir="rtl"
@@ -453,125 +627,6 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 <span>العودة لتسجيل الدخول</span>
               </a>
             </div>
-          </div>
-        ) : mode === 'signup' ? (
-          <div>
-            <div className="mp-auth-intro">
-              <h2 className="mp-auth-title">
-                إنشاء حساب جديد
-              </h2>
-              <p className="muted mp-auth-subtitle">
-                {googlePending
-                  ? 'خطوة أخيرة: أكمل بيانات مشروعك'
-                  : 'أنشئ حسابك بحساب Google وأطلق منيو مطعمك أو متجرك خلال دقائق'}
-              </p>
-            </div>
-
-            {!googlePending ? (
-              <div>
-                <GoogleSignInButton text="signup_with" onCredential={handleGoogleCredential} disabled={isSubmitting} />
-                {isSubmitting && (
-                  <p className="muted" style={{ textAlign: 'center', fontSize: '13px', margin: '10px 0 0' }}>
-                    جاري التحقق من حساب Google...
-                  </p>
-                )}
-                <div style={{ marginTop: '14px' }}>{renderError()}</div>
-                <div className="mp-auth-footer">
-                  <a
-                    href="/login"
-                    className="muted mp-auth-footer-link"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      onNavigate('/login');
-                    }}
-                  >
-                    <ArrowRight size={14} />
-                    <span>لديك حساب بالفعل؟ تسجيل الدخول</span>
-                  </a>
-                </div>
-              </div>
-            ) : (
-            <form onSubmit={handleGoogleSignup}>
-              <div className="f mp-auth-field">
-                <span className="mp-auth-field-label">البريد الإلكتروني (Google)</span>
-                <input type="email" value={googlePending.email} dir="ltr" readOnly disabled />
-              </div>
-
-              <label className="f mp-auth-field">
-                <span className="mp-auth-field-label">الاسم الكامل</span>
-                <input
-                  type="text"
-                  maxLength={120}
-                  value={ownerName}
-                  onChange={(e) => {
-                    setOwnerName(e.target.value);
-                    setError('');
-                  }}
-                  placeholder="مثال: أحمد محمد"
-                  autoComplete="name"
-                  required
-                  autoFocus
-                />
-              </label>
-
-              <label className="f mp-auth-field">
-                <span className="mp-auth-field-label">اسم المطعم أو المتجر</span>
-                <input
-                  type="text"
-                  maxLength={120}
-                  value={projectName}
-                  onChange={(e) => {
-                    setProjectName(e.target.value);
-                    setError('');
-                  }}
-                  placeholder="مثال: مطعم النخيل"
-                  required
-                />
-              </label>
-
-              <div className="f mp-auth-field">
-                <span className="mp-auth-field-label">نوع النشاط</span>
-                <AppSelect
-                  title="اختر نوع النشاط"
-                  aria-label="نوع النشاط"
-                  value={projectType}
-                  onChange={(val) => {
-                    setProjectType(val === 'store' ? 'store' : 'restaurant');
-                    setError('');
-                  }}
-                  options={[
-                    { value: 'restaurant', label: 'مطعم / كافيه / حلويات' },
-                    { value: 'store', label: 'متجر إلكتروني / منتجات' },
-                  ]}
-                />
-              </div>
-
-              {renderError()}
-
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="btn p b mp-auth-submit-btn"
-              >
-                {isSubmitting ? 'جاري إنشاء الحساب...' : 'إنشاء حساب'}
-              </button>
-
-              <div className="mp-auth-footer">
-                <a
-                  href="/signup"
-                  className="muted mp-auth-footer-link"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    setGooglePending(null);
-                    setError('');
-                  }}
-                >
-                  <ArrowRight size={14} />
-                  <span>استخدام حساب Google آخر</span>
-                </a>
-              </div>
-            </form>
-            )}
           </div>
         ) : (
           <div>

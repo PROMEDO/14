@@ -22,6 +22,7 @@ import {
   setSession,
   uid,
   uploadCompressedImageToUrl,
+  resolveEffectiveThemeMode,
 } from '../utils/storage';
 import { getDashboardTabPath } from '../utils/router';
 import { getLocalizedPlanName, resolveRestaurantPlan } from '../utils/plans';
@@ -109,7 +110,8 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
     };
   }
   const resolvedPlan = resolveRestaurantPlan(initialRest, getPlans());
-  const homeTheme: 'light' | 'dark' = _site.homeTheme === 'light' ? 'light' : 'dark';
+  // Same theme as the home, login and signup pages, so the whole signup journey looks like one flow.
+  const homeTheme: 'light' | 'dark' = resolveEffectiveThemeMode(_site.homeThemeMode || 'light');
   const isLightOnboard = homeTheme === 'light';
   const prefersReducedMotion = useReducedMotion();
 
@@ -350,7 +352,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
         const nextRest = ensureRestaurantDefaults({
           ...currentRest,
           n: cleanName,
-          ow: cleanName,
+          ow: currentRest.ow || cleanName,
           ph: cleanPhone,
           projectType,
           logo: finalLogo,
