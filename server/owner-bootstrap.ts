@@ -430,10 +430,10 @@ export function isProtectedAdminPhone(val: unknown): boolean {
 
 export function accountMatchesPrimaryOwnerPhone(acc: Record<string, unknown> | null | undefined): boolean {
   if (!acc || typeof acc !== 'object') return false;
+  // projectPhone is partner-editable, so it must never make an account look like the owner.
   return [
     acc.phone,
     acc.ph,
-    acc.projectPhone,
     acc.em,
     acc.e,
     acc.u,
@@ -446,7 +446,6 @@ export function accountMatchesCapBurgerPhone(acc: Record<string, unknown> | null
   return [
     acc.phone,
     acc.ph,
-    acc.projectPhone,
     acc.em,
     acc.e,
     acc.u,

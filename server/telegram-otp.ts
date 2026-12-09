@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import {
   applyChanges,
   deleteInternalStoreItem,
+  formatClientError,
   formatStoreError,
   getInternalStoreItem,
   getStorePrefixEntries,
@@ -686,7 +687,7 @@ export async function deleteTelegramUserByPhone(phoneOrNormalized: string): Prom
     }
     return { ok: true, deleted: deletedAny };
   } catch (err: unknown) {
-    return { ok: false, deleted: false, error: formatStoreError(err) };
+    return { ok: false, deleted: false, error: formatClientError(err, 'تعذر فك ربط تيليجرام.', '[Telegram Unlink]') };
   }
 }
 

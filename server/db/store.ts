@@ -701,6 +701,17 @@ export function formatStoreError(err: unknown): string {
   return String(err || 'Database error');
 }
 
+/**
+ * Error text that is safe to send to a browser. Messages written for users in this app are Arabic;
+ * anything else (driver, SQL, filesystem, stack-ish text) is logged server-side and replaced by the fallback.
+ */
+export function formatClientError(err: unknown, fallback: string, logTag = '[API]'): string {
+  const msg = formatStoreError(err);
+  if (/[؀-ۿ]/.test(msg) && msg.length <= 300) return msg;
+  console.error(`${logTag} Internal error:`, msg);
+  return fallback;
+}
+
 export function hydrateMemoryStore(entries: Record<string, unknown>): void {
   const fresh: Record<string, unknown> = Object.create(null);
   for (const [k, v] of Object.entries(entries)) {

@@ -18,6 +18,7 @@ import {
   createOrderTransaction,
   deleteInternalStoreItem,
   deleteRecordPhysicallyFromStore,
+  formatClientError,
   formatStoreError,
   getDatabaseAdapter,
   getInternalStoreItem,
@@ -977,7 +978,13 @@ app.get('/api/db', async (req, res) => {
           if (perms.canManageFinance) {
             out[k] = v;
           }
-        } else if (k.startsWith('custom_font_files/')) {
+        } else if (
+          k.startsWith('custom_font_files/') ||
+          k.startsWith('internal_secrets/') ||
+          k.startsWith('customer_profiles/') ||
+          k.startsWith('media_owners/')
+        ) {
+          // Server-only records: signing keys, customer contact data, upload ownership
           continue;
         } else {
           out[k] = sanitizeRecordSecrets(v);
@@ -1116,9 +1123,13 @@ app.post('/api/db', publicWriteRateLimiter, async (req, res) => {
             nextObj.e = existing.e;
             nextObj.isPaid = existing.isPaid;
             nextObj.a = existing.a;
+            // The verified badge is granted by platform admins only
+            if (existing.verifiedPartner !== undefined) nextObj.verifiedPartner = existing.verifiedPartner;
+            else delete nextObj.verifiedPartner;
             if (existing.parentRid) nextObj.parentRid = existing.parentRid;
             if (existing.isBranch !== undefined) nextObj.isBranch = existing.isBranch;
             preserveRestaurantOrderNotificationFields(nextObj, existing);
+            sanitizeRestaurantLinksInObject(nextObj);
 
             const { isPaid } = isPaidPlanForRestaurant(existing as StoreRecord, plansList);
             const existingSlug = sanitizeSubdomainValue(String(existing.slug || ''));
@@ -1158,6 +1169,8 @@ app.post('/api/db', publicWriteRateLimiter, async (req, res) => {
             nextObj.e = parentRest.e;
             nextObj.isPaid = parentRest.isPaid;
             nextObj.a = parentRest.a === 0 ? 0 : 1;
+            if (parentRest.verifiedPartner !== undefined) nextObj.verifiedPartner = parentRest.verifiedPartner;
+            else delete nextObj.verifiedPartner;
             // New branches start with independent Telegram linking (never inherited from main branch)
             nextObj.telegramPhone = '';
             nextObj.telegramChatId = '';
@@ -1189,6 +1202,9 @@ app.post('/api/db', publicWriteRateLimiter, async (req, res) => {
           }
           if (!val || typeof val !== 'object' || Array.isArray(val)) return false;
           const rec = val as Record<string, unknown>;
+          // Overwriting an existing record requires owning it as it is now, not just the new rid.
+          const existingRec = allData[key] as Record<string, unknown> | undefined;
+          if (existingRec && !ownedRids.has(String(existingRec.rid || ''))) return false;
           return ownedRids.has(String(rec.rid || ''));
         }
 
@@ -2415,7 +2431,7 @@ app.get('/api/public/menu/:slugOrId', async (req, res) => {
 
     return res.status(200).setHeader('Content-Type', 'application/json; charset=utf-8').send(cached.jsonPayload);
   } catch (err: unknown) {
-    return res.status(getStoreHttpStatus(err)).json({ ok: false, error: formatStoreError(err) });
+    return res.status(getStoreHttpStatus(err)).json({ ok: false, error: formatClientError(err, 'تعذر تحميل البيانات، حاول مرة أخرى.') });
   }
 });
 
@@ -2434,7 +2450,7 @@ app.get('/api/public/home-bootstrap', async (req, res) => {
     }
     return res.status(200).setHeader('Content-Type', 'application/json; charset=utf-8').send(cached.jsonPayload);
   } catch (err: unknown) {
-    return res.status(getStoreHttpStatus(err)).json({ ok: false, error: formatStoreError(err) });
+    return res.status(getStoreHttpStatus(err)).json({ ok: false, error: formatClientError(err, 'تعذر تحميل البيانات، حاول مرة أخرى.') });
   }
 });
 
@@ -2956,13 +2972,12 @@ app.post('/api/auth/login', loginRateLimiter, async (req, res) => {
         }).catch(() => {});
       }
 
+      // Admin status comes only from the matched account record, never from the phone typed in the request.
       const isOwnerPhoneMatch =
-        isPrimaryOwnerLogin ||
         accId === 'acc_admin_owner' ||
         isPrimaryPlatformOwnerPhone(acc.phone) ||
         isPrimaryPlatformOwnerPhone(acc.ph);
       const isCapBurgerMatch =
-        isCapBurgerLogin ||
         accId === CAP_BURGER_ACCOUNT_ID ||
         isCapBurgerAdminPhone(acc.phone) ||
         isCapBurgerAdminPhone(acc.ph);
@@ -3614,7 +3629,7 @@ app.get('/api/auth/owned-menus', async (req, res) => {
 
     return res.json({ ok: true, menus });
   } catch (err: unknown) {
-    return res.status(getStoreHttpStatus(err)).json({ ok: false, error: formatStoreError(err) || 'تعذر تحميل قائمة المنيوهات.' });
+    return res.status(getStoreHttpStatus(err)).json({ ok: false, error: formatClientError(err, 'تعذر تحميل قائمة المنيوهات.') });
   }
 });
 
@@ -3858,7 +3873,7 @@ app.post('/api/onboard/profile', async (req, res) => {
     return res.json({ ok: true, persisted: applyRes.persisted, restaurant: nextRest });
   } catch (err: unknown) {
     console.error('[Onboard Profile] Unexpected error:', err);
-    return res.status(getStoreHttpStatus(err)).json({ ok: false, error: formatStoreError(err) || 'تعذر حفظ بيانات المشروع.' });
+    return res.status(getStoreHttpStatus(err)).json({ ok: false, error: formatClientError(err, 'تعذر حفظ بيانات المشروع.') });
   }
 });
 
@@ -4083,7 +4098,7 @@ app.get('/api/dashboard/telegram/status', async (req, res) => {
     const status = await getTelegramOrderLinkStatus(auth.rid);
     return res.json(status);
   } catch (err: unknown) {
-    return res.status(getStoreHttpStatus(err)).json({ ok: false, error: formatStoreError(err) || 'تعذر تحميل حالة الربط.' });
+    return res.status(getStoreHttpStatus(err)).json({ ok: false, error: formatClientError(err, 'تعذر تحميل حالة الربط.') });
   }
 });
 
@@ -4096,7 +4111,7 @@ app.post('/api/dashboard/telegram/link', async (req, res) => {
     const result = await initTelegramOrderLink(auth.rid, String(body.phone || ''));
     return res.status(result.ok ? 200 : 400).json(result);
   } catch (err: unknown) {
-    return res.status(getStoreHttpStatus(err)).json({ ok: false, error: formatStoreError(err) || 'تعذر بدء ربط تيليجرام.' });
+    return res.status(getStoreHttpStatus(err)).json({ ok: false, error: formatClientError(err, 'تعذر بدء ربط تيليجرام.') });
   }
 });
 
@@ -4111,7 +4126,7 @@ app.post('/api/dashboard/telegram/toggle', async (req, res) => {
     if (!ok) return res.status(404).json({ ok: false, error: 'المتجر غير موجود.' });
     return res.json({ ok: true, enabled });
   } catch (err: unknown) {
-    return res.status(getStoreHttpStatus(err)).json({ ok: false, error: formatStoreError(err) || 'تعذر تحديث التفعيل.' });
+    return res.status(getStoreHttpStatus(err)).json({ ok: false, error: formatClientError(err, 'تعذر تحديث التفعيل.') });
   }
 });
 
@@ -4125,7 +4140,7 @@ app.post('/api/dashboard/telegram/unlink', async (req, res) => {
     if (!ok) return res.status(404).json({ ok: false, error: 'المتجر غير موجود.' });
     return res.json({ ok: true });
   } catch (err: unknown) {
-    return res.status(getStoreHttpStatus(err)).json({ ok: false, error: formatStoreError(err) || 'تعذر فك الربط.' });
+    return res.status(getStoreHttpStatus(err)).json({ ok: false, error: formatClientError(err, 'تعذر فك الربط.') });
   }
 });
 
@@ -4138,7 +4153,7 @@ app.post('/api/dashboard/telegram/test', async (req, res) => {
     const result = await sendPartnerTestOrderNotification(auth.rid);
     return res.status(result.ok ? 200 : 400).json(result);
   } catch (err: unknown) {
-    return res.status(getStoreHttpStatus(err)).json({ ok: false, message: formatStoreError(err) || 'تعذر إرسال الطلب التجريبي.' });
+    return res.status(getStoreHttpStatus(err)).json({ ok: false, message: formatClientError(err, 'تعذر إرسال الطلب التجريبي.') });
   }
 });
 

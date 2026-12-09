@@ -83,7 +83,8 @@ function accountMatchesPhoneHelper(
   fn: (val: unknown) => boolean
 ): boolean {
   if (!acc) return false;
-  return [acc.phone, acc.ph, acc.projectPhone, acc.em, acc.e, acc.u, acc.username].some((c) => fn(c));
+  // projectPhone is partner-editable, so it never marks an account as a protected owner account.
+  return [acc.phone, acc.ph, acc.em, acc.e, acc.u, acc.username].some((c) => fn(c));
 }
 
 function isProtectedOwnerRecord(acc: StoredAccountRecord | null | undefined): boolean {
