@@ -2238,6 +2238,28 @@ export const ItemsPage: React.FC = () => {
             </div>
           );
         })}
+        {displayItems.length === 0 && (
+          <div
+            role="status"
+            style={{ textAlign: 'center', padding: '28px 16px', display: 'grid', gap: '12px', justifyItems: 'center' }}
+          >
+            <p style={{ margin: 0, fontWeight: 700 }}>
+              {allItems.length === 0
+                ? terms.isStore
+                  ? 'لا توجد منتجات بعد'
+                  : 'لا توجد عناصر بعد'
+                : terms.isStore
+                  ? 'لا توجد منتجات في هذا القسم'
+                  : 'لا توجد عناصر في هذا القسم'}
+            </p>
+            {allItems.length === 0 && !atItemLimit && (
+              <button type="button" onClick={openNewItemEditor} className="btn p mp-items-add-btn">
+                <span>{terms.isStore ? 'أضف أول منتج' : 'أضف أول عنصر'}</span>
+                <Plus size={17} />
+              </button>
+            )}
+          </div>
+        )}
       </motion.div>
 
       {/* Dedicated Schedule / Timer Modal opened from the row Clock button */}

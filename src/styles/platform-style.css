@@ -17498,6 +17498,13 @@ html[data-theme] [data-home-theme="dark"] .mp-auth-glass-card select option {
   height: 21px;
 }
 
+/* Invisible larger touch area (about 44px) without changing the button's look */
+.pm-toters-plus-btn::after {
+  content: '';
+  position: absolute;
+  inset: -8px;
+}
+
 .pm-toters-plus-btn:hover:not(:disabled) {
   transform: scale(1.06);
 }
