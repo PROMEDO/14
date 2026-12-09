@@ -4054,6 +4054,98 @@ export async function registerWithServer(payload: {
   };
 }
 
+async function finishServerSignIn(data: {
+  token?: string;
+  session?: Session;
+  restaurant?: Restaurant | null;
+}): Promise<Session> {
+  if (data.token) setAuthToken(data.token);
+  const normalized = setLocalSessionOnly(data.session!)!;
+  if (data.restaurant && data.restaurant.id) {
+    const store = loadStore();
+    store[`restaurants/${data.restaurant.id}`] = ensureRestaurantDefaults(data.restaurant);
+    saveStore(store);
+  }
+  await fetchDashboardBootstrapFast({ rid: normalized.rid, force: true }).catch(() => false);
+  return normalized;
+}
+
+export async function fetchGoogleAuthConfig(): Promise<{ enabled: boolean; clientId: string }> {
+  try {
+    const res = await fetch('/api/auth/google/config', { credentials: 'include', cache: 'no-store' });
+    const data = (await res.json().catch(() => ({}))) as { enabled?: boolean; clientId?: string };
+    return { enabled: Boolean(data.enabled && data.clientId), clientId: String(data.clientId || '') };
+  } catch {
+    return { enabled: false, clientId: '' };
+  }
+}
+
+/** Sends the Google credential. Signs in an existing account, or asks for the signup form. */
+export async function googleAuthWithServer(credential: string): Promise<{
+  ok: boolean;
+  session?: Session;
+  restaurant?: Restaurant | null;
+  needsProfile?: boolean;
+  profile?: { name: string; email: string };
+  error?: string;
+}> {
+  const res = await fetch('/api/auth/google', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    cache: 'no-store',
+    body: JSON.stringify({ credential }),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    token?: string;
+    session?: Session;
+    restaurant?: Restaurant | null;
+    needsProfile?: boolean;
+    profile?: { name: string; email: string };
+    error?: string;
+  };
+  if (!res.ok || !data.ok) {
+    return { ok: false, error: data.error || 'تعذر تسجيل الدخول بـ Google.' };
+  }
+  if (data.needsProfile) {
+    return { ok: true, needsProfile: true, profile: data.profile };
+  }
+  if (!data.session) {
+    return { ok: false, error: 'تعذر تسجيل الدخول بـ Google.' };
+  }
+  const session = await finishServerSignIn(data);
+  return { ok: true, session, restaurant: data.restaurant || null };
+}
+
+/** Creates the partner account from the Google credential plus the short signup form. */
+export async function googleRegisterWithServer(payload: {
+  credential: string;
+  name: string;
+  projectName: string;
+  projectType: 'restaurant' | 'store';
+}): Promise<{ ok: boolean; session?: Session; restaurant?: Restaurant | null; error?: string }> {
+  const res = await fetch('/api/auth/google/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    cache: 'no-store',
+    body: JSON.stringify(payload),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    token?: string;
+    session?: Session;
+    restaurant?: Restaurant | null;
+    error?: string;
+  };
+  if (!res.ok || !data.ok || !data.session) {
+    return { ok: false, error: data.error || 'تعذر إنشاء الحساب.' };
+  }
+  const session = await finishServerSignIn(data);
+  return { ok: true, session, restaurant: data.restaurant || null };
+}
+
 export async function saveOnboardProfileToServer(payload: {
   rid: string;
   n?: string;

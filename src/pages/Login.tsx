@@ -17,13 +17,37 @@ import { PricingPlan, Restaurant, Session, SiteSettings } from '../types';
 import {
   getItem,
   getSlugForRestaurantId,
+  googleAuthWithServer,
+  googleRegisterWithServer,
   loginWithServer,
-  registerWithServer,
   resolveEffectiveThemeMode,
   waLink,
 } from '../utils/storage';
 import { AppLogo } from '../components/AppLogo';
 import { AppSelect } from '../components/AppSelect';
+import { GoogleSignInButton } from '../components/GoogleSignInButton';
+
+/** A Google sign-in from the login page with no account yet is carried to the signup form. */
+const GOOGLE_PENDING_KEY = 'mp_google_pending';
+
+interface GooglePending {
+  credential: string;
+  email: string;
+  name?: string;
+}
+
+function takeGooglePending(): GooglePending | null {
+  try {
+    const raw = window.sessionStorage.getItem(GOOGLE_PENDING_KEY);
+    window.sessionStorage.removeItem(GOOGLE_PENDING_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<GooglePending>;
+    if (!parsed.credential || !parsed.email) return null;
+    return { credential: parsed.credential, email: parsed.email, name: parsed.name };
+  } catch {
+    return null;
+  }
+}
 import { getMainSiteUrl, getSupportWhatsapp, navigateToMainSite } from '../utils/businessDefaults';
 import { extractDashboardSlugFromPath, getDashboardTabPath, isDashboardPath } from '../utils/router';
 
@@ -111,6 +135,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
   const [projectType, setProjectType] = useState<'restaurant' | 'store'>('restaurant');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [googlePending, setGooglePending] = useState<GooglePending | null>(null);
 
   useEffect(() => {
     setError('');
@@ -118,6 +143,99 @@ export const AuthView: React.FC<AuthViewProps> = ({
     setPhoneInput(mode === 'login' && countryCode === '+964' ? '07' : '');
     setIsSubmitting(false);
   }, [mode, countryCode]);
+
+  // Arriving on /signup after a Google sign-in from the login page: continue with that Google account.
+  useEffect(() => {
+    if (mode !== 'signup') return;
+    const pending = takeGooglePending();
+    if (pending) {
+      setGooglePending(pending);
+      if (pending.name) setOwnerName((prev) => prev || String(pending.name || ''));
+    }
+  }, [mode]);
+
+  const goAfterPartnerSignIn = (rid: string, restaurant: Restaurant | null | undefined) => {
+    if (!restaurant || restaurant.done !== 1) {
+      onNavigate('/onboard');
+    } else {
+      onNavigate(resolvePostLoginDashboardPath(rid || restaurant.id));
+    }
+  };
+
+  const handleGoogleCredential = async (credential: string) => {
+    setError('');
+    setIsSubmitting(true);
+    try {
+      const res = await googleAuthWithServer(credential);
+      if (!res.ok) {
+        setError(res.error || 'تعذر تسجيل الدخول بـ Google.');
+        return;
+      }
+      if (res.needsProfile) {
+        const email = res.profile?.email || '';
+        const name = res.profile?.name || '';
+        if (mode === 'signup') {
+          setGooglePending({ credential, email });
+          setOwnerName((prev) => prev || name);
+        } else {
+          try {
+            window.sessionStorage.setItem(GOOGLE_PENDING_KEY, JSON.stringify({ credential, email, name }));
+          } catch {
+            // ignore storage errors
+          }
+          onNavigate('/signup');
+        }
+        return;
+      }
+      if (res.session) {
+        onLoginSuccess(res.session);
+        goAfterPartnerSignIn(res.session.rid || '', res.restaurant);
+      }
+    } catch {
+      setError('تعذر الاتصال بالخادم، يرجى المحاولة مرة أخرى.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleGoogleSignup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!googlePending) return;
+    setError('');
+    const cleanName = ownerName.trim();
+    const cleanProject = projectName.trim();
+    if (!cleanName) {
+      setError('يرجى إدخال الاسم الكامل.');
+      return;
+    }
+    if (!cleanProject) {
+      setError('يرجى إدخال اسم المطعم أو المتجر.');
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      const res = await googleRegisterWithServer({
+        credential: googlePending.credential,
+        name: cleanName,
+        projectName: cleanProject,
+        projectType,
+      });
+      if (res.ok && res.session) {
+        onLoginSuccess(res.session);
+        goAfterPartnerSignIn(res.session.rid || '', res.restaurant);
+        return;
+      }
+      if (/انتهت صلاحية/.test(res.error || '')) {
+        // The Google sign-in is older than an hour: ask for it again, keep what was typed.
+        setGooglePending(null);
+      }
+      setError(res.error || 'تعذر إنشاء الحساب، يرجى المحاولة مرة أخرى.');
+    } catch {
+      setError('تعذر الاتصال بالخادم، يرجى المحاولة مرة أخرى.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   useEffect(() => {
     if (typeof document !== 'undefined') {
@@ -204,55 +322,13 @@ export const AuthView: React.FC<AuthViewProps> = ({
     }
   };
 
-  const handleSignup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError('');
-
-    const cleanName = ownerName.trim();
-    const cleanProject = projectName.trim() || cleanName;
-    const rawPhone = phoneInput.trim();
-    const cleanPw = password.trim();
-
-    if (!cleanName && !cleanProject) {
-      setError('يرجى إدخال اسمك أو اسم المشروع.');
-      return;
-    }
-    if (!rawPhone || rawPhone.replace(/\D/g, '').length < 7) {
-      setError('يرجى إدخال رقم هاتف صحيح.');
-      return;
-    }
-    if (cleanPw.length < 8) {
-      setError('كلمة المرور يجب أن تكون 8 خانات على الأقل.');
-      return;
-    }
-
-    const fullPhone = buildFullPhoneNumber(countryCode, rawPhone);
-    setIsSubmitting(true);
-    try {
-      const serverRes = await registerWithServer({
-        name: cleanName || cleanProject,
-        projectName: cleanProject,
-        phone: rawPhone,
-        fullPhone,
-        password: cleanPw,
-        projectType,
-      });
-      if (serverRes.ok && serverRes.session) {
-        onLoginSuccess(serverRes.session);
-        onNavigate('/onboard');
-        return;
-      }
-      setError(serverRes.error || 'تعذر إنشاء الحساب، يرجى التحقق من البيانات والمحاولة مرة أخرى.');
-    } catch (err) {
-      setError(
-        err instanceof Error && err.message
-          ? err.message
-          : 'تعذر الاتصال بالخادم وقاعدة البيانات، يرجى المحاولة مرة أخرى.'
-      );
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
+  const renderError = () =>
+    error ? (
+      <div className="mp-inline-status is-err" role="alert" style={{ marginBottom: '12px' }}>
+        <AlertCircle size={17} style={{ flexShrink: 0 }} />
+        <span>{error}</span>
+      </div>
+    ) : null;
 
   const renderPhoneInputGroup = (autoFocus = false) => (
       <div className="mp-auth-phone-row" dir="ltr">
@@ -385,11 +461,42 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 إنشاء حساب جديد
               </h2>
               <p className="muted mp-auth-subtitle">
-                أنشئ حسابك وأطلق منيو مطعمك أو متجرك خلال دقائق
+                {googlePending
+                  ? 'خطوة أخيرة: أكمل بيانات مشروعك'
+                  : 'أنشئ حسابك بحساب Google وأطلق منيو مطعمك أو متجرك خلال دقائق'}
               </p>
             </div>
 
-            <form onSubmit={handleSignup}>
+            {!googlePending ? (
+              <div>
+                <GoogleSignInButton text="signup_with" onCredential={handleGoogleCredential} disabled={isSubmitting} />
+                {isSubmitting && (
+                  <p className="muted" style={{ textAlign: 'center', fontSize: '13px', margin: '10px 0 0' }}>
+                    جاري التحقق من حساب Google...
+                  </p>
+                )}
+                <div style={{ marginTop: '14px' }}>{renderError()}</div>
+                <div className="mp-auth-footer">
+                  <a
+                    href="/login"
+                    className="muted mp-auth-footer-link"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigate('/login');
+                    }}
+                  >
+                    <ArrowRight size={14} />
+                    <span>لديك حساب بالفعل؟ تسجيل الدخول</span>
+                  </a>
+                </div>
+              </div>
+            ) : (
+            <form onSubmit={handleGoogleSignup}>
+              <div className="f mp-auth-field">
+                <span className="mp-auth-field-label">البريد الإلكتروني (Google)</span>
+                <input type="email" value={googlePending.email} dir="ltr" readOnly disabled />
+              </div>
+
               <label className="f mp-auth-field">
                 <span className="mp-auth-field-label">الاسم الكامل</span>
                 <input
@@ -439,49 +546,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 />
               </div>
 
-              <div className="f mp-auth-field">
-                <span className="mp-auth-field-label">
-                  رقم الهاتف
-                </span>
-                {renderPhoneInputGroup(false)}
-              </div>
-
-              <label className="f mp-auth-field">
-                <span className="mp-auth-field-label">كلمة المرور</span>
-                <span className="pw">
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    value={password}
-                    onChange={(e) => {
-                      setPassword(e.target.value);
-                      setError('');
-                    }}
-                    dir="ltr"
-                    minLength={8}
-                    placeholder="8 خانات على الأقل"
-                    autoComplete="new-password"
-                    required
-                  />
-                  <button
-                    type="button"
-                    className="eye"
-                    onClick={() => setShowPassword(!showPassword)}
-                  >
-                    {showPassword ? 'إخفاء' : 'إظهار'}
-                  </button>
-                </span>
-              </label>
-
-              {error && (
-                <div
-                  className="mp-inline-status is-err"
-                  role="alert"
-                  style={{ marginBottom: '12px' }}
-                >
-                  <AlertCircle size={17} style={{ flexShrink: 0 }} />
-                  <span>{error}</span>
-                </div>
-              )}
+              {renderError()}
 
               <button
                 type="submit"
@@ -493,18 +558,20 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
               <div className="mp-auth-footer">
                 <a
-                  href="/login"
+                  href="/signup"
                   className="muted mp-auth-footer-link"
                   onClick={(e) => {
                     e.preventDefault();
-                    onNavigate('/login');
+                    setGooglePending(null);
+                    setError('');
                   }}
                 >
                   <ArrowRight size={14} />
-                  <span>لديك حساب بالفعل؟ تسجيل الدخول</span>
+                  <span>استخدام حساب Google آخر</span>
                 </a>
               </div>
             </form>
+            )}
           </div>
         ) : (
           <div>
@@ -568,6 +635,11 @@ export const AuthView: React.FC<AuthViewProps> = ({
               >
                 {isSubmitting ? 'جاري تسجيل الدخول...' : 'دخول'}
               </button>
+
+              <div className="mp-auth-or" aria-hidden="true">
+                <span>أو</span>
+              </div>
+              <GoogleSignInButton text="signin_with" onCredential={handleGoogleCredential} disabled={isSubmitting} />
 
               <button
                 type="button"

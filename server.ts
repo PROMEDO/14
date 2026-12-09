@@ -102,6 +102,7 @@ import {
   PRIMARY_PLATFORM_OWNER_TITLE,
 } from './server/owner-bootstrap.ts';
 import { createAdminRouter } from './server/admin-routes.ts';
+import { getGoogleClientId, verifyGoogleIdToken } from './server/google-auth.ts';
 import {
   flushVisitorAnalytics,
   getVisitorAnalyticsStats,
@@ -437,8 +438,9 @@ app.use((req, res, next) => {
     "default-src 'self'",
     "base-uri 'self'",
     "object-src 'none'",
-    `script-src ${scriptSrc}`,
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    `script-src ${scriptSrc} https://accounts.google.com/gsi/client`,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style",
+    "frame-src 'self' https://accounts.google.com/gsi/",
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob: https: http:",
     "connect-src 'self' https: wss: ws:",
@@ -3260,6 +3262,284 @@ app.post('/api/auth/register', loginRateLimiter, async (req, res) => {
     });
   } catch (err: unknown) {
     console.error('[Auth Register] Unexpected error:', err);
+    return res.status(getStoreHttpStatus(err)).json({ ok: false, error: 'تعذر إنشاء الحساب حالياً.' });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Google Sign-In for partners: no phone, no password. The Google email is the
+// account email; an existing partner account with the same email is signed in.
+// ---------------------------------------------------------------------------
+
+function isAdminAccountRecord(accId: string, acc: Record<string, any>): boolean {
+  return acc.admin === true || acc.r === 'admin' || accId.startsWith('acc_admin_') || accId === CAP_BURGER_ACCOUNT_ID;
+}
+
+function findAccountByGoogleIdentity(
+  buckets: ReturnType<typeof getSnapshotBuckets>,
+  email: string,
+  sub: string
+): { key: string; accId: string; acc: Record<string, any> } | null {
+  const cleanEmail = email.trim().toLowerCase();
+  let emailMatch: { key: string; accId: string; acc: Record<string, any> } | null = null;
+  for (const [key, val] of buckets.accounts) {
+    const acc = val as Record<string, any>;
+    const accId = key.slice('accounts/'.length);
+    if (sub && String(acc.googleSub || '') === sub) {
+      return { key, accId, acc };
+    }
+    if (!emailMatch) {
+      const emails = [acc.googleEmail, acc.email, acc.em, acc.e, acc.username, acc.u]
+        .filter((x): x is string => typeof x === 'string' && x.includes('@'))
+        .map((x) => x.trim().toLowerCase());
+      if (emails.includes(cleanEmail)) emailMatch = { key, accId, acc };
+    }
+  }
+  return emailMatch;
+}
+
+async function signInGoogleAccount(
+  req: Request,
+  res: Response,
+  buckets: ReturnType<typeof getSnapshotBuckets>,
+  match: { key: string; accId: string; acc: Record<string, any> },
+  profile: { sub: string; email: string }
+): Promise<Response> {
+  const { key, accId, acc } = match;
+  if (isAdminAccountRecord(accId, acc)) {
+    return res.status(403).json({
+      ok: false,
+      error: 'هذا البريد مرتبط بحساب إداري، يرجى الدخول برقم الهاتف وكلمة المرور.',
+    });
+  }
+  if (acc.active === false || acc.isActive === false || Number(acc.is_active ?? 1) === 0) {
+    return res.status(403).json({ ok: false, error: 'تم إيقاف هذا الحساب من قبل إدارة المنصة.' });
+  }
+  const rid = String(acc.rid || '').trim();
+  const linkedRest = rid ? (buckets.restaurants.get(rid) as Record<string, any> | undefined) : undefined;
+  if (linkedRest && linkedRest.a === 0) {
+    return res.status(403).json({ ok: false, error: 'تم إيقاف هذا المتجر مؤقتاً، يرجى التواصل مع الدعم الفني.' });
+  }
+
+  // Remember the Google identity on the account the first time it is used.
+  if (String(acc.googleSub || '') !== profile.sub || String(acc.googleEmail || '') !== profile.email) {
+    void upsertRecordInStore(key, {
+      ...acc,
+      googleSub: profile.sub,
+      googleEmail: profile.email,
+      updatedAt: new Date().toISOString(),
+    }).catch(() => {});
+  }
+
+  const phoneStr = String(acc.phone || acc.ph || acc.projectPhone || '');
+  const personalRid =
+    linkedRest && (linkedRest.isBranch || linkedRest.parentRid) ? String(linkedRest.parentRid || rid) : rid;
+  const ses = await createServerAuthSession(req, res, {
+    role: 'partner',
+    admin: false,
+    accountId: accId,
+    rid,
+    personalRid,
+    name: String(acc.n || acc.projectName || linkedRest?.n || 'شريك'),
+    email: profile.email,
+    phone: phoneStr,
+  });
+  ensureCsrfCookie(req, res);
+  await recordChangeLog({
+    action: 'تسجيل دخول شريك عبر Google',
+    entityType: 'accounts',
+    entityId: accId,
+    actor: profile.email,
+    details: `دخول إلى لوحة المتجر (${rid})`,
+    ip: req.ip || req.socket.remoteAddress || undefined,
+    type: 'auth',
+  }).catch(() => {});
+  return res.json({
+    ok: true,
+    session: sanitizeAuthSessionForClient(ses),
+    restaurant: sanitizeRecordSecrets(linkedRest || null),
+  });
+}
+
+async function loadAccountBucketsFresh() {
+  await ensureMysqlPersistenceReady().catch(() => null);
+  if (getDatabaseAdapter().driver === 'database') {
+    await Promise.all([
+      readPrefixFromStore('accounts/', { force: true }).catch(() => null),
+      readPrefixFromStore('restaurants/', { force: true }).catch(() => null),
+    ]);
+  }
+  const allData = await readAll(false);
+  return { allData, buckets: getSnapshotBuckets(allData) };
+}
+
+app.get('/api/auth/google/config', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const clientId = getGoogleClientId();
+  return res.json({ ok: true, enabled: Boolean(clientId), clientId });
+});
+
+// Step 1: the browser posts the Google credential. Existing account -> signed in.
+// New email -> { needsProfile } so the client shows the short signup form.
+app.post('/api/auth/google', loginRateLimiter, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const verified = await verifyGoogleIdToken(String((req.body as any)?.credential || ''));
+    if (!verified.ok) {
+      return res.status(401).json({ ok: false, error: verified.error });
+    }
+    const { buckets } = await loadAccountBucketsFresh();
+    const match = findAccountByGoogleIdentity(buckets, verified.profile.email, verified.profile.sub);
+    if (match) {
+      return await signInGoogleAccount(req, res, buckets, match, verified.profile);
+    }
+    return res.json({
+      ok: true,
+      needsProfile: true,
+      profile: { name: verified.profile.name, email: verified.profile.email },
+    });
+  } catch (err: unknown) {
+    console.error('[POST /api/auth/google] Error:', formatStoreError(err));
+    return res.status(getStoreHttpStatus(err)).json({ ok: false, error: 'تعذر تسجيل الدخول بـ Google حالياً.' });
+  }
+});
+
+// Step 2: create the partner account + store from the Google identity and the short form.
+app.post('/api/auth/google/register', loginRateLimiter, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const verified = await verifyGoogleIdToken(String(body.credential || ''));
+    if (!verified.ok) {
+      return res.status(401).json({ ok: false, error: verified.error });
+    }
+    const { email, sub } = verified.profile;
+    const name = String(body.name || verified.profile.name || '').trim().slice(0, 120);
+    const projectName = String(body.projectName || '').trim().slice(0, 120);
+    const projectType = body.projectType === 'store' ? 'store' : 'restaurant';
+    if (!name) {
+      return res.status(400).json({ ok: false, error: 'يرجى إدخال الاسم الكامل.' });
+    }
+    if (!projectName) {
+      return res.status(400).json({ ok: false, error: 'يرجى إدخال اسم المطعم أو المتجر.' });
+    }
+
+    const dbGuard = await checkMysqlWriteReady();
+    if (!dbGuard.ok) {
+      return res.status(dbGuard.status).json({ ok: false, error: dbGuard.error });
+    }
+
+    const { allData, buckets } = await loadAccountBucketsFresh();
+    const existing = findAccountByGoogleIdentity(buckets, email, sub);
+    if (existing) {
+      // Already registered (e.g. double submit): just sign in.
+      return await signInGoogleAccount(req, res, buckets, existing, verified.profile);
+    }
+
+    const plansList = extractPlansList(allData['settings/plans']);
+    const starterPlan = plansList.find((pl) => Number(pl.pr || 0) === 0) || plansList[0];
+    const slug = generateUniqueMenuCode(collectTakenSlugsFromAllData(allData));
+    const rid = `r_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`;
+    const accId = `acc_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`;
+    const nowIso = todayIsoDate();
+    const expDate = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    // Google accounts have no password: store an unguessable random hash so password login can never match.
+    const unusablePasswordHash = hashPasswordScrypt(crypto.randomBytes(32).toString('base64url'));
+
+    const newRest: Record<string, unknown> = {
+      id: rid,
+      n: projectName,
+      ow: name,
+      ph: '',
+      projectType,
+      p: starterPlan?.n || 'الباقة المجانية',
+      planId: starterPlan?.id || 'free',
+      e: expDate,
+      a: 1,
+      o: 0,
+      v: 0,
+      done: 0,
+      lay: 'list',
+      themeMode: 'light',
+      themePreset: projectType === 'store' ? 'estore' : 'clean-light',
+      color: projectType === 'store' ? '#f15a29' : '#059669',
+      h: { m: '24' },
+      isPaid: Boolean(starterPlan && Number(starterPlan.pr || 0) > 0),
+      slug,
+      subdomain: '',
+      createdAt: nowIso,
+    };
+
+    const newAcc: Record<string, unknown> = {
+      id: accId,
+      n: name,
+      u: email,
+      username: email,
+      email,
+      em: email,
+      e: email,
+      phone: '',
+      ph: '',
+      googleSub: sub,
+      googleEmail: email,
+      authProvider: 'google',
+      projectName,
+      projectType,
+      rid,
+      r: 'partner',
+      role: 'partner',
+      admin: false,
+      active: true,
+      isActive: true,
+      pw: unusablePasswordHash,
+      passwordHash: unusablePasswordHash,
+      at: nowIso,
+      created: nowIso,
+      updatedAt: new Date().toISOString(),
+    };
+
+    const saveRes = await applyChanges(
+      { put: { [`restaurants/${rid}`]: newRest, [`accounts/${accId}`]: newAcc } },
+      false
+    );
+    if (dbGuard.configured && (!saveRes.persisted || getDatabaseAdapter().driver !== 'database')) {
+      await applyChanges({ del: [`accounts/${accId}`, `restaurants/${rid}`] }, false).catch(() => {});
+      console.error('[Auth Google Register][MySQL] Account persistence failed:', getLastMysqlError() || 'not confirmed');
+      return res.status(500).json({
+        ok: false,
+        error: 'تعذر حفظ الحساب الجديد في قاعدة البيانات. يرجى المحاولة مرة أخرى.',
+      });
+    }
+
+    await recordChangeLog({
+      action: 'تسجيل حساب شريك جديد عبر Google',
+      entityType: 'accounts',
+      entityId: accId,
+      actor: email,
+      details: `إنشاء حساب ومتجر: ${projectName} (${rid})`,
+      ip: req.ip || req.socket.remoteAddress || undefined,
+      type: 'auth',
+    }).catch(() => {});
+
+    const ses = await createServerAuthSession(req, res, {
+      role: 'partner',
+      admin: false,
+      accountId: accId,
+      rid,
+      personalRid: rid,
+      name,
+      email,
+      phone: '',
+    });
+    ensureCsrfCookie(req, res);
+    return res.status(201).json({
+      ok: true,
+      session: sanitizeAuthSessionForClient(ses),
+      restaurant: sanitizeRecordSecrets(newRest),
+      account: sanitizeRecordSecrets(newAcc),
+    });
+  } catch (err: unknown) {
+    console.error('[Auth Google Register] Unexpected error:', err);
     return res.status(getStoreHttpStatus(err)).json({ ok: false, error: 'تعذر إنشاء الحساب حالياً.' });
   }
 });
