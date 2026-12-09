@@ -4791,8 +4791,12 @@ app.use((req, res, next) => {
   if (host === ADMIN_HOST) {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     const cleanPath = req.path.replace(/\/+$/, '') || '/';
+    const isAdminSession = Boolean(req.authSession?.admin);
     if (cleanPath === '/') {
-      return res.redirect(302, `/admin/home${query}`);
+      return res.redirect(302, isAdminSession ? `/admin/home${query}` : '/login');
+    }
+    if (/^\/admin(?:\/|$)/i.test(cleanPath) && !isAdminSession) {
+      return res.redirect(302, '/login');
     }
     if (ADMIN_HOST_PAGE_RE.test(cleanPath)) {
       return next();
