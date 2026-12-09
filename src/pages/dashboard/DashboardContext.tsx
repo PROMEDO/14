@@ -163,7 +163,8 @@ export type DashboardTab =
   | 'qr'
   | 'set';
 
-export type SettingsSectionTab = 'ops' | 'identity' | 'links' | 'telegram';
+/** 'home' = the settings main list (phone); desktop shows 'orders' for it. */
+export type SettingsSectionTab = 'home' | 'orders' | 'hours' | 'store' | 'links' | 'telegram';
 
 export type ItemEditorTab = 'info' | 'extras' | 'choices' | 'availability' | 'extraInfo' | 'badges';
 
@@ -551,7 +552,7 @@ function useDashboardController({
 
   const [activeTab, setActiveTabState] = useState<DashboardTab>(() => resolveTabFromSub(initialSubTab));
   const [settingsSectionTab, setSettingsSectionTab] = useState<SettingsSectionTab>(() =>
-    initialSubTab === 'telegram' ? 'telegram' : 'ops'
+    initialSubTab === 'telegram' ? 'telegram' : 'home'
   );
 
   useEffect(() => {

@@ -194,7 +194,7 @@ export const HomePage: React.FC = () => {
         ? 'تم رفع شعار المطعم'
         : 'رفع شعار المطعم',
       targetTab: 'set',
-      settingsSection: 'identity',
+      settingsSection: 'store',
     },
     {
       id: 'hours',
@@ -203,7 +203,7 @@ export const HomePage: React.FC = () => {
         ? 'أوقات وساعات الدوام مضبوطة'
         : 'ضبط أوقات وساعات الدوام',
       targetTab: 'set',
-      settingsSection: 'ops',
+      settingsSection: 'hours',
     },
     ...(rest.enabledOrderTypes?.delivery !== false
       ? [
@@ -214,7 +214,7 @@ export const HomePage: React.FC = () => {
               ? 'مناطق وأسعار التوصيل محددة'
               : 'تحديد مناطق وأسعار التوصيل',
             targetTab: 'set' as const,
-            settingsSection: 'ops' as const,
+            settingsSection: 'hours' as const,
           },
         ]
       : []),
@@ -248,7 +248,7 @@ export const HomePage: React.FC = () => {
           ? 'النبذة والروابط مكتملة'
           : 'إكمال النبذة وروابط التواصل',
       targetTab: 'set',
-      settingsSection: 'identity',
+      settingsSection: 'store',
     },
   ];
 

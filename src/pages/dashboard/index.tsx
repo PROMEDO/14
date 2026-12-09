@@ -16,11 +16,14 @@ import {
   Loader2,
   LogOut,
   MessageCircle,
+  Monitor,
+  Moon,
   Save,
   Settings,
   Share2,
   ShoppingBag,
   Store,
+  Sun,
   Tags,
   UtensilsCrossed,
   X,
@@ -187,7 +190,16 @@ const DashboardShell: React.FC = () => {
     notificationPermission,
     pushSupported,
     enableDashboardPushNotifications,
+    dashboardThemeMode,
+    handleSelectDashboardThemeMode,
   } = useDashboard();
+
+  const nextDashboardThemeMode =
+    dashboardThemeMode === 'light' ? 'dark' : dashboardThemeMode === 'dark' ? 'auto' : 'light';
+  const DashboardThemeIcon =
+    dashboardThemeMode === 'light' ? Sun : dashboardThemeMode === 'dark' ? Moon : Monitor;
+  const dashboardThemeLabel =
+    dashboardThemeMode === 'light' ? 'فاتح' : dashboardThemeMode === 'dark' ? 'داكن' : 'تلقائي';
 
   const [returningToAdmin, setReturningToAdmin] = React.useState(false);
   const canReturnToAdmin = Boolean(session.admin);
@@ -403,8 +415,8 @@ const DashboardShell: React.FC = () => {
   ];
   const isMoreDockActive = drawerOpen || !mobileDockTabs.some((t) => t.id === activeTab);
 
+  // Settings auto-save on every change, so it no longer shows the floating save button.
   const showBottomSaveButton =
-    activeTab === 'set' ||
     activeTab === 'appearance' ||
     (activeTab === 'qr' && resolvedPlan.perms.qrCode) ||
     (activeTab === 'menu' && isItemEditorOpen && Boolean(editingItemId));
@@ -487,6 +499,17 @@ const DashboardShell: React.FC = () => {
             onAction={() => setDrawerOpen(false)}
           />
         )}
+
+        <button
+          type="button"
+          className="sb-footer-item"
+          onClick={() => void handleSelectDashboardThemeMode(nextDashboardThemeMode)}
+          title="تبديل مظهر لوحة التحكم (فاتح / داكن / تلقائي)"
+          aria-label={`مظهر اللوحة: ${dashboardThemeLabel} — اضغط للتبديل`}
+        >
+          <DashboardThemeIcon size={17} className="mp-footer-ico-brand" />
+          <span>المظهر: {dashboardThemeLabel}</span>
+        </button>
 
         <button
           type="button"

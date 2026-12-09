@@ -1,42 +1,55 @@
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
+ *
+ * Dashboard settings (v3) — mobile-first:
+ *  - Phone: a main list of sections; tapping one opens it with a back button.
+ *  - Desktop: the section list stays on the right and the open section on the left.
+ * Every change auto-saves through DashboardContext (no save button needed).
  */
 
-
-import React, { useEffect, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   AlertCircle,
   Bell,
   Check,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardPaste,
   Clock,
   Copy,
   ExternalLink,
   Eye,
+  Facebook,
   GitBranch,
   Globe,
   Image as ImageIcon,
+  Instagram,
   Link2,
   Loader2,
   Lock,
+  LogOut,
   MapPin,
   MessageCircle,
-  Monitor,
   Moon,
+  Music2,
+  Navigation,
+  Pencil,
   Phone,
   Plus,
   Send,
+  Settings2,
   Share2,
-  SlidersHorizontal,
-  Sparkles,
+  ShoppingBag,
+  Star,
   Store,
-  Sun,
   Tag,
   Trash2,
   Truck,
+  UserX,
   UtensilsCrossed,
   Volume2,
   X,
@@ -51,24 +64,125 @@ import {
   STORE_ACTIVITY_TAGS,
   isReservedSlug,
 } from '../../utils/businessDefaults';
-import {
-  SettingsSectionTab,
-  WEEK_DAYS_ORDER,
-  useDashboard,
-} from './DashboardContext';
-import {
-  DASH_EASE,
-  DASH_SPRING_PILL,
-  dashSectionMotion,
-  dashSubTabMotion,
-} from '../../utils/dashboardMotion';
+import { isRestaurantOpenNow } from '../../utils/storage';
+import type { Restaurant } from '../../types';
+import { SettingsSectionTab, WEEK_DAYS_ORDER, useDashboard } from './DashboardContext';
+import { dashSubTabMotion } from '../../utils/dashboardMotion';
 import { TelegramPage } from './TelegramPage';
+import '../../styles/settings-v3.css';
+
+type SectionId = Exclude<SettingsSectionTab, 'home'>;
+type HoursChoice = 'always' | 'daily' | 'custom';
+type SocialKey = 'instagram' | 'facebook' | 'tiktok';
+
+/* ------------------------------------------------------------------ */
+/* Small helpers                                                       */
+/* ------------------------------------------------------------------ */
+
+const isGoogleMapsUrl = (v: string) =>
+  /^https?:\/\/(www\.)?(google\.[a-z.]+\/maps|maps\.google\.[a-z.]+|maps\.app\.goo\.gl|goo\.gl\/maps)/i.test(v.trim());
+const isWazeUrl = (v: string) => /^https?:\/\/(www\.|ul\.)?waze\.com\//i.test(v.trim());
+const isReviewUrl = (v: string) =>
+  /^https?:\/\/(g\.page|g\.co|(www\.)?google\.[a-z.]+|search\.google\.com|maps\.app\.goo\.gl)\//i.test(v.trim());
+
+/** Turns a stored social value (full link or bare handle) into what the owner edits: the username. */
+function socialHandleFromValue(raw: string): string {
+  const v = String(raw || '').trim();
+  if (!v) return '';
+  const looksLikeUrl = /^https?:\/\//i.test(v) || /^[a-z0-9-]+(\.[a-z0-9-]+)+\//i.test(v);
+  if (!looksLikeUrl) return v.replace(/^@+/, '');
+  try {
+    const u = new URL(/^https?:\/\//i.test(v) ? v : `https://${v}`);
+    const seg = u.pathname.split('/').filter(Boolean)[0] || '';
+    // Links we cannot reduce to a clean username (profile.php?id=…) stay as they are.
+    if (!seg || seg === 'profile.php' || u.search) return v;
+    return seg.replace(/^@+/, '');
+  } catch {
+    return v;
+  }
+}
+
+/** Stores a full link so every menu template (and the e-store) can use it directly. */
+function socialValueFromInput(platform: SocialKey, input: string): string {
+  const v = input.trim();
+  if (!v) return '';
+  if (/^https?:\/\//i.test(v) || v.includes('/')) return v;
+  const handle = v.replace(/^@+/, '').replace(/\s+/g, '');
+  if (!handle) return '';
+  if (platform === 'tiktok') return `https://tiktok.com/@${handle}`;
+  return `https://${platform}.com/${handle}`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Sheet (bottom sheet on phones, centred dialog on desktop)           */
+/* ------------------------------------------------------------------ */
+
+const Sheet: React.FC<{
+  open: boolean;
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+  footer?: React.ReactNode;
+  wide?: boolean;
+}> = ({ open, title, onClose, children, footer, wide }) => {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
+  if (!open || typeof document === 'undefined') return null;
+  return createPortal(
+    <div
+      className="mp-s3-sheet-root mp-set2-page"
+      dir="rtl"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className={`mp-s3-sheet${wide ? ' is-wide' : ''}`} role="dialog" aria-modal="true" aria-label={title}>
+        <div className="mp-s3-sheet-head">
+          <h3>{title}</h3>
+          <button type="button" className="mp-s3-icon-btn" onClick={onClose} aria-label="إغلاق">
+            <X size={18} />
+          </button>
+        </div>
+        <div className="mp-s3-sheet-body">{children}</div>
+        {footer && <div className="mp-s3-sheet-foot">{footer}</div>}
+      </div>
+    </div>,
+    document.body
+  );
+};
+
+const Switch: React.FC<{ on: boolean; label: string; onToggle: () => void; big?: boolean }> = ({
+  on,
+  label,
+  onToggle,
+  big,
+}) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={on}
+    aria-label={label}
+    onClick={onToggle}
+    className={`ios-switch ${big ? '' : 'sm'} ${on ? 'on' : 'off'}`}
+  >
+    <span className="ios-switch-thumb" />
+  </button>
+);
+
+/* ------------------------------------------------------------------ */
+/* Page                                                                */
+/* ------------------------------------------------------------------ */
 
 export const SettingsPage: React.FC = () => {
   const prefersReducedMotion = useReducedMotion();
-  const [mediaPickerTarget, setMediaPickerTarget] = useState<'logo' | 'cover' | null>(null);
-  const [coverPreviewIdx, setCoverPreviewIdx] = useState(0);
-  const [newCoverLinkInput, setNewCoverLinkInput] = useState('');
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const waInputRef = useRef<HTMLInputElement | null>(null);
   const slugDebounceRef = useRef<number | null>(null);
 
@@ -77,14 +191,14 @@ export const SettingsPage: React.FC = () => {
     setSettingsSectionTab: setSectionTab,
     resolvedPlan,
     openUpgradeModal,
-    dashboardThemeMode,
-    handleSelectDashboardThemeMode,
     baseDomain,
     fullSubdomainUrl,
     subdomainEnabled,
     publicPath,
     liveMenuUrl,
     onNavigate,
+    onLogout,
+    supportWaHref,
     copyLink,
     openShareModal,
     restSlug,
@@ -100,10 +214,6 @@ export const SettingsPage: React.FC = () => {
     setAboutTextInput,
     taxNoteInput,
     setTaxNoteInput,
-    showLogoUrlField,
-    setShowLogoUrlField,
-    showBannerUrlField,
-    setShowBannerUrlField,
     flushAllPendingSaves,
     mediaLibraryItems,
     usedMediaUrls,
@@ -123,6 +233,7 @@ export const SettingsPage: React.FC = () => {
     setRestDeliveryTime,
     restCurrency,
     viewOnlyMode,
+    ordersReceivingActive,
     toggleViewOnlyMode,
     toggleOrderType,
     allowDelivery,
@@ -171,72 +282,313 @@ export const SettingsPage: React.FC = () => {
     setWorkTo,
     weeklyHours,
     setWeeklyHours,
-    applyTimeToOpenDays,
     deliveryZonesState,
     setDeliveryZonesState,
     terms,
-    handleSeedStoreCatalog,
     showToast,
   } = useDashboard();
 
+  /* ---------------- layout: phone list ⇄ section, desktop split ---------------- */
+
+  const [isDesktop, setIsDesktop] = useState(
+    () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(min-width: 901px)').matches
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(min-width: 901px)');
+    const onChange = () => setIsDesktop(mq.matches);
+    onChange();
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  const isHome = sectionTab === 'home';
+  const activeSection: SectionId = isHome ? 'orders' : sectionTab;
+
+  const scrollToTop = () => {
+    window.requestAnimationFrame(() => {
+      rootRef.current?.scrollIntoView({ block: 'start', behavior: 'auto' });
+    });
+  };
+  const openSection = (id: SectionId) => {
+    setSectionTab(id);
+    if (!isDesktop) scrollToTop();
+  };
+  const backToList = () => {
+    setSectionTab('home');
+    scrollToTop();
+  };
+
+  /* ---------------- live clock for the status card ---------------- */
+
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(t);
+  }, []);
+
+  const isOpenNow = useMemo(
+    () =>
+      isRestaurantOpenNow(
+        { ...rest, h: { ...(rest.h || {}), m: workMode, f: workFrom, t: workTo }, weeklyHours } as Restaurant,
+        now
+      ),
+    [rest, workMode, workFrom, workTo, weeklyHours, now]
+  );
+
+  /* ---------------- telegram link status ---------------- */
+
+  const targetTelegramRid = activeRid || mainRid || rest.id;
+  const isCurrentSubBranch = Boolean(rest.isBranch || (rest.parentRid && targetTelegramRid !== mainRid));
+  const currentBranchLabel = isCurrentSubBranch
+    ? rest.branchName?.trim() || rest.n
+    : `${mainRest.branchName?.trim() || mainRest.n} (الرئيسي)`;
+  const hasLocalTelegram = Boolean(
+    rest.telegramLinked ||
+      (rest.telegramChatId && String(rest.telegramChatId).trim()) ||
+      (rest.telegramPhone && String(rest.telegramPhone).trim() && rest.telegramUnlinkedManually !== true)
+  );
+  const [serverTelegramLinked, setServerTelegramLinked] = useState<boolean | null>(null);
+  useEffect(() => {
+    let active = true;
+    if (!targetTelegramRid) {
+      setServerTelegramLinked(false);
+      return;
+    }
+    setServerTelegramLinked(null);
+    void fetchDashboardTelegramStatusApi(targetTelegramRid)
+      .then((res) => {
+        if (active) setServerTelegramLinked(Boolean(res?.linked));
+      })
+      .catch(() => {
+        if (active) setServerTelegramLinked(hasLocalTelegram);
+      });
+    return () => {
+      active = false;
+    };
+  }, [targetTelegramRid, rest.telegramPhone, rest.telegramLinked, rest.telegramUnlinkedManually, hasLocalTelegram, telegramEnabled]);
+
+  const isTelegramConnected = serverTelegramLinked === true || (serverTelegramLinked !== false && hasLocalTelegram);
+  const missingTelegram = telegramEnabled && !isTelegramConnected && (hasLocalTelegram || serverTelegramLinked !== null);
+  const missingWhatsapp = whatsappEnabled && !restWa.trim() && !restPhone.trim();
+
+  const goToWhatsAppInput = () => {
+    setSectionTab('links');
+    window.setTimeout(() => {
+      waInputRef.current?.focus();
+      waInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 260);
+  };
+
+  /* ---------------- link / slug ---------------- */
+
+  const previewSubdomainHost = subdomainEnabled
+    ? `${restSlug || 'your-store'}.${baseDomain}`
+    : `${baseDomain}/${restSlug || 'your-store'}`;
+  const menuUrl = resolvedPlan.perms.customSlug && restSlug ? `https://${previewSubdomainHost}` : liveMenuUrl;
+  const menuUrlLabel = menuUrl.replace(/^https?:\/\//i, '').replace(/\/$/, '');
+
+  const openPreview = async () => {
+    if (fullSubdomainUrl) {
+      window.open(fullSubdomainUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    await flushAllPendingSaves({ silent: true }).catch(() => {});
+    onNavigate(publicPath);
+  };
+
+  const [linkSheetOpen, setLinkSheetOpen] = useState(false);
   const [slugDraft, setSlugDraft] = useState(restSlug);
   const [hasTypedSlug, setHasTypedSlug] = useState(false);
   const [slugFormatError, setSlugFormatError] = useState('');
   const [slugDebouncing, setSlugDebouncing] = useState(false);
-  const [customTagInput, setCustomTagInput] = useState('');
 
-  const availableTagPresets = restProjectType === 'store' ? STORE_ACTIVITY_TAGS : RESTAURANT_CUISINE_TAGS;
-  const mergedTagChoices = Array.from(new Set([...availableTagPresets, ...restCuisineTags]));
+  useEffect(() => {
+    if (slugDebounceRef.current !== null) {
+      window.clearTimeout(slugDebounceRef.current);
+      slugDebounceRef.current = null;
+    }
+    setSlugDraft(restSlug);
+    setHasTypedSlug(false);
+    setSlugFormatError('');
+    setSlugDebouncing(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeRid]);
 
-  const handleToggleCuisineTag = (tag: string) => {
-    const clean = tag.trim();
-    if (!clean) return;
-    setRestCuisineTags((prev) => {
-      if (prev.includes(clean)) {
-        return prev.filter((t) => t !== clean);
-      }
-      if (prev.length >= MAX_PUBLIC_CUISINE_TAGS) {
-        showToast(`يمكن اختيار ${MAX_PUBLIC_CUISINE_TAGS} تاكات كحد أقصى للعرض للزبائن`);
-        return prev;
-      }
-      return [...prev, clean];
+  useEffect(() => {
+    if (!hasTypedSlug) setSlugDraft(restSlug);
+  }, [restSlug, hasTypedSlug]);
+
+  useEffect(
+    () => () => {
+      if (slugDebounceRef.current !== null) window.clearTimeout(slugDebounceRef.current);
+    },
+    []
+  );
+
+  const handleSlugTyping = (rawInput: string) => {
+    const rawVal = rawInput.toLowerCase();
+    setSlugDraft(rawVal);
+    setHasTypedSlug(true);
+    if (slugDebounceRef.current !== null) {
+      window.clearTimeout(slugDebounceRef.current);
+      slugDebounceRef.current = null;
+    }
+    const fail = (msg: string) => {
+      setSlugDebouncing(false);
+      setSlugFormatError(msg);
+      setSlugCheckState({ checking: false, available: false, message: '' });
+    };
+    if (!rawVal) return fail('أدخل 3 أحرف إنجليزية أو أرقام على الأقل.');
+    const hasInvalidChars = /[^a-z0-9-]/.test(rawVal);
+    const hasBadHyphen = rawVal.startsWith('-') || rawVal.endsWith('-') || rawVal.includes('--');
+    if (hasInvalidChars) return fail('يُسمح فقط بالأحرف الإنجليزية (a-z) والأرقام والشرطة (-) بدون مسافات.');
+    if (hasBadHyphen) return fail('لا يمكن أن يبدأ الرابط أو ينتهي بشرطة (-) أو يحتوي على شرطتين متتاليتين.');
+    if (rawVal.length < 3) return fail('يجب أن يتكون الرابط من 3 أحرف إنجليزية أو أرقام على الأقل.');
+    if (isReservedSlug(rawVal)) return fail('هذا الاسم محجوز للنظام، يرجى اختيار اسم آخر.');
+
+    setSlugFormatError('');
+    setRestSlug(rawVal);
+    setSlugDebouncing(true);
+    setSlugCheckState({ checking: true, available: null, message: '' });
+    slugDebounceRef.current = window.setTimeout(() => {
+      slugDebounceRef.current = null;
+      setSlugDebouncing(false);
+      void checkSubdomainAvailability(rawVal);
+    }, 320);
+  };
+
+  const isSlugLoading = hasTypedSlug && (slugDebouncing || slugCheckState.checking);
+  const isSlugInvalid = hasTypedSlug && !isSlugLoading && (Boolean(slugFormatError) || slugCheckState.available === false);
+  const isSlugValid = hasTypedSlug && !isSlugLoading && !slugFormatError && slugCheckState.available === true;
+  const slugFeedbackMessage = hasTypedSlug && !isSlugLoading ? slugFormatError || slugCheckState.message : '';
+
+  /* ---------------- orders ---------------- */
+
+  const [confirmViewOnly, setConfirmViewOnly] = useState(false);
+  const isViewOnly = !ordersReceivingActive;
+  const handleViewOnlySwitch = () => {
+    if (isViewOnly) {
+      toggleViewOnlyMode();
+    } else {
+      setConfirmViewOnly(true);
+    }
+  };
+
+  const orderMethods = [
+    {
+      id: 'delivery' as const,
+      label: 'توصيل',
+      Icon: Truck,
+      on: allowDelivery,
+      allowed: resolvedPlan.perms.deliveryOrders,
+      upgradeTo: 'starter',
+    },
+    {
+      id: 'pickup' as const,
+      label: terms.isStore ? 'استلام من المعرض' : 'حجز / استلام',
+      Icon: ShoppingBag,
+      on: allowPickup,
+      allowed: resolvedPlan.perms.pickupOrders,
+      upgradeTo: 'starter',
+    },
+    ...(restProjectType !== 'store'
+      ? [
+          {
+            id: 'table' as const,
+            label: 'طلبات الطاولات',
+            Icon: UtensilsCrossed,
+            on: allowTable,
+            allowed: resolvedPlan.perms.tableOrders,
+            upgradeTo: 'pro',
+          },
+        ]
+      : []),
+  ];
+  const anyMethodOn = orderMethods.some((m) => m.allowed && m.on);
+  const deliveryActive = resolvedPlan.perms.deliveryOrders && allowDelivery;
+
+  /* ---------------- hours ---------------- */
+
+  const deriveHoursChoice = (): HoursChoice => {
+    if (workMode === '24') return 'always';
+    const allDaily = WEEK_DAYS_ORDER.every(({ key }) => {
+      const d = weeklyHours[key];
+      return !d || (d.open && (d.from || workFrom) === workFrom && (d.to || workTo) === workTo);
+    });
+    return allDaily ? 'daily' : 'custom';
+  };
+  const [hoursChoice, setHoursChoice] = useState<HoursChoice>(deriveHoursChoice);
+  useEffect(() => {
+    setHoursChoice(deriveHoursChoice());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeRid]);
+
+  const setAllDays = (from: string, to: string) => {
+    setWeeklyHours((prev) => {
+      const next = { ...prev };
+      WEEK_DAYS_ORDER.forEach(({ key }) => {
+        next[key] = { ...(prev[key] || {}), open: true, from, to };
+      });
+      return next;
     });
   };
 
-  const handleAddCustomCuisineTag = () => {
-    const clean = customTagInput.trim();
-    if (!clean) return;
-    if (restCuisineTags.includes(clean)) {
-      setCustomTagInput('');
+  const chooseHours = (choice: HoursChoice) => {
+    setHoursChoice(choice);
+    if (choice === 'always') {
+      setWorkMode('24');
       return;
     }
-    if (restCuisineTags.length >= MAX_PUBLIC_CUISINE_TAGS) {
-      showToast(`يمكن اختيار ${MAX_PUBLIC_CUISINE_TAGS} تاكات كحد أقصى للعرض للزبائن`);
-      return;
-    }
-    setRestCuisineTags((prev) => [...prev, clean]);
-    setCustomTagInput('');
+    setWorkMode('c');
+    if (choice === 'daily') setAllDays(workFrom, workTo);
   };
 
-  const firstZoneNameInputRef = useRef<HTMLInputElement | null>(null);
-  const zoneKeySeqRef = useRef(0);
-  const zoneRowKeysRef = useRef<string[]>([]);
-  const lastZonesRidRef = useRef<string>(activeRid);
-  const [feeDrafts, setFeeDrafts] = useState<Record<string, string>>({});
+  const hoursSummary =
+    hoursChoice === 'always'
+      ? 'مفتوح 24 ساعة'
+      : hoursChoice === 'daily'
+      ? `يومياً ${workFrom} - ${workTo}`
+      : 'جدول أسبوعي مخصص';
 
-  if (lastZonesRidRef.current !== activeRid) {
-    lastZonesRidRef.current = activeRid;
-    zoneRowKeysRef.current = deliveryZonesState.map(() => `zone-${++zoneKeySeqRef.current}`);
-  } else if (zoneRowKeysRef.current.length !== deliveryZonesState.length) {
-    const nextKeys = zoneRowKeysRef.current.slice(0, deliveryZonesState.length);
-    while (nextKeys.length < deliveryZonesState.length) {
-      nextKeys.push(`zone-${++zoneKeySeqRef.current}`);
+  /* ---------------- delivery zones ---------------- */
+
+  type Zone = (typeof deliveryZonesState)[number];
+  const [zoneSheet, setZoneSheet] = useState<{ idx: number | null; area: string; fee: string } | null>(null);
+
+  const saveZone = () => {
+    if (!zoneSheet) return;
+    const area = zoneSheet.area.trim();
+    if (!area) {
+      showToast('اكتب اسم المنطقة');
+      return;
     }
-    zoneRowKeysRef.current = nextKeys;
-  }
+    const fee = Math.max(0, Number(zoneSheet.fee) || 0);
+    if (zoneSheet.idx === null) {
+      setDeliveryZonesState((prev) => [{ area, fee, cities: [] } as Zone, ...prev]);
+    } else {
+      const idx = zoneSheet.idx;
+      setDeliveryZonesState((prev) => prev.map((z, i) => (i === idx ? { ...z, area, fee } : z)));
+    }
+    setZoneSheet(null);
+  };
+
+  const deleteZone = () => {
+    if (!zoneSheet || zoneSheet.idx === null) return;
+    const idx = zoneSheet.idx;
+    setDeliveryZonesState((prev) => prev.filter((_, i) => i !== idx));
+    setZoneSheet(null);
+  };
+
+  /* ---------------- store: images & tags ---------------- */
+
+  const [mediaPickerTarget, setMediaPickerTarget] = useState<'logo' | 'cover' | null>(null);
+  const [coverPreviewIdx, setCoverPreviewIdx] = useState(0);
+  const [showImageLinks, setShowImageLinks] = useState(false);
+  const [newCoverLinkInput, setNewCoverLinkInput] = useState('');
+  const [customTagInput, setCustomTagInput] = useState('');
 
   useEffect(() => {
-    setFeeDrafts({});
     setCoverPreviewIdx(0);
   }, [activeRid]);
 
@@ -246,7 +598,7 @@ export const SettingsPage: React.FC = () => {
       return;
     }
     const timer = window.setInterval(() => {
-      if (typeof document === 'undefined' || document.visibilityState === 'visible') {
+      if (document.visibilityState === 'visible') {
         setCoverPreviewIdx((i) => (i + 1) % coverImagesInput.length);
       }
     }, 3200);
@@ -263,1845 +615,1226 @@ export const SettingsPage: React.FC = () => {
     setNewCoverLinkInput('');
   };
 
-  const handleAddDeliveryZone = () => {
-    const newKey = `zone-${++zoneKeySeqRef.current}`;
-    zoneRowKeysRef.current = [newKey, ...zoneRowKeysRef.current];
-    flushSync(() => {
-      setDeliveryZonesState((prev) => [{ area: '', fee: 2000, cities: [] }, ...prev]);
-    });
-    const input = firstZoneNameInputRef.current;
-    if (input) {
-      input.focus({ preventScroll: true });
-      input.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-  };
-
-  const handleDeleteDeliveryZone = (idx: number) => {
-    const removedKey = zoneRowKeysRef.current[idx];
-    zoneRowKeysRef.current = zoneRowKeysRef.current.filter((_, i) => i !== idx);
-    if (removedKey) {
-      setFeeDrafts((prev) => {
-        if (!(removedKey in prev)) return prev;
-        const next = { ...prev };
-        delete next[removedKey];
-        return next;
-      });
-    }
-    setDeliveryZonesState((prev) => prev.filter((_, i) => i !== idx));
-  };
-
-  // Reset slug draft cleanly when switching branches
-  useEffect(() => {
-    if (slugDebounceRef.current !== null) {
-      window.clearTimeout(slugDebounceRef.current);
-      slugDebounceRef.current = null;
-    }
-    setSlugDraft(restSlug);
-    setHasTypedSlug(false);
-    setSlugFormatError('');
-    setSlugDebouncing(false);
-  }, [activeRid]);
-
-  // Keep draft synced with external updates when user hasn't typed manually
-  useEffect(() => {
-    if (!hasTypedSlug) {
-      setSlugDraft(restSlug);
-    }
-  }, [restSlug, hasTypedSlug]);
-
-  useEffect(() => {
-    return () => {
-      if (slugDebounceRef.current !== null) {
-        window.clearTimeout(slugDebounceRef.current);
+  const availableTagPresets = restProjectType === 'store' ? STORE_ACTIVITY_TAGS : RESTAURANT_CUISINE_TAGS;
+  const mergedTagChoices = Array.from(new Set([...availableTagPresets, ...restCuisineTags]));
+  const toggleTag = (tag: string) => {
+    const clean = tag.trim();
+    if (!clean) return;
+    setRestCuisineTags((prev) => {
+      if (prev.includes(clean)) return prev.filter((t) => t !== clean);
+      if (prev.length >= MAX_PUBLIC_CUISINE_TAGS) {
+        showToast(`يمكن اختيار ${MAX_PUBLIC_CUISINE_TAGS} تاكات كحد أقصى للعرض للزبائن`);
+        return prev;
       }
-    };
-  }, []);
-
-  const handleSlugTyping = (rawInput: string) => {
-    const rawVal = rawInput.toLowerCase();
-    setSlugDraft(rawVal);
-    setHasTypedSlug(true);
-
-    if (slugDebounceRef.current !== null) {
-      window.clearTimeout(slugDebounceRef.current);
-      slugDebounceRef.current = null;
-    }
-
-    if (!rawVal) {
-      setSlugDebouncing(false);
-      setSlugFormatError('أدخل 3 أحرف إنجليزية أو أرقام على الأقل.');
-      setSlugCheckState({ checking: false, available: false, message: '' });
-      return;
-    }
-
-    const hasInvalidChars = /[^a-z0-9-]/.test(rawVal);
-    const hasBadHyphen = rawVal.startsWith('-') || rawVal.endsWith('-') || rawVal.includes('--');
-    if (hasInvalidChars || hasBadHyphen) {
-      setSlugDebouncing(false);
-      setSlugFormatError(
-        hasInvalidChars
-          ? 'يُسمح فقط بالأحرف الإنجليزية (a-z) والأرقام والشرطة (-) بدون مسافات.'
-          : 'لا يمكن أن يبدأ الرابط أو ينتهي بشرطة (-) أو يحتوي على شرطتين متتاليتين.'
-      );
-      setSlugCheckState({ checking: false, available: false, message: '' });
-      return;
-    }
-
-    if (rawVal.length < 3) {
-      setSlugDebouncing(false);
-      setSlugFormatError('يجب أن يتكون الرابط من 3 أحرف إنجليزية أو أرقام على الأقل.');
-      setSlugCheckState({ checking: false, available: false, message: '' });
-      return;
-    }
-
-    if (isReservedSlug(rawVal)) {
-      setSlugDebouncing(false);
-      setSlugFormatError('هذا الاسم محجوز للنظام، يرجى اختيار اسم آخر.');
-      setSlugCheckState({ checking: false, available: false, message: '' });
-      return;
-    }
-
-    setSlugFormatError('');
-    setRestSlug(rawVal);
-    setSlugDebouncing(true);
-    setSlugCheckState({ checking: true, available: null, message: '' });
-    slugDebounceRef.current = window.setTimeout(() => {
-      slugDebounceRef.current = null;
-      setSlugDebouncing(false);
-      void checkSubdomainAvailability(rawVal);
-    }, 320);
+      return [...prev, clean];
+    });
+  };
+  const addCustomTag = () => {
+    const clean = customTagInput.trim();
+    if (!clean) return;
+    if (!restCuisineTags.includes(clean)) toggleTag(clean);
+    setCustomTagInput('');
   };
 
-  const targetTelegramRid = activeRid || mainRid || rest.id;
-  const isCurrentSubBranch = Boolean(rest.isBranch || (rest.parentRid && targetTelegramRid !== mainRid));
-  const currentBranchLabel = isCurrentSubBranch
-    ? rest.branchName?.trim() || rest.n
-    : `${mainRest.branchName?.trim() || mainRest.n} (الرئيسي)`;
-  const hasLocalTelegram = Boolean(
-    rest.telegramLinked ||
-      (rest.telegramChatId && String(rest.telegramChatId).trim()) ||
-      (rest.telegramPhone && String(rest.telegramPhone).trim() && rest.telegramUnlinkedManually !== true)
-  );
-  const [serverTelegramLinked, setServerTelegramLinked] = useState<boolean | null>(null);
+  /* ---------------- links: location & socials ---------------- */
 
-  useEffect(() => {
-    let active = true;
-    if (!targetTelegramRid) {
-      setServerTelegramLinked(false);
-      return;
+  const readClipboardUrl = async (): Promise<string> => {
+    try {
+      const text = (await navigator.clipboard.readText()).trim();
+      return text.match(/https?:\/\/\S+/)?.[0] || text;
+    } catch {
+      return '';
     }
-    setServerTelegramLinked(null);
-    void fetchDashboardTelegramStatusApi(targetTelegramRid)
-      .then((res) => {
-        if (!active) return;
-        setServerTelegramLinked(Boolean(res?.linked));
-      })
-      .catch(() => {
-        if (active) setServerTelegramLinked(hasLocalTelegram);
-      });
-    return () => {
-      active = false;
-    };
-  }, [targetTelegramRid, rest.telegramPhone, rest.telegramLinked, rest.telegramUnlinkedManually, hasLocalTelegram, telegramEnabled]);
-
-  const previewSubdomainHost = subdomainEnabled
-    ? `${restSlug || 'your-store'}.${baseDomain}`
-    : `${baseDomain}/${restSlug || 'your-store'}`;
-
-  const isTelegramConnected =
-    serverTelegramLinked === true ||
-    (serverTelegramLinked !== false && hasLocalTelegram);
-  const missingTelegram =
-    telegramEnabled &&
-    !isTelegramConnected &&
-    (hasLocalTelegram || serverTelegramLinked !== null);
-  const missingWhatsapp = whatsappEnabled && !restWa.trim() && !restPhone.trim();
-  const hasOpsAlert = missingTelegram || missingWhatsapp;
-
-  const goToWhatsAppInput = () => {
-    setSectionTab('links');
-    window.setTimeout(() => {
-      waInputRef.current?.focus();
-      waInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 220);
   };
 
-  const isSlugLoading = hasTypedSlug && (slugDebouncing || slugCheckState.checking);
-  const isSlugInvalid = hasTypedSlug && !isSlugLoading && (Boolean(slugFormatError) || slugCheckState.available === false);
-  const isSlugValid = hasTypedSlug && !isSlugLoading && !slugFormatError && slugCheckState.available === true;
-  const slugFeedbackMessage = hasTypedSlug && !isSlugLoading ? slugFormatError || slugCheckState.message : '';
+  const pasteMapLink = async () => {
+    const url = await readClipboardUrl();
+    if (!url) {
+      showToast('انسخ رابط الموقع من تطبيق الخرائط أولاً، أو الصقه يدوياً في الحقل');
+      return;
+    }
+    if (isWazeUrl(url)) {
+      setRestWazeUrl(url);
+      showToast('تمت إضافة رابط ويز ✓');
+    } else if (isGoogleMapsUrl(url)) {
+      setRestMapUrl(url);
+      showToast('تمت إضافة رابط خرائط كوكل ✓');
+    } else {
+      showToast('الرابط المنسوخ ليس رابط خرائط كوكل أو ويز');
+    }
+  };
 
-  const tabs: Array<{ id: SettingsSectionTab; label: string; Icon: React.ElementType; alert?: boolean }> = [
-    { id: 'ops', label: 'التشغيل', Icon: SlidersHorizontal, alert: hasOpsAlert },
-    { id: 'identity', label: 'الهوية', Icon: Store },
-    { id: 'links', label: 'الروابط', Icon: Link2, alert: missingWhatsapp },
-    { id: 'telegram', label: 'تيليجرام', Icon: Send, alert: missingTelegram },
+  const pasteInto = async (setter: (v: string) => void) => {
+    const url = await readClipboardUrl();
+    if (!url) {
+      showToast('لا يوجد رابط منسوخ — الصقه يدوياً في الحقل');
+      return;
+    }
+    setter(url);
+  };
+
+  const locationRows = [
+    {
+      key: 'map',
+      label: 'خرائط كوكل',
+      Icon: MapPin,
+      value: restMapUrl,
+      set: setRestMapUrl,
+      valid: isGoogleMapsUrl,
+      placeholder: 'https://maps.app.goo.gl/...',
+    },
+    {
+      key: 'waze',
+      label: 'ويز (Waze)',
+      Icon: Navigation,
+      value: restWazeUrl,
+      set: setRestWazeUrl,
+      valid: isWazeUrl,
+      placeholder: 'https://waze.com/ul?ll=...',
+    },
+    {
+      key: 'reviews',
+      label: 'رابط التقييمات (اختياري)',
+      Icon: Star,
+      value: restGoogleReviewUrl,
+      set: setRestGoogleReviewUrl,
+      valid: isReviewUrl,
+      placeholder: 'https://g.page/r/...',
+    },
   ];
 
-  const renderLinkActionButtons = (targetUrl: string) => (
-    <div className="mp-set2-link-actions">
-      <button type="button" className="btn s mp-set2-link-action-btn" onClick={openShareModal}>
-        <Share2 size={14} />
-        <span>مشاركة</span>
-      </button>
-      <button type="button" className="btn s mp-set2-link-action-btn" onClick={() => copyLink(targetUrl)}>
-        <Copy size={14} />
-        <span>نسخ</span>
-      </button>
-      {fullSubdomainUrl ? (
-        <a
-          href={fullSubdomainUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="btn s mp-set2-link-action-btn"
-        >
-          <ExternalLink size={14} />
-          <span>معاينة</span>
-        </a>
-      ) : (
-        <button
-          type="button"
-          className="btn s mp-set2-link-action-btn"
-          onClick={async () => {
-            await flushAllPendingSaves({ silent: true }).catch(() => {});
-            onNavigate(publicPath);
-          }}
-        >
-          <ExternalLink size={14} />
-          <span>معاينة</span>
-        </button>
-      )}
-    </div>
+  const socialRows: Array<{
+    key: SocialKey;
+    label: string;
+    Icon: React.ElementType;
+    prefix: string;
+    value: string;
+    set: (v: string) => void;
+  }> = [
+    { key: 'instagram', label: 'إنستغرام', Icon: Instagram, prefix: 'instagram.com/', value: restInstagram, set: setRestInstagram },
+    { key: 'facebook', label: 'فيسبوك', Icon: Facebook, prefix: 'facebook.com/', value: restFacebook, set: setRestFacebook },
+    { key: 'tiktok', label: 'تيك توك', Icon: Music2, prefix: 'tiktok.com/@', value: restTiktok, set: setRestTiktok },
+  ];
+
+  /* ---------------- section list ---------------- */
+
+  const enabledMethodNames = orderMethods.filter((m) => m.allowed && m.on).map((m) => m.label);
+  const sections: Array<{ id: SectionId; label: string; desc: string; Icon: React.ElementType; alert?: boolean }> = [
+    {
+      id: 'orders',
+      label: 'الطلبات والتنبيهات',
+      desc: isViewOnly ? 'وضع العرض فقط' : enabledMethodNames.join(' • ') || 'لا توجد طريقة طلب مفعّلة',
+      Icon: ShoppingBag,
+      alert: missingWhatsapp || missingTelegram,
+    },
+    {
+      id: 'hours',
+      label: 'الدوام والتوصيل',
+      desc: deliveryActive ? `${hoursSummary} • ${deliveryZonesState.length} مناطق توصيل` : hoursSummary,
+      Icon: Clock,
+    },
+    {
+      id: 'store',
+      label: terms.isStore ? 'بيانات المتجر' : 'بيانات المطعم',
+      desc: restName.trim() || 'أضف الاسم والشعار',
+      Icon: Store,
+      alert: !restName.trim(),
+    },
+    {
+      id: 'links',
+      label: 'الرابط والتواصل',
+      desc: menuUrlLabel,
+      Icon: Link2,
+      alert: missingWhatsapp,
+    },
+    {
+      id: 'telegram',
+      label: 'تيليجرام',
+      desc: isTelegramConnected ? 'مربوط ✓' : 'غير مربوط',
+      Icon: Send,
+      alert: missingTelegram,
+    },
+  ];
+  const activeSectionMeta = sections.find((s) => s.id === activeSection) || sections[0];
+
+  /* ---------------- status card ---------------- */
+
+  const status = isViewOnly
+    ? { tone: 'warn', title: 'وضع العرض فقط', sub: 'الزبائن يشاهدون المنيو بدون طلبات' }
+    : isOpenNow
+    ? { tone: 'ok', title: 'مفتوح ويستقبل الطلبات', sub: hoursSummary }
+    : acceptClosedOrders
+    ? { tone: 'mute', title: 'مغلق الآن', sub: 'يستقبل طلبات مسبقة خارج الدوام' }
+    : { tone: 'mute', title: 'مغلق الآن', sub: 'خارج أوقات الدوام' };
+
+  /* ================================================================== */
+  /* Renderers                                                           */
+  /* ================================================================== */
+
+  const renderOrders = () => (
+    <>
+      {/* 8 — big, distinct view-only switch (asks before stopping orders) */}
+      <div className={`mp-s3-card mp-s3-viewonly ${isViewOnly ? 'is-on' : ''}`}>
+        <div className="mp-s3-row-main">
+          <span className="mp-s3-row-ico is-lg">
+            <Eye size={22} />
+          </span>
+          <div>
+            <div className="mp-s3-row-title">وضع العرض فقط</div>
+            <div className="mp-s3-row-sub">
+              {isViewOnly ? 'الطلبات متوقفة — المنيو للعرض فقط' : 'شغّله لإيقاف كل الطلبات مؤقتاً'}
+            </div>
+          </div>
+        </div>
+        <Switch big on={isViewOnly} label="وضع العرض فقط" onToggle={handleViewOnlySwitch} />
+      </div>
+
+      {/* 9 — order methods as icon cards */}
+      <div className="mp-s3-card">
+        <div className="mp-s3-card-title">طرق الطلب</div>
+        <div className={`mp-s3-methods cols-${orderMethods.length}`}>
+          {orderMethods.map((m) => {
+            const MIcon = m.Icon;
+            if (!m.allowed) {
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  className="mp-s3-method is-locked"
+                  onClick={() => openUpgradeModal(m.upgradeTo)}
+                >
+                  <MIcon size={24} />
+                  <span className="mp-s3-method-label">{m.label}</span>
+                  <span className="mp-s3-upgrade-chip">
+                    <Lock size={12} />
+                    ترقية
+                  </span>
+                </button>
+              );
+            }
+            return (
+              <button
+                key={m.id}
+                type="button"
+                aria-pressed={m.on}
+                className={`mp-s3-method ${m.on ? 'is-on' : ''}`}
+                onClick={() => toggleOrderType(m.id)}
+              >
+                {m.on && (
+                  <span className="mp-s3-method-check">
+                    <Check size={12} strokeWidth={3} />
+                  </span>
+                )}
+                <MIcon size={24} />
+                <span className="mp-s3-method-label">{m.label}</span>
+                <span className="mp-s3-method-state">{m.on ? 'مفعّل' : 'متوقف'}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* 10 — method details only when something is enabled */}
+        {anyMethodOn && (
+          <div className="mp-s3-reveal">
+            <label className="mp-s3-field">
+              <span>مدة التحضير</span>
+              <input
+                type="text"
+                value={restPrepTime}
+                onChange={(e) => setRestPrepTime(e.target.value)}
+                placeholder="مثال: 15 دقيقة"
+              />
+            </label>
+            <div className="mp-s3-row">
+              <div className="mp-s3-row-main">
+                <span className="mp-s3-row-ico">
+                  <Moon size={18} />
+                </span>
+                <div>
+                  <div className="mp-s3-row-title">طلبات خارج الدوام</div>
+                  <div className="mp-s3-row-sub">
+                    {acceptClosedOrders ? 'يستقبل طلبات مسبقة عند الإغلاق' : 'عند الإغلاق يتحول المنيو للعرض فقط'}
+                  </div>
+                </div>
+              </div>
+              <Switch on={acceptClosedOrders} label="استقبال الطلبات خارج الدوام" onToggle={toggleAcceptClosedOrders} />
+            </div>
+            {deliveryActive && (
+              <button type="button" className="mp-s3-link-row" onClick={() => openSection('hours')}>
+                <Truck size={17} />
+                <span>مدة ومناطق التوصيل</span>
+                <span className="mp-s3-link-row-meta">{deliveryZonesState.length} مناطق</span>
+                <ChevronLeft size={17} />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* 11 — notifications block */}
+      <div className="mp-s3-card">
+        <div className="mp-s3-card-title">
+          <Bell size={16} />
+          <span>التنبيهات — أين تصلك الطلبات؟</span>
+        </div>
+
+        <div className="mp-s3-row">
+          <div className="mp-s3-row-main">
+            <span className="mp-s3-row-ico is-wa">
+              <MessageCircle size={18} />
+            </span>
+            <div>
+              <div className="mp-s3-row-title">واتساب</div>
+              {whatsappEnabled && (
+                <div className={`mp-s3-row-sub ${missingWhatsapp ? 'is-danger' : ''}`}>
+                  {missingWhatsapp ? 'لا يوجد رقم واتساب' : restWa.trim() || restPhone.trim()}
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="mp-s3-row-actions">
+            {missingWhatsapp && (
+              <button type="button" className="mp-s3-chip-btn is-danger" onClick={goToWhatsAppInput}>
+                أضف الرقم
+              </button>
+            )}
+            <Switch on={whatsappEnabled} label="استلام الطلبات على واتساب" onToggle={() => toggleOrderDeliveryChannel('whatsapp')} />
+          </div>
+        </div>
+
+        <div className="mp-s3-row">
+          <div className="mp-s3-row-main">
+            <span className="mp-s3-row-ico is-tg">
+              <Send size={18} />
+            </span>
+            <div>
+              <div className="mp-s3-row-title">تيليجرام</div>
+              {telegramEnabled && (
+                <div className={`mp-s3-row-sub ${missingTelegram ? 'is-warn' : ''}`}>
+                  {isTelegramConnected ? 'مربوط ✓' : 'غير مربوط بعد'}
+                </div>
+              )}
+            </div>
+          </div>
+          <div className="mp-s3-row-actions">
+            {telegramEnabled && !isTelegramConnected && (
+              <button type="button" className="mp-s3-chip-btn is-warn" onClick={() => openSection('telegram')}>
+                ربط
+              </button>
+            )}
+            <Switch on={telegramEnabled} label="استلام الطلبات على تيليجرام" onToggle={() => toggleOrderDeliveryChannel('telegram')} />
+          </div>
+        </div>
+
+        <div className="mp-s3-row">
+          <div className="mp-s3-row-main">
+            <span className="mp-s3-row-ico">
+              <Bell size={18} />
+            </span>
+            <div>
+              <div className="mp-s3-row-title">إشعارات التطبيق</div>
+              <div className="mp-s3-row-sub">على هذا الجهاز أو الهاتف</div>
+            </div>
+          </div>
+          <div className="mp-s3-row-actions">
+            {pushSupported && appNotificationsEnabled && (
+              <button type="button" className="mp-s3-chip-btn" onClick={() => void testDeviceNotification()}>
+                {notificationPermission === 'granted' ? 'تجربة' : 'تفعيل'}
+              </button>
+            )}
+            <Switch on={appNotificationsEnabled} label="إشعارات التطبيق" onToggle={() => toggleOrderDeliveryChannel('app')} />
+          </div>
+        </div>
+
+        <div className="mp-s3-row">
+          <div className="mp-s3-row-main">
+            <span className="mp-s3-row-ico">
+              <Volume2 size={18} />
+            </span>
+            <div>
+              <div className="mp-s3-row-title">جرس صوتي</div>
+              <div className="mp-s3-row-sub">رنين عند وصول طلب جديد</div>
+            </div>
+          </div>
+          <div className="mp-s3-row-actions">
+            {audioBellEnabled && (
+              <button type="button" className="mp-s3-chip-btn" onClick={testAudioBell}>
+                تجربة
+              </button>
+            )}
+            <Switch on={audioBellEnabled} label="الجرس الصوتي للطلبات" onToggle={toggleAudioBell} />
+          </div>
+        </div>
+      </div>
+    </>
   );
 
-  return (
-    <div className="mp-set2-page">
-      {/* Segmented Category Navigation */}
-      <motion.div
-        className="mp-set2-tabs-bar"
-        role="tablist"
-        aria-label="أقسام الإعدادات"
-        {...dashSectionMotion(prefersReducedMotion, 0)}
-      >
-        {tabs.map((tab) => {
-          const isActive = sectionTab === tab.id;
-          const TabIcon = tab.Icon;
-          return (
+  const renderHours = () => (
+    <>
+      {/* 14 — quick choice, then details */}
+      <div className="mp-s3-card">
+        <div className="mp-s3-card-title">
+          <Clock size={16} />
+          <span>أوقات الدوام</span>
+        </div>
+        <div className="mp-s3-seg" role="radiogroup" aria-label="نظام الدوام">
+          {(
+            [
+              ['always', '24 ساعة'],
+              ['daily', 'نفس الوقت يومياً'],
+              ['custom', 'جدول مخصص'],
+            ] as Array<[HoursChoice, string]>
+          ).map(([id, label]) => (
             <button
-              key={tab.id}
+              key={id}
               type="button"
-              role="tab"
-              aria-selected={isActive}
-              onClick={() => setSectionTab(tab.id)}
-              className={`mp-set2-tab-btn ${isActive ? 'active' : ''}`}
+              role="radio"
+              aria-checked={hoursChoice === id}
+              className={hoursChoice === id ? 'is-active' : ''}
+              onClick={() => chooseHours(id)}
             >
-              {isActive && (
-                <motion.span
-                  layoutId={prefersReducedMotion ? undefined : 'mp-set2-active-pill'}
-                  className="mp-set2-tab-pill"
-                  transition={DASH_SPRING_PILL}
-                />
-              )}
-              <TabIcon size={14} />
-              <span>{tab.label}</span>
-              {tab.alert && <span className="mp-set2-tab-alert" aria-hidden="true" />}
+              {label}
             </button>
-          );
-        })}
-      </motion.div>
+          ))}
+        </div>
 
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void flushAllPendingSaves();
-        }}
-      >
-        <>
-          {/* 1. التبويب الأول: التشغيل (الحالة، العملة وطرق الطلبات، قناة الوصول، أوقات الدوام، مناطق وأسعار التوصيل) */}
-          {sectionTab === 'ops' && (
-            <motion.div
-              key="tab-ops"
-              {...dashSubTabMotion(prefersReducedMotion)}
-              style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
+        {hoursChoice === 'always' && <div className="mp-s3-note">المنيو يستقبل الطلبات طوال اليوم وكل الأيام.</div>}
+
+        {hoursChoice === 'daily' && (
+          <div className="mp-s3-time-pair">
+            <label className="mp-s3-time">
+              <span>يفتح</span>
+              <TimePickerField
+                value={workFrom}
+                title="وقت الفتح"
+                onChange={(val) => {
+                  setWorkFrom(val);
+                  setAllDays(val, workTo);
+                }}
+                className="mp-themed-input"
+              />
+            </label>
+            <label className="mp-s3-time">
+              <span>يغلق</span>
+              <TimePickerField
+                value={workTo}
+                title="وقت الإغلاق"
+                onChange={(val) => {
+                  setWorkTo(val);
+                  setAllDays(workFrom, val);
+                }}
+                className="mp-themed-input"
+              />
+            </label>
+          </div>
+        )}
+
+        {hoursChoice === 'custom' && (
+          <div className="mp-s3-days">
+            {WEEK_DAYS_ORDER.map(({ key, label }) => {
+              const dayCfg = weeklyHours[key] || { open: true, from: workFrom, to: workTo };
+              const setDay = (patch: Partial<typeof dayCfg>) =>
+                setWeeklyHours((prev) => ({ ...prev, [key]: { ...dayCfg, ...patch } }));
+              return (
+                <div key={key} className={`mp-s3-day ${dayCfg.open ? '' : 'is-closed'}`}>
+                  <div className="mp-s3-day-head">
+                    <Switch
+                      on={dayCfg.open}
+                      label={`${label} ${dayCfg.open ? 'مفتوح' : 'مغلق'}`}
+                      onToggle={() => setDay({ open: !dayCfg.open })}
+                    />
+                    <span className="mp-s3-day-name">{label}</span>
+                    {!dayCfg.open && <span className="mp-s3-day-closed">مغلق</span>}
+                  </div>
+                  {dayCfg.open && (
+                    <div className="mp-s3-time-pair is-compact">
+                      <TimePickerField
+                        value={dayCfg.from || workFrom}
+                        title={`وقت فتح ${label}`}
+                        onChange={(val) => setDay({ from: val })}
+                        className="mp-themed-input"
+                      />
+                      <TimePickerField
+                        value={dayCfg.to || workTo}
+                        title={`وقت إغلاق ${label}`}
+                        onChange={(val) => setDay({ to: val })}
+                        className="mp-themed-input"
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* 10/15/16 — delivery details only when delivery is on; per-zone prices only */}
+      <div className="mp-s3-card">
+        <div className="mp-s3-card-title">
+          <Truck size={16} />
+          <span>التوصيل</span>
+          {deliveryActive && (
+            <button
+              type="button"
+              className="mp-s3-chip-btn is-brand mp-s3-title-action"
+              onClick={() => setZoneSheet({ idx: null, area: '', fee: '' })}
             >
-              {/* Order Types & Notification Channels Panel */}
-              <div className="mp-set2-panel">
-                <div className="mp-set2-panel-head">
-                  <h2 className="mp-set2-panel-title">طرق استلام الطلبات</h2>
-                  {branchesList.length > 0 && (
-                    <span className="badge mute" style={{ fontSize: '12px', display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                      <GitBranch size={12} />
-                      <span>{currentBranchLabel}</span>
-                    </span>
-                  )}
-                </div>
-
-                <div className="mp-set2-list">
-                  {/* View-Only Catalog Mode */}
-                  <div className="mp-set2-row">
-                    <div className="mp-set2-row-meta">
-                      <div className="mp-set2-mini-ico">
-                        <Eye size={19} />
-                      </div>
-                      <div className="mp-set2-row-label">
-                        {terms.isStore ? 'وضع العرض فقط (بدون طلبات)' : 'وضع العرض فقط (بدون سلة وطلبات)'}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={viewOnlyMode}
-                      aria-label="تفعيل وضع العرض فقط"
-                      onClick={toggleViewOnlyMode}
-                      className={`ios-switch sm ${viewOnlyMode ? 'on' : 'off'}`}
-                    >
-                      <span className="ios-switch-thumb" />
-                    </button>
-                  </div>
-
-                  {/* Delivery */}
-                  <div className="mp-set2-row">
-                    <div className="mp-set2-row-meta">
-                      <div className="mp-set2-mini-ico">
-                        <Truck size={16} />
-                      </div>
-                      <div>
-                        <div className="mp-set2-row-label">طلبات التوصيل</div>
-                        {!resolvedPlan.perms.deliveryOrders && (
-                          <div className="mp-set2-row-desc" style={{ color: '#f59e0b', fontWeight: 700 }}>
-                            مقفل في باقتك الحالية
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                    {!resolvedPlan.perms.deliveryOrders ? (
-                      <button
-                        type="button"
-                        className="btn s"
-                        onClick={() => openUpgradeModal('starter')}
-                        style={{ color: '#f59e0b', fontSize: '12px', fontWeight: 800 }}
-                      >
-                        <Lock size={13} />
-                        <span>ترقية</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={allowDelivery}
-                        aria-label="تفعيل طلبات التوصيل"
-                        onClick={() => toggleOrderType('delivery')}
-                        className={`ios-switch sm ${allowDelivery ? 'on' : 'off'}`}
-                      >
-                        <span className="ios-switch-thumb" />
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Pickup */}
-                  <div className="mp-set2-row">
-                    <div className="mp-set2-row-meta">
-                      <div className="mp-set2-mini-ico">
-                        <Store size={16} />
-                      </div>
-                      <div>
-                        <div className="mp-set2-row-label">{terms.isStore ? 'الاستلام من المعرض' : 'الحجز / الاستلام'}</div>
-                        {!resolvedPlan.perms.pickupOrders && (
-                          <div className="mp-set2-row-desc" style={{ color: '#f59e0b', fontWeight: 700 }}>
-                            مقفل في باقتك الحالية
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                    {!resolvedPlan.perms.pickupOrders ? (
-                      <button
-                        type="button"
-                        className="btn s"
-                        onClick={() => openUpgradeModal('starter')}
-                        style={{ color: '#f59e0b', fontSize: '12px', fontWeight: 800 }}
-                      >
-                        <Lock size={13} />
-                        <span>ترقية</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={allowPickup}
-                        aria-label={terms.isStore ? 'تفعيل الاستلام من المعرض' : 'تفعيل الحجز والاستلام'}
-                        onClick={() => toggleOrderType('pickup')}
-                        className={`ios-switch sm ${allowPickup ? 'on' : 'off'}`}
-                      >
-                        <span className="ios-switch-thumb" />
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Table (Restaurants only) */}
-                  {restProjectType !== 'store' && (
-                    <div className="mp-set2-row">
-                      <div className="mp-set2-row-meta">
-                        <div className="mp-set2-mini-ico">
-                          <UtensilsCrossed size={16} />
-                        </div>
-                        <div>
-                          <div className="mp-set2-row-label">طلبات الطاولات</div>
-                          {!resolvedPlan.perms.tableOrders && (
-                            <div className="mp-set2-row-desc" style={{ color: '#f59e0b', fontWeight: 700 }}>
-                              متاح في الباقة الاحترافية فأعلى
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                      {!resolvedPlan.perms.tableOrders ? (
-                        <button
-                          type="button"
-                          className="btn s"
-                          onClick={() => openUpgradeModal('pro')}
-                          style={{ color: '#f59e0b', fontSize: '12px', fontWeight: 800 }}
-                        >
-                          <Lock size={13} />
-                          <span>ترقية</span>
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={allowTable}
-                          aria-label="تفعيل طلبات الطاولات"
-                          onClick={() => toggleOrderType('table')}
-                          className={`ios-switch sm ${allowTable ? 'on' : 'off'}`}
-                        >
-                          <span className="ios-switch-thumb" />
-                        </button>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Pre-orders when closed */}
-                  <div className="mp-set2-row" style={viewOnlyMode ? { opacity: 0.55 } : undefined}>
-                    <div className="mp-set2-row-meta">
-                      <div className="mp-set2-mini-ico">
-                        <Moon size={19} />
-                      </div>
-                      <div>
-                        <div className="mp-set2-row-label">استقبال الطلبات خارج الدوام</div>
-                        {viewOnlyMode ? (
-                          <div className="mp-set2-row-desc">
-                            متوقف تلقائياً أثناء وضع العرض فقط
-                          </div>
-                        ) : !acceptClosedOrders ? (
-                          <div className="mp-set2-row-desc">
-                            عند الإيقاف، يتحول المنيو تلقائياً لوضع العرض فقط عند انتهاء الدوام
-                          </div>
-                        ) : null}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={acceptClosedOrders}
-                      aria-label="استقبال الطلبات خارج الدوام"
-                      onClick={toggleAcceptClosedOrders}
-                      className={`ios-switch sm ${acceptClosedOrders ? 'on' : 'off'}`}
-                    >
-                      <span className="ios-switch-thumb" />
-                    </button>
-                  </div>
-
-                  {/* Order Receiving Channels as Unified Toggle Switch Rows (at least 1 active required) */}
-                  {[
-                    {
-                      id: 'whatsapp' as const,
-                      title: 'استلام رسائل وتساب',
-                      active: whatsappEnabled,
-                      Icon: MessageCircle,
-                    },
-                    {
-                      id: 'telegram' as const,
-                      title: 'استلام رسائل تليجرام',
-                      active: telegramEnabled,
-                      Icon: Send,
-                    },
-                    {
-                      id: 'app' as const,
-                      title: 'استلام اشعارات التطبيق',
-                      active: appNotificationsEnabled,
-                      Icon: Bell,
-                    },
-                  ].map((opt) => {
-                    const OptIcon = opt.Icon;
-                    const showAppNotifTestBtn = opt.id === 'app' && pushSupported;
-                    return (
-                      <div key={opt.id} className="mp-set2-row">
-                        <div className="mp-set2-row-meta">
-                          <div className="mp-set2-mini-ico">
-                            <OptIcon size={19} />
-                          </div>
-                          <div>
-                            <div className="mp-set2-row-label">{opt.title}</div>
-                            {opt.id === 'app' && (
-                              <div className="mp-set2-row-desc">
-                                إشعار فوري على المتصفح أو في شاشة إشعارات الهاتف عند تثبيت التطبيق
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-                          {showAppNotifTestBtn && (
-                            <button
-                              type="button"
-                              className="btn s"
-                              onClick={() => void testDeviceNotification()}
-                              title={notificationPermission === 'granted' ? 'إرسال إشعار تجريبي للجهاز' : 'تفعيل إشعارات الجهاز'}
-                              aria-label={notificationPermission === 'granted' ? 'اختبار إشعار الجهاز' : 'تفعيل إشعارات الجهاز'}
-                              style={{
-                                minHeight: '30px',
-                                padding: '4px 9px',
-                                fontSize: '11.5px',
-                                fontWeight: 800,
-                                borderRadius: '999px',
-                              }}
-                            >
-                              <Bell size={13} />
-                              <span>{notificationPermission === 'granted' ? 'اختبار' : 'تفعيل'}</span>
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={opt.active}
-                            aria-label={opt.title}
-                            onClick={() => toggleOrderDeliveryChannel(opt.id)}
-                            className={`ios-switch sm ${opt.active ? 'on' : 'off'}`}
-                          >
-                            <span className="ios-switch-thumb" />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                  {/* Audio Order Bell Toggle */}
-                  <div className="mp-set2-row">
-                    <div className="mp-set2-row-meta">
-                      <div className="mp-set2-mini-ico">
-                        <Volume2 size={19} />
-                      </div>
-                      <div>
-                        <div className="mp-set2-row-label">رنين الجرس الصوتي للطلبات</div>
-                        <div className="mp-set2-row-desc">تنبيه صوتي (3 طرقات متكررة) عند وصول أي طلب جديد</div>
-                      </div>
-                    </div>
-                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-                      <button
-                        type="button"
-                        className="btn s"
-                        onClick={testAudioBell}
-                        title="اختبار صوت الجرس (3 طرقات)"
-                        aria-label="اختبار صوت الجرس"
-                        style={{
-                          minHeight: '30px',
-                          padding: '4px 9px',
-                          fontSize: '11.5px',
-                          fontWeight: 800,
-                          borderRadius: '999px',
-                        }}
-                      >
-                        <Volume2 size={13} />
-                        <span>اختبار</span>
-                      </button>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={audioBellEnabled}
-                        aria-label="تفعيل رنين الجرس الصوتي للطلبات"
-                        onClick={toggleAudioBell}
-                        className={`ios-switch sm ${audioBellEnabled ? 'on' : 'off'}`}
-                      >
-                        <span className="ios-switch-thumb" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {missingTelegram && (
-                  <div className="mp-set2-alert warn" style={{ marginTop: '10px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 200px' }}>
-                      <AlertCircle size={16} style={{ color: '#f59e0b', flexShrink: 0 }} />
-                      <span>لم يتم ربط التليجرام بعد — شارك رقمك مع البوت لاستقبال الطلبات.</span>
-                    </div>
-                    <button
-                      type="button"
-                      className="btn s"
-                      onClick={() => setSectionTab('telegram')}
-                      style={{ fontWeight: 800, fontSize: '12px' }}
-                    >
-                      <Send size={13} />
-                      <span>إعداد التليجرام</span>
-                    </button>
-                  </div>
-                )}
-
-                {missingWhatsapp && (
-                  <div className="mp-set2-alert danger" style={{ marginTop: '10px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 200px' }}>
-                      <AlertCircle size={16} style={{ flexShrink: 0 }} />
-                      <span>يرجى إدخال رقم الواتساب في تبويب «الروابط» لاستقبال الطلبات.</span>
-                    </div>
-                    <button
-                      type="button"
-                      className="btn s"
-                      onClick={goToWhatsAppInput}
-                      style={{ fontSize: '12px', fontWeight: 800 }}
-                    >
-                      إدخال الرقم الآن
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* Prep Time & Delivery Time Panel */}
-              <div className="mp-set2-panel">
-                <div className="mp-set2-panel-head">
-                  <div>
-                    <h2 className="mp-set2-panel-title">
-                      <Truck size={16} style={{ color: 'var(--brand-ink, #34D399)' }} />
-                      <span>مدة التحضير والتوصيل</span>
-                    </h2>
-                  </div>
-                </div>
-
-                <div className="mp-set2-grid-2">
-                  <label className="f" style={{ marginBottom: 0 }}>
-                    مدة التحضير
-                    <input
-                      type="text"
-                      value={restPrepTime}
-                      onChange={(e) => setRestPrepTime(e.target.value)}
-                      placeholder="مثال: 15 دقيقة"
-                      className="mp-themed-input"
-                    />
-                  </label>
-
-                  <label className="f" style={{ marginBottom: 0 }}>
-                    مدة التوصيل
-                    <input
-                      type="text"
-                      value={restDeliveryTime}
-                      onChange={(e) => setRestDeliveryTime(e.target.value)}
-                      placeholder="مثال: 34 دقيقة"
-                      className="mp-themed-input"
-                    />
-                  </label>
-                </div>
-              </div>
-
-              {/* Working Hours Panel */}
-              <div className="mp-set2-panel">
-                <div className="mp-set2-panel-head">
-                  <div>
-                    <h2 className="mp-set2-panel-title">
-                      <Clock size={15} style={{ color: 'var(--brand-ink, #34D399)' }} />
-                      <span>أوقات وساعات العمل</span>
-                    </h2>
-                  </div>
-                </div>
-
-                <div className="mp-set2-seg-2" role="group" aria-label="نظام أوقات العمل">
-                  <button
-                    type="button"
-                    className={`mp-set2-seg-2-btn ${workMode === '24' ? 'active' : ''}`}
-                    onClick={() => setWorkMode('24')}
-                  >
-                    مفتوح 24 ساعة
-                  </button>
-                  <button
-                    type="button"
-                    className={`mp-set2-seg-2-btn ${workMode === 'c' ? 'active' : ''}`}
-                    onClick={() => setWorkMode('c')}
-                  >
-                    جدول أسبوعي مخصص
-                  </button>
-                </div>
-
-                {workMode === 'c' && (
-                  <motion.div
-                    initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.22, ease: DASH_EASE }}
-                    style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}
-                  >
-                      {/* Quick Unified Time Bar */}
-                      <div className="mp-set2-hours-quick">
-                        <div className="mp-set2-hours-quick-label">توقيت موحد للأيام المفتوحة:</div>
-                        <div className="mp-set2-hours-quick-controls">
-                          <div className="mp-set2-time-pair">
-                            <div className="mp-set2-time-box">
-                              <span>من</span>
-                              <TimePickerField
-                                value={workFrom}
-                                title="وقت الفتح الموحد"
-                                onChange={(val) => setWorkFrom(val)}
-                                className="mp-themed-input"
-                              />
-                            </div>
-                            <div className="mp-set2-time-box">
-                              <span>إلى</span>
-                              <TimePickerField
-                                value={workTo}
-                                title="وقت الإغلاق الموحد"
-                                onChange={(val) => setWorkTo(val)}
-                                className="mp-themed-input"
-                              />
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            className="btn s mp-set2-hours-apply-btn"
-                            onClick={() => applyTimeToOpenDays(workFrom, workTo)}
-                          >
-                            تطبيق على الكل
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* 7 Days List */}
-                      <div className="mp-set2-days-list">
-                        {WEEK_DAYS_ORDER.map(({ key, label }) => {
-                          const dayCfg = weeklyHours[key] || { open: true, from: workFrom, to: workTo };
-                          return (
-                            <div
-                              key={key}
-                              className={`mp-set2-day-row ${dayCfg.open ? 'is-open' : 'is-closed'}`}
-                            >
-                              <div className="mp-set2-day-head">
-                                <div className="mp-set2-day-switch-wrap">
-                                  <button
-                                    type="button"
-                                    role="switch"
-                                    aria-checked={dayCfg.open}
-                                    aria-label={`${label} ${dayCfg.open ? 'مفتوح' : 'مغلق'}`}
-                                    onClick={() =>
-                                      setWeeklyHours((prev) => ({
-                                        ...prev,
-                                        [key]: { ...dayCfg, open: !dayCfg.open },
-                                      }))
-                                    }
-                                    className={`ios-switch sm ${dayCfg.open ? 'on' : 'off'}`}
-                                  >
-                                    <span className="ios-switch-thumb" />
-                                  </button>
-                                  <span className="mp-set2-day-name">{label}</span>
-                                </div>
-                                <span className={`mp-set2-day-status ${dayCfg.open ? 'is-open' : 'is-closed'}`}>
-                                  {dayCfg.open ? 'مفتوح' : 'مغلق'}
-                                </span>
-                              </div>
-
-                              {dayCfg.open && (
-                                <div className="mp-set2-time-pair">
-                                  <div className="mp-set2-time-box">
-                                    <span>من</span>
-                                    <TimePickerField
-                                      value={dayCfg.from || workFrom}
-                                      title={`وقت فتح ${label}`}
-                                      onChange={(val) =>
-                                        setWeeklyHours((prev) => ({
-                                          ...prev,
-                                          [key]: { ...dayCfg, from: val },
-                                        }))
-                                      }
-                                      className="mp-themed-input"
-                                    />
-                                  </div>
-                                  <div className="mp-set2-time-box">
-                                    <span>إلى</span>
-                                    <TimePickerField
-                                      value={dayCfg.to || workTo}
-                                      title={`وقت إغلاق ${label}`}
-                                      onChange={(val) =>
-                                        setWeeklyHours((prev) => ({
-                                          ...prev,
-                                          [key]: { ...dayCfg, to: val },
-                                        }))
-                                      }
-                                      className="mp-themed-input"
-                                    />
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </motion.div>
-                )}
-              </div>
-
-              {/* Delivery Zones & Fees */}
-              <div className="mp-set2-panel">
-                <div className="mp-set2-panel-head">
-                  <h2 className="mp-set2-panel-title">
-                    <MapPin size={18} style={{ color: 'var(--brand-ink, #34D399)' }} />
-                    <span>مناطق التوصيل</span>
-                  </h2>
-
-                  <button
-                    type="button"
-                    className="btn p s mp-set2-add-zone-btn"
-                    onClick={handleAddDeliveryZone}
-                  >
-                    <Plus size={16} />
-                    <span>إضافة منطقة</span>
-                  </button>
-                </div>
-
-                {deliveryZonesState.length === 0 ? (
-                  <div className="mp-set2-zones-empty">لا توجد مناطق توصيل بعد.</div>
-                ) : (
-                  <div className="mp-set2-zones-list is-flat">
-                    {deliveryZonesState.map((zone, idx) => {
-                      const rowKey = zoneRowKeysRef.current[idx] || `zone-fallback-${idx}`;
-                      const feeInputValue =
-                        feeDrafts[rowKey] !== undefined ? feeDrafts[rowKey] : String(zone.fee);
-                      return (
-                        <div key={rowKey} className="mp-set2-subzone-row mp-set2-flat-zone-row">
-                          <input
-                            ref={idx === 0 ? firstZoneNameInputRef : undefined}
-                            type="text"
-                            value={zone.area}
-                            onChange={(e) =>
-                              setDeliveryZonesState((prev) =>
-                                prev.map((z, i) => (i === idx ? { ...z, area: e.target.value } : z))
-                              )
-                            }
-                            placeholder="اسم المنطقة"
-                            aria-label="اسم المنطقة"
-                            autoComplete="off"
-                            className="mp-themed-input"
-                          />
-                          <input
-                            type="number"
-                            inputMode="numeric"
-                            min={0}
-                            dir="ltr"
-                            value={feeInputValue}
-                            onChange={(e) => {
-                              const rawVal = e.target.value;
-                              setFeeDrafts((prev) => ({ ...prev, [rowKey]: rawVal }));
-                              const parsedFee = rawVal === '' ? 0 : Math.max(0, Number(rawVal) || 0);
-                              setDeliveryZonesState((prev) =>
-                                prev.map((z, i) => (i === idx ? { ...z, fee: parsedFee } : z))
-                              );
-                            }}
-                            onBlur={() => {
-                              setFeeDrafts((prev) => {
-                                if (!(rowKey in prev)) return prev;
-                                const next = { ...prev };
-                                delete next[rowKey];
-                                return next;
-                              });
-                            }}
-                            placeholder={restCurrency}
-                            aria-label={`سعر التوصيل (${restCurrency})`}
-                            className="mp-themed-input"
-                          />
-                          <button
-                            type="button"
-                            className="mp-set2-subzone-del"
-                            onClick={() => handleDeleteDeliveryZone(idx)}
-                            title="حذف المنطقة"
-                            aria-label="حذف المنطقة"
-                          >
-                            <Trash2 size={16} />
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            </motion.div>
+              <Plus size={14} />
+              منطقة
+            </button>
           )}
+        </div>
 
-          {/* 2. التبويب الثاني: الهوية (بيانات المشروع، الشعار والغلاف، المظهر) */}
-          {sectionTab === 'identity' && (
-            <motion.div
-              key="tab-identity"
-              {...dashSubTabMotion(prefersReducedMotion)}
-              style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
+        {!deliveryActive ? (
+          <div className="mp-s3-empty">
+            <span>التوصيل متوقف حالياً.</span>
+            {resolvedPlan.perms.deliveryOrders ? (
+              <button type="button" className="mp-s3-chip-btn is-brand" onClick={() => toggleOrderType('delivery')}>
+                تفعيل التوصيل
+              </button>
+            ) : (
+              <button type="button" className="mp-s3-chip-btn is-warn" onClick={() => openUpgradeModal('starter')}>
+                <Lock size={12} /> ترقية
+              </button>
+            )}
+          </div>
+        ) : (
+          <>
+            <label className="mp-s3-field">
+              <span>مدة التوصيل</span>
+              <input
+                type="text"
+                value={restDeliveryTime}
+                onChange={(e) => setRestDeliveryTime(e.target.value)}
+                placeholder="مثال: 30 دقيقة"
+              />
+            </label>
+
+            {deliveryZonesState.length === 0 ? (
+              <button
+                type="button"
+                className="mp-s3-add-tile"
+                onClick={() => setZoneSheet({ idx: null, area: '', fee: '' })}
+              >
+                <Plus size={18} />
+                <span>أضف أول منطقة توصيل وسعرها</span>
+              </button>
+            ) : (
+              <div className="mp-s3-zones">
+                {deliveryZonesState.map((zone, idx) => (
+                  <button
+                    key={`${zone.area}-${idx}`}
+                    type="button"
+                    className="mp-s3-zone"
+                    onClick={() => setZoneSheet({ idx, area: zone.area, fee: String(zone.fee ?? '') })}
+                  >
+                    <MapPin size={16} />
+                    <span className="mp-s3-zone-name">{zone.area || 'منطقة بدون اسم'}</span>
+                    <span className="mp-s3-zone-fee" dir="ltr">
+                      {Number(zone.fee || 0).toLocaleString('en-US')} {restCurrency}
+                    </span>
+                    <Pencil size={14} className="mp-s3-zone-edit" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </>
+  );
+
+  const renderStore = () => (
+    <>
+      {/* 17 — live header preview; tap cover/logo to change */}
+      <div className="mp-s3-card">
+        <div className="mp-s3-card-title">
+          <ImageIcon size={16} />
+          <span>الشعار والغلاف</span>
+          <span className="mp-s3-title-hint">اضغط على الصورة لتغييرها</span>
+        </div>
+        <div className="mp-s3-preview">
+          <button
+            type="button"
+            className="mp-s3-preview-cover"
+            onClick={() => setMediaPickerTarget('cover')}
+            aria-label="تغيير صورة الغلاف"
+          >
+            {coverImagesInput.length > 0 ? (
+              coverImagesInput.map((imgUrl, idx) => (
+                <img
+                  key={`${imgUrl}-${idx}`}
+                  src={imgUrl}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  style={{ opacity: idx === activeCoverIdx ? 1 : 0 }}
+                />
+              ))
+            ) : (
+              <span className="mp-s3-preview-empty">
+                <ImageIcon size={20} />
+                أضف صورة غلاف
+              </span>
+            )}
+            <span className="mp-s3-preview-badge">
+              <Pencil size={12} /> الغلاف
+            </span>
+          </button>
+          <div className="mp-s3-preview-info">
+            <button
+              type="button"
+              className="mp-s3-preview-logo"
+              onClick={() => setMediaPickerTarget('logo')}
+              aria-label="تغيير الشعار"
             >
-              {/* Business Type & Core Info */}
-              <div className="mp-set2-panel">
-                <div className="mp-set2-panel-head">
-                  <h2 className="mp-set2-panel-title">نوع النشاط وبيانات المشروع</h2>
-                </div>
+              {logoUrlInput ? (
+                <img src={logoUrlInput} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+              ) : (
+                <ImageIcon size={22} />
+              )}
+              <span className="mp-s3-preview-logo-pen">
+                <Pencil size={11} />
+              </span>
+            </button>
+            <div className="mp-s3-preview-text">
+              <strong>{restName.trim() || (terms.isStore ? 'اسم المتجر' : 'اسم المطعم')}</strong>
+              <span>{restTagline.trim() || 'الوصف المختصر'}</span>
+            </div>
+          </div>
+        </div>
 
-                <div className="mp-set2-type-grid">
-                  <button
-                    type="button"
-                    onClick={() => setRestProjectType('restaurant')}
-                    className={`mp-set2-type-card ${restProjectType === 'restaurant' ? 'is-selected' : ''}`}
-                  >
-                    <UtensilsCrossed
-                      size={22}
-                      style={{
-                        color: restProjectType === 'restaurant' ? '#10b981' : 'var(--muted)',
-                        flexShrink: 0,
-                      }}
-                    />
-                    <span style={{ flex: 1, minWidth: 0, fontWeight: 800, fontSize: '15.5px', color: 'var(--ink)' }}>
-                      مطعم أو مقهى
-                    </span>
-                    {restProjectType === 'restaurant' && <CheckCircle2 size={18} color="#10b981" style={{ flexShrink: 0 }} />}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setRestProjectType('store')}
-                    className={`mp-set2-type-card ${restProjectType === 'store' ? 'is-selected' : ''}`}
-                  >
-                    <Store
-                      size={22}
-                      style={{
-                        color: restProjectType === 'store' ? '#0ea5e9' : 'var(--muted)',
-                        flexShrink: 0,
-                      }}
-                    />
-                    <span style={{ flex: 1, minWidth: 0, fontWeight: 800, fontSize: '15.5px', color: 'var(--ink)' }}>
-                      متجر أو محل
-                    </span>
-                    {restProjectType === 'store' && <CheckCircle2 size={18} color="#10b981" style={{ flexShrink: 0 }} />}
-                  </button>
-                </div>
-
-                {restProjectType === 'store' && (
-                  <div
-                    style={{
-                      marginTop: '10px',
-                      padding: '12px 14px',
-                      borderRadius: '16px',
-                      background: 'color-mix(in srgb, #f15a29 10%, transparent)',
-                      border: '1px solid color-mix(in srgb, #f15a29 30%, var(--set-glass-border, var(--line)))',
-                      fontSize: '14px',
-                      fontWeight: 700,
-                      color: 'var(--ink)',
-                      lineHeight: 1.5,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '10px',
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    <span>مظهر المتجر الإلكتروني مفعّل</span>
-                    <button
-                      type="button"
-                      className="btn p s"
-                      onClick={() => handleSeedStoreCatalog('append_missing')}
-                      style={{ fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-                    >
-                      <Sparkles size={14} />
-                      <span>إضافة منتجات افتراضية</span>
-                    </button>
-                  </div>
-                )}
-
-                <div className="mp-set2-grid-2">
-                  <label className="f" style={{ marginBottom: 0 }}>
-                    {terms.isStore ? 'اسم المتجر *' : 'اسم المنيو *'}
-                    <input
-                      type="text"
-                      value={restName}
-                      onChange={(e) => setRestName(e.target.value)}
-                      placeholder={terms.isStore ? 'اسم المتجر' : 'اسم المطعم أو المنيو'}
-                      className="mp-themed-input"
-                      required
-                    />
-                  </label>
-
-                  <label className="f" style={{ marginBottom: 0 }}>
-                    الوصف المختصر
-                    <input
-                      type="text"
-                      value={restTagline}
-                      onChange={(e) => setRestTagline(e.target.value)}
-                      placeholder={terms.isStore ? 'أجهزة وإكسسوارات' : 'برجر سماش • بطاطا مقرمشة'}
-                      className="mp-themed-input"
-                    />
-                  </label>
-                </div>
-
-                <label className="f" style={{ marginBottom: 0 }}>
-                  نبذة عن المشروع
-                  <textarea
-                    rows={2}
-                    value={aboutTextInput}
-                    onChange={(e) => setAboutTextInput(e.target.value)}
-                    placeholder="اكتب نبذة مختصرة..."
-                    className="mp-themed-input"
-                  />
-                </label>
-
-                <label className="f" style={{ marginBottom: 0 }}>
-                  {terms.isStore ? 'ملاحظة الضريبة أو الضمان' : 'ملاحظة الضريبة أو الفاتورة'}
-                  <input
-                    type="text"
-                    value={taxNoteInput}
-                    onChange={(e) => setTaxNoteInput(e.target.value)}
-                    placeholder={terms.isStore ? 'الأسعار شاملة الضمان' : 'الأسعار شاملة الضريبة'}
-                    className="mp-themed-input"
-                  />
-                </label>
-
-                <div
-                  style={{
-                    marginTop: '4px',
-                    paddingTop: '12px',
-                    borderTop: '1px solid var(--set-glass-border, var(--line))',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '10px',
+        {coverImagesInput.length > 1 && (
+          <div className="mp-s3-thumbs">
+            {coverImagesInput.map((imgUrl, idx) => (
+              <div
+                key={`${imgUrl}-t-${idx}`}
+                className={`mp-s3-thumb ${idx === activeCoverIdx ? 'is-active' : ''}`}
+                onClick={() => setCoverPreviewIdx(idx)}
+              >
+                <img src={imgUrl} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+                <button
+                  type="button"
+                  aria-label={`إزالة صورة الغلاف ${idx + 1}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setCoverImagesInput((prev) => prev.filter((_, i) => i !== idx));
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-                    <span
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        fontSize: '14px',
-                        fontWeight: 800,
-                        color: 'var(--ink)',
-                      }}
-                    >
-                      <Tag size={15} style={{ color: 'var(--brand-ink, #34D399)' }} />
-                      <span>
-                        {terms.isStore ? 'تاكات المتجر' : 'تاكات المطعم'} (تظهر للزبائن بحد أقصى {MAX_PUBLIC_CUISINE_TAGS})
-                      </span>
-                    </span>
-                    <span
-                      className="badge mute tabular-nums"
-                      style={{ fontSize: '12px', fontWeight: 800 }}
-                    >
-                      {restCuisineTags.length} / {MAX_PUBLIC_CUISINE_TAGS}
-                    </span>
-                  </div>
-
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '7px' }}>
-                    {mergedTagChoices.map((tag) => {
-                      const active = restCuisineTags.includes(tag);
-                      return (
-                        <button
-                          key={tag}
-                          type="button"
-                          onClick={() => handleToggleCuisineTag(tag)}
-                          aria-pressed={active}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '5px',
-                            padding: '6px 12px',
-                            borderRadius: '999px',
-                            border: active
-                              ? '1.5px solid var(--brand, #10b981)'
-                              : '1px solid var(--set-glass-border, var(--line))',
-                            background: active
-                              ? 'color-mix(in srgb, var(--brand, #10b981) 16%, transparent)'
-                              : 'var(--set-glass-control, rgba(255, 255, 255, 0.04))',
-                            color: active ? 'var(--brand-ink, #10b981)' : 'var(--ink)',
-                            fontSize: '13px',
-                            fontWeight: active ? 800 : 600,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          {active && <Check size={13} strokeWidth={2.6} />}
-                          <span>{tag}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <input
-                      type="text"
-                      value={customTagInput}
-                      onChange={(e) => setCustomTagInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          handleAddCustomCuisineTag();
-                        }
-                      }}
-                      placeholder="إضافة تاك مخصص (مثال: برجر، كريب)..."
-                      className="mp-themed-input"
-                      style={{ flex: 1, minWidth: 0 }}
-                    />
-                    <button
-                      type="button"
-                      className="btn s"
-                      onClick={handleAddCustomCuisineTag}
-                      disabled={!customTagInput.trim()}
-                      style={{ minHeight: '42px', padding: '0 14px', fontWeight: 800, flexShrink: 0 }}
-                    >
-                      <Plus size={15} />
-                      <span>إضافة</span>
-                    </button>
-                  </div>
-                </div>
+                  <X size={11} strokeWidth={2.8} />
+                </button>
               </div>
+            ))}
+          </div>
+        )}
 
-              {/* Logo (and Cover Media for Storefront) */}
-              <div className="mp-set2-panel">
-                <div className="mp-set2-panel-head">
-                  <h2 className="mp-set2-panel-title">
-                    <ImageIcon size={18} style={{ color: 'var(--brand-ink, #34D399)' }} />
-                    <span>{terms.isStore ? 'الشعار والغلاف' : 'الشعار'}</span>
-                  </h2>
-                </div>
-
-                <div className={terms.isStore ? 'mp-set2-grid-2' : ''} style={{ gap: '18px' }}>
-                  {/* Logo */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <span style={{ fontSize: '15px', fontWeight: 800, color: 'var(--ink)' }}>الشعار</span>
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                      <div
-                        style={{
-                          width: '74px',
-                          height: '74px',
-                          borderRadius: '50%',
-                          border: '1px solid var(--set-glass-border, var(--line))',
-                          background: 'var(--set-glass-control, rgba(255, 255, 255, 0.05))',
-                          overflow: 'hidden',
-                          display: 'grid',
-                          placeItems: 'center',
-                          flexShrink: 0,
-                        }}
-                      >
-                        {logoUrlInput ? (
-                          <img
-                            src={logoUrlInput}
-                            alt={terms.isStore ? 'شعار المتجر' : 'شعار المنيو'}
-                            loading="lazy"
-                            decoding="async"
-                            referrerPolicy="no-referrer"
-                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                          />
-                        ) : (
-                          <ImageIcon size={22} style={{ color: 'var(--muted)' }} />
-                        )}
-                      </div>
-
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '7px', flex: 1, minWidth: 0 }}>
-                        <button
-                          type="button"
-                          onClick={() => setMediaPickerTarget('logo')}
-                          className="btn p s"
-                          style={{ width: 'fit-content', fontWeight: 800 }}
-                        >
-                          <ImageIcon size={14} />
-                          <span>مكتبة الصور</span>
-                        </button>
-
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                          <button
-                            type="button"
-                            className="btn s"
-                            onClick={() => setShowLogoUrlField((v) => !v)}
-                            style={{ minHeight: '30px', padding: '4px 9px', fontSize: '11.5px' }}
-                          >
-                            <Link2 size={12} />
-                            <span>{showLogoUrlField ? 'إخفاء الرابط' : 'رابط مباشر'}</span>
-                          </button>
-                          {logoUrlInput && (
-                            <button
-                              type="button"
-                              onClick={() => setLogoUrlInput('')}
-                              style={{
-                                background: 'rgba(239, 68, 68, 0.1)',
-                                border: '1px solid rgba(239, 68, 68, 0.25)',
-                                color: '#ef4444',
-                                borderRadius: '999px',
-                                padding: '5px 9px',
-                                fontSize: '11.5px',
-                                fontWeight: 700,
-                                cursor: 'pointer',
-                              }}
-                            >
-                              إزالة
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {showLogoUrlField && (
-                      <input
-                        type="text"
-                        dir="ltr"
-                        value={logoUrlInput}
-                        onChange={(e) => setLogoUrlInput(e.target.value)}
-                        placeholder="https://example.com/logo.png"
-                        className="mp-themed-input"
-                        style={{ textAlign: 'left', fontSize: '12.5px' }}
-                      />
-                    )}
-                  </div>
-
-                  {/* Cover Banner */}
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                      <span style={{ fontSize: '15px', fontWeight: 800, color: 'var(--ink)' }}>الغلاف</span>
-                      {coverImagesInput.length > 1 && (
-                        <span
-                          dir="ltr"
-                          className="tabular-nums"
-                          style={{
-                            fontSize: '11.5px',
-                            fontWeight: 800,
-                            color: 'var(--brand-ink, var(--brand))',
-                          }}
-                        >
-                          {activeCoverIdx + 1} / {coverImagesInput.length}
-                        </span>
-                      )}
-                    </div>
-
-                    <div
-                      style={{
-                        position: 'relative',
-                        width: '100%',
-                        height: '112px',
-                        borderRadius: '16px',
-                        border: '1px solid var(--set-glass-border, var(--line))',
-                        background: 'var(--set-glass-control, rgba(255, 255, 255, 0.05))',
-                        overflow: 'hidden',
-                        display: 'grid',
-                        placeItems: 'center',
-                      }}
-                    >
-                      {coverImagesInput.length > 0 ? (
-                        <>
-                          {coverImagesInput.map((imgUrl, idx) => (
-                            <img
-                              key={`${imgUrl}-${idx}`}
-                              src={imgUrl}
-                              alt={`صورة الغلاف ${idx + 1}`}
-                              loading="lazy"
-                              decoding="async"
-                              referrerPolicy="no-referrer"
-                              style={{
-                                position: 'absolute',
-                                inset: 0,
-                                width: '100%',
-                                height: '100%',
-                                objectFit: 'cover',
-                                opacity: idx === activeCoverIdx ? 1 : 0,
-                                transition: 'opacity 0.5s ease',
-                                pointerEvents: 'none',
-                              }}
-                            />
-                          ))}
-                          {coverImagesInput.length > 1 && (
-                            <div
-                              style={{
-                                position: 'absolute',
-                                bottom: '8px',
-                                insetInlineEnd: '10px',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '5px',
-                                padding: '4px 8px',
-                                borderRadius: '999px',
-                                background: 'rgba(15, 23, 42, 0.45)',
-                                backdropFilter: 'blur(6px)',
-                                zIndex: 2,
-                              }}
-                            >
-                              {coverImagesInput.map((_, idx) => (
-                                <button
-                                  key={idx}
-                                  type="button"
-                                  aria-label={`عرض صورة الغلاف ${idx + 1}`}
-                                  onClick={() => setCoverPreviewIdx(idx)}
-                                  style={{
-                                    width: idx === activeCoverIdx ? '18px' : '6px',
-                                    height: '6px',
-                                    borderRadius: '999px',
-                                    border: 0,
-                                    padding: 0,
-                                    background: idx === activeCoverIdx ? '#ffffff' : 'rgba(255,255,255,0.5)',
-                                    cursor: 'pointer',
-                                    transition: 'width 0.2s ease, background-color 0.2s ease',
-                                  }}
-                                />
-                              ))}
-                            </div>
-                          )}
-                        </>
-                      ) : (
-                        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', color: 'var(--muted)' }}>
-                          <ImageIcon size={20} />
-                          <span style={{ fontSize: '11.5px' }}>لم يتم اختيار صورة غلاف</span>
-                        </div>
-                      )}
-                    </div>
-
-                    {coverImagesInput.length > 0 && (
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '8px',
-                          flexWrap: 'wrap',
-                        }}
-                      >
-                        {coverImagesInput.map((imgUrl, idx) => {
-                          const isCurrent = idx === activeCoverIdx;
-                          return (
-                            <div
-                              key={`${imgUrl}-thumb-${idx}`}
-                              style={{
-                                position: 'relative',
-                                width: '74px',
-                                height: '48px',
-                                borderRadius: '11px',
-                                overflow: 'hidden',
-                                border: isCurrent
-                                  ? '2px solid var(--brand)'
-                                  : '1px solid var(--set-glass-border, var(--line))',
-                                flexShrink: 0,
-                                cursor: 'pointer',
-                                background: 'var(--set-glass-control, rgba(255,255,255,0.05))',
-                              }}
-                              onClick={() => setCoverPreviewIdx(idx)}
-                            >
-                              <img
-                                src={imgUrl}
-                                alt={`مصغّر الغلاف ${idx + 1}`}
-                                loading="lazy"
-                                decoding="async"
-                                referrerPolicy="no-referrer"
-                                style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                              />
-                              <button
-                                type="button"
-                                aria-label={`إزالة صورة الغلاف ${idx + 1}`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setCoverImagesInput((prev) => prev.filter((_, i) => i !== idx));
-                                }}
-                                style={{
-                                  position: 'absolute',
-                                  top: '3px',
-                                  insetInlineStart: '3px',
-                                  width: '18px',
-                                  height: '18px',
-                                  borderRadius: '50%',
-                                  border: '1px solid rgba(255,255,255,0.85)',
-                                  background: '#ef4444',
-                                  color: '#ffffff',
-                                  display: 'grid',
-                                  placeItems: 'center',
-                                  padding: 0,
-                                  cursor: 'pointer',
-                                }}
-                              >
-                                <X size={11} strokeWidth={2.8} />
-                              </button>
-                            </div>
-                          );
-                        })}
-
-                        <button
-                          type="button"
-                          onClick={() => setMediaPickerTarget('cover')}
-                          aria-label="إضافة صورة أخرى للغلاف"
-                          style={{
-                            width: '74px',
-                            height: '48px',
-                            borderRadius: '11px',
-                            border: '1.5px dashed var(--set-glass-border, var(--line))',
-                            background: 'var(--set-glass-control, rgba(255,255,255,0.05))',
-                            color: 'var(--brand-ink, var(--brand))',
-                            display: 'flex',
-                            flexDirection: 'column',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            gap: '2px',
-                            fontSize: '10.5px',
-                            fontWeight: 800,
-                            cursor: 'pointer',
-                            flexShrink: 0,
-                          }}
-                        >
-                          <Plus size={14} />
-                          <span>إضافة</span>
-                        </button>
-                      </div>
-                    )}
-
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                      <button
-                        type="button"
-                        onClick={() => setMediaPickerTarget('cover')}
-                        className="btn p s"
-                        style={{ fontWeight: 800 }}
-                      >
-                        <ImageIcon size={14} />
-                        <span>مكتبة الصور</span>
-                      </button>
-                      <button
-                        type="button"
-                        className="btn s"
-                        onClick={() => setShowBannerUrlField((v) => !v)}
-                        style={{ minHeight: '34px', padding: '5px 10px', fontSize: '11.5px' }}
-                      >
-                        <Link2 size={12} />
-                        <span>{showBannerUrlField ? 'إخفاء الرابط' : 'رابط مباشر'}</span>
-                      </button>
-                      {coverImagesInput.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCoverImagesInput([]);
-                            setCoverPreviewIdx(0);
-                          }}
-                          style={{
-                            background: 'rgba(239, 68, 68, 0.1)',
-                            border: '1px solid rgba(239, 68, 68, 0.25)',
-                            color: '#ef4444',
-                            borderRadius: '999px',
-                            padding: '6px 10px',
-                            fontSize: '11.5px',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          {coverImagesInput.length > 1 ? 'إزالة الكل' : 'إزالة'}
-                        </button>
-                      )}
-                    </div>
-
-                    {showBannerUrlField && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <input
-                          type="text"
-                          dir="ltr"
-                          value={newCoverLinkInput}
-                          onChange={(e) => setNewCoverLinkInput(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              e.preventDefault();
-                              handleAddCoverLink();
-                            }
-                          }}
-                          placeholder="https://example.com/banner.jpg"
-                          className="mp-themed-input"
-                          style={{ textAlign: 'left', fontSize: '12.5px', flex: 1, minWidth: 0 }}
-                        />
-                        <button
-                          type="button"
-                          className="btn s"
-                          onClick={handleAddCoverLink}
-                          disabled={!newCoverLinkInput.trim()}
-                          style={{ minHeight: '36px', padding: '0 12px', fontSize: '12px', fontWeight: 800, flexShrink: 0 }}
-                        >
-                          إضافة
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Dashboard Theme Appearance Mode */}
-              <div className="mp-set2-panel">
-                <div className="mp-set2-panel-head">
-                  <h2 className="mp-set2-panel-title">مظهر لوحة التحكم</h2>
-                </div>
-
-                <div className="mp-set2-list">
-
-                  {/* Dashboard Theme Mode */}
-                  <div className="mp-set2-row">
-                    <div className="mp-set2-row-meta">
-                      <div className="mp-set2-mini-ico">
-                        {dashboardThemeMode === 'light' ? (
-                          <Sun size={19} />
-                        ) : dashboardThemeMode === 'auto' ? (
-                          <Monitor size={19} />
-                        ) : (
-                          <Moon size={19} />
-                        )}
-                      </div>
-                      <div className="mp-set2-row-label">مظهر اللوحة</div>
-                    </div>
-
-                    <div className="mp-theme-icon-switch" role="group" aria-label="مظهر لوحة التحكم">
-                      <button
-                        type="button"
-                        onClick={() => void handleSelectDashboardThemeMode('light')}
-                        className={`mp-theme-icon-btn${dashboardThemeMode === 'light' ? ' is-active' : ''}`}
-                        aria-label="الوضع الفاتح"
-                        title="فاتح"
-                      >
-                        <Sun size={16} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleSelectDashboardThemeMode('dark')}
-                        className={`mp-theme-icon-btn${dashboardThemeMode === 'dark' ? ' is-active' : ''}`}
-                        aria-label="الوضع الداكن"
-                        title="داكن"
-                      >
-                        <Moon size={16} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => void handleSelectDashboardThemeMode('auto')}
-                        className={`mp-theme-icon-btn${dashboardThemeMode === 'auto' ? ' is-active' : ''}`}
-                        aria-label="تلقائي حسب جهازك"
-                        title="تلقائي"
-                      >
-                        <Monitor size={16} />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </motion.div>
+        <div className="mp-s3-inline-actions">
+          {logoUrlInput && (
+            <button type="button" className="mp-s3-chip-btn is-danger" onClick={() => setLogoUrlInput('')}>
+              إزالة الشعار
+            </button>
           )}
-
-          {/* 3. التبويب الثالث: الروابط (رابط المنيو المخصص، التواصل والموقع والخرائط، حسابات التواصل الاجتماعي) */}
-          {sectionTab === 'links' && (
-            <motion.div
-              key="tab-links"
-              {...dashSubTabMotion(prefersReducedMotion)}
-              style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
+          {coverImagesInput.length > 0 && (
+            <button
+              type="button"
+              className="mp-s3-chip-btn is-danger"
+              onClick={() => {
+                setCoverImagesInput([]);
+                setCoverPreviewIdx(0);
+              }}
             >
-              {/* Custom Link / Subdomain */}
-              <div className="mp-set2-panel">
-                <div className="mp-set2-panel-head">
-                  <h2 className="mp-set2-panel-title">
-                    <Globe size={18} style={{ color: 'var(--brand-ink, #34D399)' }} />
-                    <span>
-                      {subdomainEnabled
-                        ? 'الدومين والرابط المخصص'
-                        : terms.isStore
-                        ? 'رابط المتجر'
-                        : 'رابط المنيو'}
-                    </span>
-                  </h2>
-                </div>
-
-                {!resolvedPlan.perms.customSlug ? (
-                  <>
-                    {renderLinkActionButtons(liveMenuUrl)}
-
-                    <div className="mp-set2-alert warn">
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flex: '1 1 220px' }}>
-                        <Lock size={18} style={{ color: '#f59e0b', flexShrink: 0 }} />
-                        <div>
-                          <div style={{ fontWeight: 800, fontSize: '13px', color: 'var(--ink)' }}>
-                            تخصيص الرابط باسم مشروعك متاح في الباقات المدفوعة
-                          </div>
-                          <div style={{ fontSize: '11.5px', color: 'var(--muted)', marginTop: '2px' }}>
-                            قم بالترقية إلى الباقة الاقتصادية أو أعلى لتفعيل رابط مخصص.
-                          </div>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => openUpgradeModal('starter')}
-                        className="btn p s"
-                        style={{ fontWeight: 800 }}
-                      >
-                        ترقية الباقة
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div
-                      dir="ltr"
-                      className={`mp-set2-slug-box ${
-                        isSlugValid ? 'is-valid' : isSlugInvalid ? 'is-invalid' : ''
-                      }`}
-                    >
-                      {!subdomainEnabled && (
-                        <span
-                          style={{
-                            padding: '0 10px',
-                            fontSize: '12px',
-                            fontWeight: 800,
-                            color: 'var(--brand-ink, #34D399)',
-                            borderInlineEnd: '1px solid var(--set-glass-divider, var(--line))',
-                            whiteSpace: 'nowrap',
-                            maxWidth: '48%',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                          }}
-                        >
-                          https://{baseDomain}/
-                        </span>
-                      )}
-                      <input
-                        type="text"
-                        dir="ltr"
-                        className="mp-set2-slug-input"
-                        aria-label={terms.isStore ? 'رابط المتجر المخصص' : 'رابط المنيو المخصص'}
-                        value={slugDraft}
-                        onChange={(e) => handleSlugTyping(e.target.value)}
-                        placeholder={terms.isStore ? 'your-store' : 'your-restaurant'}
-                        style={{
-                          border: 0,
-                          background: 'transparent',
-                          outline: 'none',
-                          padding: '10px 12px',
-                          fontSize: '14.5px',
-                          fontWeight: 700,
-                          color: 'var(--ink)',
-                          flex: 1,
-                          minHeight: '46px',
-                          minWidth: 0,
-                        }}
-                      />
-                      {subdomainEnabled && (
-                        <span
-                          style={{
-                            padding: '0 10px',
-                            fontSize: '12px',
-                            fontWeight: 800,
-                            color: 'var(--brand-ink, #34D399)',
-                            borderInlineStart: '1px solid var(--set-glass-divider, var(--line))',
-                            whiteSpace: 'nowrap',
-                            maxWidth: '42%',
-                            overflow: 'hidden',
-                            textOverflow: 'ellipsis',
-                          }}
-                        >
-                          .{baseDomain}
-                        </span>
-                      )}
-                      {hasTypedSlug && (
-                        <span className="mp-set2-slug-status" aria-live="polite">
-                          {isSlugLoading ? (
-                            <Loader2
-                              size={16}
-                              className="animate-spin"
-                              style={{ color: 'var(--brand-ink, #34D399)' }}
-                              aria-label="جاري التحقق"
-                            />
-                          ) : isSlugValid ? (
-                            <Check size={17} strokeWidth={2.8} style={{ color: '#10b981' }} aria-label="الرابط متاح وصحيح" />
-                          ) : isSlugInvalid ? (
-                            <X size={17} strokeWidth={2.8} style={{ color: '#ef4444' }} aria-label="الرابط غير صحيح أو غير متاح" />
-                          ) : null}
-                        </span>
-                      )}
-                    </div>
-
-                    {slugFeedbackMessage && (
-                      <div
-                        style={{
-                          fontSize: '12.5px',
-                          fontWeight: 800,
-                          color: isSlugValid ? '#10b981' : '#ef4444',
-                        }}
-                      >
-                        {slugFeedbackMessage}
-                      </div>
-                    )}
-
-                    {renderLinkActionButtons(restSlug ? `https://${previewSubdomainHost}` : liveMenuUrl)}
-                  </>
-                )}
-              </div>
-
-              {/* Custom subdomain (business plan) */}
-              {activeRid && (
-                <div className="mp-set2-panel" data-testid="custom-subdomain-panel">
-                  <div className="mp-set2-panel-head">
-                    <h2 className="mp-set2-panel-title">
-                      <Globe size={18} style={{ color: 'var(--brand-ink, #34D399)' }} />
-                      <span>سب دومين خاص</span>
-                    </h2>
-                  </div>
-                  <CustomSubdomainPanel
-                    mode="owner"
-                    rid={activeRid}
-                    baseDomain={baseDomain}
-                    onUpgrade={() => openUpgradeModal('vip')}
-                    notify={showToast}
-                  />
-                </div>
-              )}
-
-              {/* Contact & Location */}
-              <div className="mp-set2-panel">
-                <div className="mp-set2-panel-head">
-                  <h2 className="mp-set2-panel-title">
-                    <Phone size={15} style={{ color: 'var(--brand-ink, #34D399)' }} />
-                    <span>التواصل والموقع والخرائط</span>
-                  </h2>
-                </div>
-
-                <div className="mp-set2-grid-2">
-                  <label className="f" style={{ marginBottom: 0 }}>
-                    رقم الهاتف
-                    <input
-                      type="tel"
-                      dir="ltr"
-                      value={restPhone}
-                      onChange={(e) => setRestPhone(e.target.value)}
-                      placeholder="07701234567"
-                      className="mp-themed-input"
-                      style={{ textAlign: 'left' }}
-                    />
-                  </label>
-
-                  <label className="f" style={{ marginBottom: 0 }}>
-                    رقم الواتساب{' '}
-                    {!whatsappEnabled ? '(اختياري)' : '*'}
-                    <input
-                      ref={waInputRef}
-                      type="tel"
-                      dir="ltr"
-                      value={restWa}
-                      onChange={(e) => setRestWa(e.target.value)}
-                      placeholder="07711448594"
-                      className="mp-themed-input"
-                      style={{ textAlign: 'left' }}
-                      required={whatsappEnabled}
-                    />
-                  </label>
-                </div>
-
-                <label className="f" style={{ marginBottom: 0 }}>
-                  العنوان
-                  <input
-                    type="text"
-                    value={restAddress}
-                    onChange={(e) => setRestAddress(e.target.value)}
-                    placeholder="بغداد، الكرادة..."
-                    className="mp-themed-input"
-                  />
-                </label>
-
-                <div className="mp-set2-grid-3">
-                  <label className="f" style={{ marginBottom: 0 }}>
-                    رابط خرائط كوكل (Google Maps)
-                    <input
-                      type="url"
-                      dir="ltr"
-                      value={restMapUrl}
-                      onChange={(e) => setRestMapUrl(e.target.value)}
-                      placeholder="https://maps.google.com/?q=..."
-                      className="mp-themed-input"
-                      style={{ textAlign: 'left' }}
-                    />
-                  </label>
-
-                  <label className="f" style={{ marginBottom: 0 }}>
-                    رابط ويز (Waze)
-                    <input
-                      type="url"
-                      dir="ltr"
-                      value={restWazeUrl}
-                      onChange={(e) => setRestWazeUrl(e.target.value)}
-                      placeholder="https://waze.com/ul?ll=..."
-                      className="mp-themed-input"
-                      style={{ textAlign: 'left' }}
-                    />
-                  </label>
-
-                  <label className="f" style={{ marginBottom: 0 }}>
-                    رابط التقييمات (اختياري)
-                    <input
-                      type="url"
-                      dir="ltr"
-                      value={restGoogleReviewUrl}
-                      onChange={(e) => setRestGoogleReviewUrl(e.target.value)}
-                      placeholder="https://g.page/r/..."
-                      className="mp-themed-input"
-                      style={{ textAlign: 'left' }}
-                    />
-                  </label>
-                </div>
-                <div style={{ fontSize: '12.5px', color: 'var(--muted)', fontWeight: 600 }}>
-                  تظهر روابط خرائط كوكل وويز داخل المنيو وكذلك كزرين مباشرين داخل بطاقة «خصم على طلبات الصالة».
-                </div>
-              </div>
-
-              {/* Social Media */}
-              <div className="mp-set2-panel">
-                <div className="mp-set2-panel-head">
-                  <h2 className="mp-set2-panel-title">حسابات التواصل الاجتماعي</h2>
-                </div>
-
-                <div className="mp-set2-grid-3">
-                  <label className="f" style={{ marginBottom: 0 }}>
-                    انستقرام (Instagram)
-                    <input
-                      type="text"
-                      dir="ltr"
-                      value={restInstagram}
-                      onChange={(e) => setRestInstagram(e.target.value)}
-                      placeholder="https://instagram.com/..."
-                      className="mp-themed-input"
-                      style={{ textAlign: 'left' }}
-                    />
-                  </label>
-
-                  <label className="f" style={{ marginBottom: 0 }}>
-                    فيسبوك (Facebook)
-                    <input
-                      type="text"
-                      dir="ltr"
-                      value={restFacebook}
-                      onChange={(e) => setRestFacebook(e.target.value)}
-                      placeholder="https://facebook.com/..."
-                      className="mp-themed-input"
-                      style={{ textAlign: 'left' }}
-                    />
-                  </label>
-
-                  <label className="f" style={{ marginBottom: 0 }}>
-                    تيك توك (TikTok)
-                    <input
-                      type="text"
-                      dir="ltr"
-                      value={restTiktok}
-                      onChange={(e) => setRestTiktok(e.target.value)}
-                      placeholder="https://tiktok.com/@..."
-                      className="mp-themed-input"
-                      style={{ textAlign: 'left' }}
-                    />
-                  </label>
-                </div>
-              </div>
-            </motion.div>
+              {coverImagesInput.length > 1 ? 'إزالة كل الأغلفة' : 'إزالة الغلاف'}
+            </button>
           )}
+          <button type="button" className="mp-s3-chip-btn" onClick={() => setShowImageLinks((v) => !v)}>
+            <Link2 size={12} />
+            {showImageLinks ? 'إخفاء الروابط' : 'رابط مباشر'}
+          </button>
+        </div>
 
-          {/* 4. التبويب الرابع: تيليجرام (قسم تيليجرام الكامل مدمج داخل الإعدادات) */}
-          {sectionTab === 'telegram' && (
-            <motion.div
-              key="tab-telegram"
-              {...dashSubTabMotion(prefersReducedMotion)}
-              style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}
-            >
-              <TelegramPage
-                embedded
-                onOpenOrderChannelSettings={() => setSectionTab('ops')}
+        {showImageLinks && (
+          <div className="mp-s3-reveal">
+            <label className="mp-s3-field">
+              <span>رابط الشعار</span>
+              <input
+                type="text"
+                dir="ltr"
+                value={logoUrlInput}
+                onChange={(e) => setLogoUrlInput(e.target.value)}
+                placeholder="https://example.com/logo.png"
               />
-            </motion.div>
+            </label>
+            <div className="mp-s3-field">
+              <span>إضافة غلاف من رابط</span>
+              <div className="mp-s3-input-row">
+                <input
+                  type="text"
+                  dir="ltr"
+                  value={newCoverLinkInput}
+                  onChange={(e) => setNewCoverLinkInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddCoverLink();
+                    }
+                  }}
+                  placeholder="https://example.com/banner.jpg"
+                />
+                <button
+                  type="button"
+                  className="mp-s3-chip-btn is-brand"
+                  onClick={handleAddCoverLink}
+                  disabled={!newCoverLinkInput.trim()}
+                >
+                  إضافة
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="mp-s3-card">
+        <label className="mp-s3-field">
+          <span>{terms.isStore ? 'اسم المتجر' : 'اسم المطعم'}</span>
+          <input
+            type="text"
+            value={restName}
+            onChange={(e) => setRestName(e.target.value)}
+            placeholder={terms.isStore ? 'اسم المتجر' : 'اسم المطعم أو المنيو'}
+          />
+          {!restName.trim() && <em className="mp-s3-field-error">الاسم مطلوب</em>}
+        </label>
+        <label className="mp-s3-field">
+          <span>الوصف المختصر</span>
+          <input
+            type="text"
+            value={restTagline}
+            onChange={(e) => setRestTagline(e.target.value)}
+            placeholder={terms.isStore ? 'أجهزة وإكسسوارات' : 'برجر سماش • بطاطا مقرمشة'}
+          />
+        </label>
+        <label className="mp-s3-field">
+          <span>نبذة</span>
+          <textarea
+            rows={2}
+            value={aboutTextInput}
+            onChange={(e) => setAboutTextInput(e.target.value)}
+            placeholder="اكتب نبذة مختصرة..."
+          />
+        </label>
+        <label className="mp-s3-field">
+          <span>{terms.isStore ? 'ملاحظة الضريبة أو الضمان' : 'ملاحظة الضريبة أو الفاتورة'}</span>
+          <input
+            type="text"
+            value={taxNoteInput}
+            onChange={(e) => setTaxNoteInput(e.target.value)}
+            placeholder={terms.isStore ? 'الأسعار شاملة الضمان' : 'الأسعار شاملة الضريبة'}
+          />
+        </label>
+      </div>
+
+      <div className="mp-s3-card">
+        <div className="mp-s3-card-title">
+          <Tag size={16} />
+          <span>التاكات</span>
+          <span className="mp-s3-count" dir="ltr">
+            {restCuisineTags.length}/{MAX_PUBLIC_CUISINE_TAGS}
+          </span>
+        </div>
+        <div className="mp-s3-tags">
+          {mergedTagChoices.map((tag) => {
+            const active = restCuisineTags.includes(tag);
+            return (
+              <button
+                key={tag}
+                type="button"
+                aria-pressed={active}
+                className={`mp-s3-tag ${active ? 'is-on' : ''}`}
+                onClick={() => toggleTag(tag)}
+              >
+                {active && <Check size={13} strokeWidth={2.6} />}
+                {tag}
+              </button>
+            );
+          })}
+        </div>
+        <div className="mp-s3-input-row">
+          <input
+            type="text"
+            value={customTagInput}
+            onChange={(e) => setCustomTagInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                addCustomTag();
+              }
+            }}
+            placeholder="تاك مخصص (مثال: كريب)"
+          />
+          <button type="button" className="mp-s3-chip-btn" onClick={addCustomTag} disabled={!customTagInput.trim()}>
+            <Plus size={14} />
+            إضافة
+          </button>
+        </div>
+      </div>
+
+      {/* 18 — business type moved to advanced */}
+      <details className="mp-s3-card mp-s3-advanced">
+        <summary>
+          <Settings2 size={16} />
+          <span>إعدادات متقدمة</span>
+          <ChevronLeft size={16} className="mp-s3-advanced-chev" />
+        </summary>
+        <div className="mp-s3-advanced-body">
+          <div className="mp-s3-row-sub">نوع النشاط — تغييره يغيّر شكل المنيو والقوالب المقترحة.</div>
+          <div className="mp-s3-type-grid">
+            {(
+              [
+                ['restaurant', 'مطعم أو مقهى', UtensilsCrossed],
+                ['store', 'متجر أو محل', Store],
+              ] as Array<['restaurant' | 'store', string, React.ElementType]>
+            ).map(([id, label, TIcon]) => (
+              <button
+                key={id}
+                type="button"
+                className={`mp-s3-type ${restProjectType === id ? 'is-on' : ''}`}
+                onClick={() => restProjectType !== id && setRestProjectType(id)}
+              >
+                <TIcon size={20} />
+                <span>{label}</span>
+                {restProjectType === id && <CheckCircle2 size={17} />}
+              </button>
+            ))}
+          </div>
+        </div>
+      </details>
+    </>
+  );
+
+  const renderLinks = () => (
+    <>
+      {/* 20/21 — one card for the menu link; customisation opens a sheet */}
+      <div className="mp-s3-card">
+        <div className="mp-s3-card-title">
+          <Globe size={16} />
+          <span>{terms.isStore ? 'رابط المتجر' : 'رابط المنيو'}</span>
+        </div>
+        <div className="mp-s3-url" dir="ltr">
+          {menuUrlLabel}
+        </div>
+        <div className="mp-s3-url-actions">
+          <button type="button" className="mp-s3-chip-btn" onClick={() => copyLink(menuUrl)}>
+            <Copy size={14} />
+            نسخ
+          </button>
+          <button type="button" className="mp-s3-chip-btn" onClick={openShareModal}>
+            <Share2 size={14} />
+            مشاركة
+          </button>
+          <button type="button" className="mp-s3-chip-btn" onClick={() => void openPreview()}>
+            <ExternalLink size={14} />
+            معاينة
+          </button>
+          {resolvedPlan.perms.customSlug ? (
+            <button type="button" className="mp-s3-chip-btn is-brand" onClick={() => setLinkSheetOpen(true)}>
+              <Pencil size={14} />
+              تخصيص الرابط
+            </button>
+          ) : (
+            <button type="button" className="mp-s3-chip-btn is-warn" onClick={() => openUpgradeModal('starter')}>
+              <Lock size={13} />
+              تخصيص الرابط — ترقية
+            </button>
           )}
-        </>
-      </form>
+        </div>
+      </div>
+
+      {/* 12 — WhatsApp number stays here with the contact info */}
+      <div className="mp-s3-card">
+        <div className="mp-s3-card-title">
+          <Phone size={16} />
+          <span>التواصل</span>
+        </div>
+        <div className="mp-s3-grid-2">
+          <label className="mp-s3-field">
+            <span>رقم الهاتف</span>
+            <input
+              type="tel"
+              dir="ltr"
+              value={restPhone}
+              onChange={(e) => setRestPhone(e.target.value)}
+              placeholder="07701234567"
+            />
+          </label>
+          <label className="mp-s3-field">
+            <span>
+              رقم الواتساب {whatsappEnabled ? <b className="mp-s3-req">(تصلك عليه الطلبات)</b> : '(اختياري)'}
+            </span>
+            <input
+              ref={waInputRef}
+              type="tel"
+              dir="ltr"
+              value={restWa}
+              onChange={(e) => setRestWa(e.target.value)}
+              placeholder="07711448594"
+              className={missingWhatsapp ? 'is-invalid' : ''}
+            />
+            {missingWhatsapp && <em className="mp-s3-field-error">مطلوب لاستلام الطلبات على واتساب</em>}
+          </label>
+        </div>
+        <label className="mp-s3-field">
+          <span>العنوان</span>
+          <input
+            type="text"
+            value={restAddress}
+            onChange={(e) => setRestAddress(e.target.value)}
+            placeholder="بغداد، الكرادة..."
+          />
+        </label>
+      </div>
+
+      {/* 23 — location with quick paste + validation */}
+      <div className="mp-s3-card">
+        <div className="mp-s3-card-title">
+          <MapPin size={16} />
+          <span>الموقع</span>
+          <button type="button" className="mp-s3-chip-btn is-brand mp-s3-title-action" onClick={() => void pasteMapLink()}>
+            <ClipboardPaste size={14} />
+            لصق رابط الخريطة
+          </button>
+        </div>
+        <div className="mp-s3-row-sub">انسخ رابط موقعك من كوكل مابس أو ويز ثم اضغط «لصق» — نتعرّف عليه تلقائياً.</div>
+        {locationRows.map((row) => {
+          const val = row.value.trim();
+          const ok = val ? row.valid(val) : null;
+          const RIcon = row.Icon;
+          return (
+            <div key={row.key} className="mp-s3-field">
+              <span className="mp-s3-field-label-row">
+                <RIcon size={14} />
+                {row.label}
+                {ok === true && (
+                  <em className="mp-s3-ok">
+                    <Check size={12} strokeWidth={3} /> صحيح
+                  </em>
+                )}
+                {ok === false && <em className="mp-s3-bad">تأكد من الرابط</em>}
+              </span>
+              <div className="mp-s3-input-row">
+                <input
+                  type="url"
+                  dir="ltr"
+                  value={row.value}
+                  onChange={(e) => row.set(e.target.value)}
+                  placeholder={row.placeholder}
+                  className={ok === false ? 'is-invalid' : ''}
+                />
+                <button
+                  type="button"
+                  className="mp-s3-icon-btn is-boxed"
+                  onClick={() => void pasteInto(row.set)}
+                  aria-label={`لصق ${row.label}`}
+                  title="لصق"
+                >
+                  <ClipboardPaste size={16} />
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* 22 — socials: icon + username only */}
+      <div className="mp-s3-card">
+        <div className="mp-s3-card-title">
+          <Share2 size={16} />
+          <span>حسابات التواصل الاجتماعي</span>
+        </div>
+        {socialRows.map((row) => {
+          const SIcon = row.Icon;
+          const handle = socialHandleFromValue(row.value);
+          const isRawLink = handle.includes('/');
+          return (
+            <label key={row.key} className={`mp-s3-social is-${row.key}`}>
+              <span className="mp-s3-social-ico" aria-hidden="true">
+                <SIcon size={18} />
+              </span>
+              <span className="mp-s3-social-box" dir="ltr">
+                {!isRawLink && <span className="mp-s3-social-prefix">{row.prefix}</span>}
+                <input
+                  type="text"
+                  dir="ltr"
+                  aria-label={`اسم المستخدم في ${row.label}`}
+                  value={handle}
+                  onChange={(e) => row.set(socialValueFromInput(row.key, e.target.value))}
+                  placeholder="username"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                />
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    </>
+  );
+
+  const renderTelegram = () => (
+    <TelegramPage embedded onOpenOrderChannelSettings={() => openSection('orders')} />
+  );
+
+  const renderSection = (id: SectionId) => {
+    if (id === 'orders') return renderOrders();
+    if (id === 'hours') return renderHours();
+    if (id === 'store') return renderStore();
+    if (id === 'links') return renderLinks();
+    return renderTelegram();
+  };
+
+  /* ================================================================== */
+
+  return (
+    <div ref={rootRef} className="mp-set2-page mp-s3" data-view={isHome ? 'home' : 'detail'}>
+      <div className="mp-s3-layout">
+        {/* ---------------- NAV (phone: main screen / desktop: right column) ---------------- */}
+        <aside className="mp-s3-nav">
+          {/* 4 — status card */}
+          <div className={`mp-s3-status is-${status.tone}`}>
+            <div className="mp-s3-status-top">
+              <span className="mp-s3-status-dot" aria-hidden="true" />
+              <div className="mp-s3-status-text">
+                <strong>{status.title}</strong>
+                <span>{status.sub}</span>
+              </div>
+              {branchesList.length > 0 && (
+                <span className="mp-s3-branch">
+                  <GitBranch size={12} />
+                  {currentBranchLabel}
+                </span>
+              )}
+            </div>
+            <div className="mp-s3-status-link">
+              <span dir="ltr">{menuUrlLabel}</span>
+              <button type="button" className="mp-s3-icon-btn" onClick={() => copyLink(menuUrl)} aria-label="نسخ الرابط">
+                <Copy size={16} />
+              </button>
+              <button type="button" className="mp-s3-status-preview" onClick={() => void openPreview()}>
+                <Eye size={15} />
+                معاينة
+              </button>
+            </div>
+          </div>
+
+          <nav className="mp-s3-list" aria-label="أقسام الإعدادات">
+            {sections.map((s) => {
+              const SIcon = s.Icon;
+              const selected = isDesktop && activeSection === s.id;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  className={`mp-s3-list-item ${selected ? 'is-active' : ''}`}
+                  aria-current={selected ? 'page' : undefined}
+                  onClick={() => openSection(s.id)}
+                >
+                  <span className="mp-s3-list-ico">
+                    <SIcon size={19} />
+                  </span>
+                  <span className="mp-s3-list-text">
+                    <strong>{s.label}</strong>
+                    <span>{s.desc}</span>
+                  </span>
+                  {s.alert && <span className="mp-s3-alert-dot" aria-label="يحتاج انتباه" />}
+                  <ChevronLeft size={18} className="mp-s3-list-chev" />
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* 25 — danger zone */}
+          <div className="mp-s3-danger">
+            <div className="mp-s3-danger-title">منطقة الخطر</div>
+            <button type="button" className="mp-s3-danger-item" onClick={onLogout}>
+              <LogOut size={17} />
+              <span>تسجيل الخروج</span>
+            </button>
+            <a className="mp-s3-danger-item" href={supportWaHref} target="_blank" rel="noopener noreferrer">
+              <UserX size={17} />
+              <span>طلب حذف الحساب (عبر الدعم)</span>
+            </a>
+          </div>
+        </aside>
+
+        {/* ---------------- CONTENT ---------------- */}
+        <section className="mp-s3-content" aria-label={activeSectionMeta.label}>
+          <div className="mp-s3-content-head">
+            <button type="button" className="mp-s3-back" onClick={backToList} aria-label="رجوع لقائمة الإعدادات">
+              <ChevronRight size={20} />
+              <span>الإعدادات</span>
+            </button>
+            <h2>{activeSectionMeta.label}</h2>
+          </div>
+
+          {activeSection === 'orders' && missingWhatsapp && (
+            <div className="mp-s3-banner is-danger">
+              <AlertCircle size={16} />
+              <span>واتساب مفعّل بدون رقم — أضف الرقم حتى تصلك الطلبات.</span>
+              <button type="button" className="mp-s3-chip-btn is-danger" onClick={goToWhatsAppInput}>
+                إضافة
+              </button>
+            </div>
+          )}
+
+          <motion.div key={activeSection} className="mp-s3-stack" {...dashSubTabMotion(prefersReducedMotion)}>
+            {renderSection(activeSection)}
+          </motion.div>
+        </section>
+      </div>
+
+      {/* ---------------- sheets ---------------- */}
+
+      <Sheet
+        open={confirmViewOnly}
+        title="إيقاف كل الطلبات؟"
+        onClose={() => setConfirmViewOnly(false)}
+        footer={
+          <>
+            <button type="button" className="mp-s3-chip-btn" onClick={() => setConfirmViewOnly(false)}>
+              إلغاء
+            </button>
+            <button
+              type="button"
+              className="mp-s3-chip-btn is-danger is-solid"
+              onClick={() => {
+                setConfirmViewOnly(false);
+                toggleViewOnlyMode();
+              }}
+            >
+              نعم، أوقف الطلبات
+            </button>
+          </>
+        }
+      >
+        <p className="mp-s3-sheet-text">
+          سيظهر المنيو للزبائن للعرض فقط بدون سلة أو طلبات، حتى تعيد تشغيل الطلبات من هنا.
+        </p>
+      </Sheet>
+
+      <Sheet
+        open={zoneSheet !== null}
+        title={zoneSheet?.idx === null ? 'منطقة توصيل جديدة' : 'تعديل المنطقة'}
+        onClose={() => setZoneSheet(null)}
+        footer={
+          <>
+            {zoneSheet?.idx !== null && (
+              <button type="button" className="mp-s3-chip-btn is-danger mp-s3-foot-start" onClick={deleteZone}>
+                <Trash2 size={14} />
+                حذف
+              </button>
+            )}
+            <button type="button" className="mp-s3-chip-btn" onClick={() => setZoneSheet(null)}>
+              إلغاء
+            </button>
+            <button type="button" className="mp-s3-chip-btn is-brand is-solid" onClick={saveZone}>
+              حفظ
+            </button>
+          </>
+        }
+      >
+        {zoneSheet && (
+          <>
+            <label className="mp-s3-field">
+              <span>اسم المنطقة</span>
+              <input
+                type="text"
+                autoFocus
+                value={zoneSheet.area}
+                onChange={(e) => setZoneSheet((z) => (z ? { ...z, area: e.target.value } : z))}
+                placeholder="مثال: الكرادة"
+                autoComplete="off"
+              />
+            </label>
+            <label className="mp-s3-field">
+              <span>سعر التوصيل ({restCurrency})</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={0}
+                dir="ltr"
+                value={zoneSheet.fee}
+                onChange={(e) => setZoneSheet((z) => (z ? { ...z, fee: e.target.value } : z))}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    saveZone();
+                  }
+                }}
+                placeholder="2000"
+              />
+            </label>
+          </>
+        )}
+      </Sheet>
+
+      <Sheet open={linkSheetOpen} title="تخصيص الرابط" onClose={() => setLinkSheetOpen(false)} wide>
+        <div className="mp-s3-field">
+          <span>{terms.isStore ? 'رابط المتجر' : 'رابط المنيو'}</span>
+          <div
+            dir="ltr"
+            className={`mp-set2-slug-box ${isSlugValid ? 'is-valid' : isSlugInvalid ? 'is-invalid' : ''}`}
+          >
+            {!subdomainEnabled && <span className="mp-s3-slug-affix">https://{baseDomain}/</span>}
+            <input
+              type="text"
+              dir="ltr"
+              className="mp-set2-slug-input mp-s3-slug-input"
+              aria-label={terms.isStore ? 'رابط المتجر المخصص' : 'رابط المنيو المخصص'}
+              value={slugDraft}
+              onChange={(e) => handleSlugTyping(e.target.value)}
+              placeholder={terms.isStore ? 'your-store' : 'your-restaurant'}
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+            />
+            {subdomainEnabled && <span className="mp-s3-slug-affix">.{baseDomain}</span>}
+            {hasTypedSlug && (
+              <span className="mp-set2-slug-status" aria-live="polite">
+                {isSlugLoading ? (
+                  <Loader2 size={16} className="animate-spin" aria-label="جاري التحقق" />
+                ) : isSlugValid ? (
+                  <Check size={17} strokeWidth={2.8} style={{ color: '#10b981' }} aria-label="الرابط متاح" />
+                ) : isSlugInvalid ? (
+                  <X size={17} strokeWidth={2.8} style={{ color: '#ef4444' }} aria-label="الرابط غير متاح" />
+                ) : null}
+              </span>
+            )}
+          </div>
+          {slugFeedbackMessage && (
+            <em className={isSlugValid ? 'mp-s3-ok-text' : 'mp-s3-field-error'}>{slugFeedbackMessage}</em>
+          )}
+          <span className="mp-s3-row-sub">يُحفظ تلقائياً عندما يكون الاسم متاحاً.</span>
+        </div>
+
+        {activeRid && (
+          <div className="mp-s3-sheet-section" data-testid="custom-subdomain-panel">
+            <div className="mp-s3-card-title">
+              <Globe size={16} />
+              <span>سب دومين خاص</span>
+            </div>
+            <CustomSubdomainPanel
+              mode="owner"
+              rid={activeRid}
+              baseDomain={baseDomain}
+              onUpgrade={() => openUpgradeModal('vip')}
+              notify={showToast}
+            />
+          </div>
+        )}
+      </Sheet>
 
       <MediaLibraryModal
         isOpen={mediaPickerTarget !== null}

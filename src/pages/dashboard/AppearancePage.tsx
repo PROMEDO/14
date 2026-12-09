@@ -542,7 +542,7 @@ export const AppearancePage: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => openSettingsSection('identity')}
+              onClick={() => openSettingsSection('store')}
               className="mp-estore-quick-btn"
             >
               <Store size={20} />
