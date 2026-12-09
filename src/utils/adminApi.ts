@@ -496,6 +496,120 @@ export interface DashboardTelegramStatus {
   proxyUrl?: string;
 }
 
+// ---- Custom subdomain (business plan) ----
+
+export type CustomSubdomainStatus = 'provisioning' | 'active' | 'failed' | 'pending_setup' | '';
+
+export interface CustomSubdomainState {
+  ok: boolean;
+  allowed?: boolean;
+  baseDomain?: string;
+  subdomain: string;
+  status: CustomSubdomainStatus;
+  fullUrl: string;
+  previousSubdomains: string[];
+  slug: string;
+  pathUrl: string;
+  error?: string;
+  hostingerConfigured?: boolean;
+}
+
+export interface SubdomainAvailability {
+  ok: boolean;
+  available: boolean;
+  reserved?: boolean;
+  message?: string;
+  fullUrl?: string;
+}
+
+export async function checkCustomSubdomainApi(
+  subdomain: string,
+  rid: string,
+  signal?: AbortSignal
+): Promise<SubdomainAvailability> {
+  const qs = new URLSearchParams({ subdomain, rid, mode: 'subdomain' });
+  const res = await fetch(`/api/subdomains/check?${qs.toString()}`, {
+    method: 'GET',
+    credentials: 'include',
+    cache: 'no-store',
+    signal,
+  });
+  return (await res.json().catch(() => ({ ok: false, available: false }))) as SubdomainAvailability;
+}
+
+export async function fetchDashboardSubdomainApi(rid: string): Promise<CustomSubdomainState> {
+  const res = await fetch(`/api/dashboard/subdomain?rid=${encodeURIComponent(rid)}`, {
+    method: 'GET',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+    cache: 'no-store',
+  });
+  return parseApiJson(res);
+}
+
+export async function saveDashboardSubdomainApi(rid: string, subdomain: string): Promise<CustomSubdomainState> {
+  const res = await fetch('/api/dashboard/subdomain', {
+    method: 'PUT',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    credentials: 'include',
+    cache: 'no-store',
+    body: JSON.stringify({ rid, subdomain }),
+  });
+  return parseApiJson(res);
+}
+
+export async function recheckDashboardSubdomainApi(rid: string): Promise<CustomSubdomainState> {
+  const res = await fetch('/api/dashboard/subdomain/recheck', {
+    method: 'POST',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    credentials: 'include',
+    cache: 'no-store',
+    body: JSON.stringify({ rid }),
+  });
+  return parseApiJson(res);
+}
+
+export async function fetchAdminSubdomainApi(rid: string): Promise<CustomSubdomainState> {
+  const res = await fetch(`/api/admin/subdomains/${encodeURIComponent(rid)}`, {
+    method: 'GET',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+    cache: 'no-store',
+  });
+  return parseApiJson(res);
+}
+
+export async function saveAdminSubdomainApi(rid: string, subdomain: string): Promise<CustomSubdomainState> {
+  const res = await fetch(`/api/admin/subdomains/${encodeURIComponent(rid)}`, {
+    method: 'PUT',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    credentials: 'include',
+    cache: 'no-store',
+    body: JSON.stringify({ subdomain }),
+  });
+  return parseApiJson(res);
+}
+
+export async function retryAdminSubdomainApi(rid: string): Promise<CustomSubdomainState> {
+  const res = await fetch(`/api/admin/subdomains/${encodeURIComponent(rid)}/retry`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+    cache: 'no-store',
+  });
+  return parseApiJson(res);
+}
+
+export async function removeAdminSubdomainApi(rid: string): Promise<CustomSubdomainState> {
+  const res = await fetch(`/api/admin/subdomains/${encodeURIComponent(rid)}`, {
+    method: 'DELETE',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+    cache: 'no-store',
+  });
+  return parseApiJson(res);
+}
+
 export async function fetchDashboardTelegramStatusApi(rid: string): Promise<DashboardTelegramStatus> {
   const res = await fetch(`/api/dashboard/telegram/status?rid=${encodeURIComponent(rid)}`, {
     method: 'GET',

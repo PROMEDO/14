@@ -5,7 +5,7 @@
 
 import { getStoreVersion } from './db/store.ts';
 import { matchesPhoneCandidates } from './auth.ts';
-import { sanitizeSubdomainValue } from './subdomain.ts';
+import { collectStoreSubdomainNames, sanitizeSubdomainValue, type StoreRecord } from './subdomain.ts';
 
 export function sanitizeRecordSecrets<T>(record: T): T {
   if (!record || typeof record !== 'object' || Array.isArray(record)) return record;
@@ -461,9 +461,8 @@ export function collectTakenSlugsFromAllData(
   for (const [rid, rec] of buckets.restaurants.entries()) {
     if (excludeRid && rid === excludeRid) continue;
     const s1 = sanitizeSubdomainValue(String(rec.slug || ''));
-    const s2 = sanitizeSubdomainValue(String(rec.subdomain || ''));
     if (s1) taken.add(s1);
-    if (s2) taken.add(s2);
+    for (const s of collectStoreSubdomainNames(rec as StoreRecord)) taken.add(s);
   }
   return taken;
 }

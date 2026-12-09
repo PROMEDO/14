@@ -41,6 +41,7 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
+import { CustomSubdomainPanel } from '../../components/CustomSubdomainPanel';
 import { MediaLibraryModal } from '../../components/MediaLibraryModal';
 import { TimePickerField } from '../../components/TimePickerField';
 import { fetchDashboardTelegramStatusApi } from '../../utils/adminApi';
@@ -1920,6 +1921,25 @@ export const SettingsPage: React.FC = () => {
                   </>
                 )}
               </div>
+
+              {/* Custom subdomain (business plan) */}
+              {activeRid && (
+                <div className="mp-set2-panel" data-testid="custom-subdomain-panel">
+                  <div className="mp-set2-panel-head">
+                    <h2 className="mp-set2-panel-title">
+                      <Globe size={18} style={{ color: 'var(--brand-ink, #34D399)' }} />
+                      <span>سب دومين خاص</span>
+                    </h2>
+                  </div>
+                  <CustomSubdomainPanel
+                    mode="owner"
+                    rid={activeRid}
+                    baseDomain={baseDomain}
+                    onUpgrade={() => openUpgradeModal('vip')}
+                    notify={showToast}
+                  />
+                </div>
+              )}
 
               {/* Contact & Location */}
               <div className="mp-set2-panel">

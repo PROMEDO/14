@@ -515,6 +515,10 @@ export interface Restaurant {
   done?: number;
   slug?: string;
   subdomain?: string;
+  /** True when `subdomain` was chosen as a custom subdomain (business plan) — managed by the server only. */
+  subdomainCustom?: boolean;
+  subdomainStatus?: 'provisioning' | 'active' | 'failed' | 'pending_setup';
+  previousSubdomains?: string[];
   parentRid?: string;
   isBranch?: boolean;
   branchName?: string;

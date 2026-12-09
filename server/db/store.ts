@@ -791,11 +791,52 @@ export async function createOrderTransaction(
   return activeAdapter.createOrderTransaction(input);
 }
 
+/**
+ * Custom subdomain fields on a restaurant record are owned by the dedicated
+ * subdomain flow (server/custom-subdomain.ts). Every other write path (partner
+ * settings saves, onboarding, admin plan/link edits…) keeps them untouched, so
+ * a normal settings save can never erase or forge a custom subdomain.
+ */
+const CUSTOM_SUBDOMAIN_MANAGED_FIELDS = [
+  'subdomainCustom',
+  'subdomainStatus',
+  'subdomainError',
+  'subdomainUpdatedAt',
+  'previousSubdomains',
+] as const;
+const authorizedSubdomainWrites = new WeakSet<object>();
+
+export function markAuthorizedSubdomainWrite<T extends object>(record: T): T {
+  authorizedSubdomainWrites.add(record);
+  return record;
+}
+
+function guardCustomSubdomainFields(key: string, value: unknown): unknown {
+  if (!key.startsWith('restaurants/') || key.slice('restaurants/'.length).includes('/')) return value;
+  if (!isPlainObject(value) || authorizedSubdomainWrites.has(value)) return value;
+  ensureInitialized();
+  const existing = memoryStore[key];
+  if (isPlainObject(existing) && existing.subdomainCustom === true) {
+    const next: Record<string, unknown> = { ...value, subdomain: existing.subdomain };
+    for (const field of CUSTOM_SUBDOMAIN_MANAGED_FIELDS) {
+      if (field in existing) next[field] = existing[field];
+      else delete next[field];
+    }
+    return next;
+  }
+  if (CUSTOM_SUBDOMAIN_MANAGED_FIELDS.some((field) => field in value)) {
+    const next: Record<string, unknown> = { ...value };
+    for (const field of CUSTOM_SUBDOMAIN_MANAGED_FIELDS) delete next[field];
+    return next;
+  }
+  return value;
+}
+
 export async function upsertRecordInStore<T = Record<string, unknown>>(
   key: string,
   value: T
 ): Promise<StoreMutationResult> {
-  return activeAdapter.upsertRecord(key, value);
+  return activeAdapter.upsertRecord(key, guardCustomSubdomainFields(key, value) as T);
 }
 
 export async function deleteRecordPhysicallyFromStore(key: string): Promise<StoreDeleteResult> {
@@ -846,6 +887,17 @@ export async function applyChanges(
   diff: StoreDiffPayload,
   allowReserved = false
 ): Promise<{ persisted: boolean }> {
+  if (diff.put && typeof diff.put === 'object') {
+    let guardedPut: Record<string, unknown> | null = null;
+    for (const [key, value] of Object.entries(diff.put)) {
+      const guarded = guardCustomSubdomainFields(key, value);
+      if (guarded !== value) {
+        guardedPut = guardedPut || { ...diff.put };
+        guardedPut[key] = guarded;
+      }
+    }
+    if (guardedPut) diff = { ...diff, put: guardedPut };
+  }
   return activeAdapter.applyChanges(diff, allowReserved);
 }
 

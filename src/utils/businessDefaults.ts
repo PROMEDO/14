@@ -286,7 +286,9 @@ export function getFullSubdomainUrl(
 ): string | null {
   if (!rest?.id) return null;
   const explicitSub = sanitizeSubdomainInput(rest.subdomain || '', true);
-  if (explicitSub && !isReservedSubdomain(explicitSub)) {
+  // A custom subdomain is shared only once it really works (SSL ready); until then the path link is used.
+  const customNotReady = rest.subdomainCustom === true && rest.subdomainStatus !== 'active';
+  if (explicitSub && !customNotReady && !isReservedSubdomain(explicitSub)) {
     return `https://${explicitSub}.${getSubdomainBaseDomain(site)}`;
   }
   if (site?.subdomainRules?.enabled !== true) return null;

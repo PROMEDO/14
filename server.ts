@@ -133,6 +133,11 @@ import {
   type StoreRecord,
 } from './server/subdomain.ts';
 import {
+  createCustomSubdomainRouter,
+  isHostingerProvisioningConfigured,
+  resumePendingSubdomainProvisioning,
+} from './server/custom-subdomain.ts';
+import {
   collectFamilyDescendantRids,
   collectTakenSlugsFromAllData,
   getOrderEpochMs,
@@ -4260,6 +4265,8 @@ app.use(createAdminRouter());
 
 // 4.6. Dynamic subdomain resolution, availability check & admin listing endpoints
 app.use(createSubdomainRouter());
+// 4.6.1 Custom subdomains (business plan): owner settings + admin create/remove + Hostinger provisioning
+app.use(createCustomSubdomainRouter());
 
 // 4.7. Platform font standardized to Google Fonts Zain (custom font uploads removed)
 
@@ -5108,6 +5115,18 @@ async function startServer() {
     ensureWebPushVapidKeys().catch((err) => {
       console.warn('[WebPush] Failed to initialize VAPID keys:', err);
     });
+    console.log(
+      isHostingerProvisioningConfigured()
+        ? '[SUBDOMAIN] Hostinger API token configured; custom subdomains are provisioned automatically.'
+        : '[SUBDOMAIN] HOSTINGER_API_TOKEN not set; new custom subdomains wait for manual setup.'
+    );
+    setTimeout(() => {
+      resumePendingSubdomainProvisioning()
+        .then((n) => {
+          if (n > 0) console.log(`[SUBDOMAIN] Resumed provisioning for ${n} subdomain(s).`);
+        })
+        .catch((err) => console.warn('[SUBDOMAIN] Failed to resume provisioning:', err));
+    }, 15_000);
   };
 
   const server =

@@ -19,6 +19,7 @@ import {
   Crown,
   Eye,
   EyeOff,
+  Globe,
   KeyRound,
   Link2,
   Loader2,
@@ -35,6 +36,7 @@ import {
 } from 'lucide-react';
 import { PricingPlan, Session } from '../../types';
 import { AppSelect } from '../AppSelect';
+import { CustomSubdomainPanel } from '../CustomSubdomainPanel';
 import { VerifiedPartnerName } from '../VerifiedPartnerName';
 import {
   AccountsStats,
@@ -73,7 +75,7 @@ interface UnifiedPartnersAccountsSectionProps {
 }
 
 type UnifiedFilter = 'all' | 'newest' | 'highest' | 'incomplete' | 'admin' | 'expired';
-type ActionModalView = 'menu' | 'plan' | 'edit' | 'links' | 'delete';
+type ActionModalView = 'menu' | 'plan' | 'edit' | 'links' | 'subdomain' | 'delete';
 
 const EMPTY_STATS: AccountsStats = {
   total: 0,
@@ -191,7 +193,6 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
 
   // Edit Menu Slug, Subdomain & Socials inside action modal
   const [editSlug, setEditSlug] = useState('');
-  const [editSubdomain, setEditSubdomain] = useState('');
   const [editInstagram, setEditInstagram] = useState('');
   const [editFacebook, setEditFacebook] = useState('');
   const [editTiktok, setEditTiktok] = useState('');
@@ -277,7 +278,6 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
     setEditNewPassword('');
 
     setEditSlug(item.slug || '');
-    setEditSubdomain(item.subdomain || '');
     setEditInstagram(item.social?.instagram || '');
     setEditFacebook(item.social?.facebook || '');
     setEditTiktok(item.social?.tiktok || '');
@@ -381,7 +381,6 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
     try {
       const res = await updateAccountApi(actionTarget.id, {
         slug: editSlug.trim(),
-        subdomain: editSubdomain.trim(),
         social: {
           instagram: editInstagram.trim(),
           facebook: editFacebook.trim(),
@@ -996,6 +995,23 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
                         </button>
                       )}
 
+                      {actionTarget.rid && canEditPartnerLinks && (
+                        <button
+                          type="button"
+                          className="mp-act-tile-btn"
+                          data-testid="action-create-subdomain"
+                          onClick={() => {
+                            setModalError('');
+                            setActionView('subdomain');
+                          }}
+                        >
+                          <span className="mp-act-tile-btn-ico">
+                            <Globe size={15} />
+                          </span>
+                          <span>{actionTarget.subdomain ? 'السب دومين الخاص' : 'إنشاء سب دومين'}</span>
+                        </button>
+                      )}
+
                       {actionTarget.rid && canImpersonatePartner && (
                         <button
                           type="button"
@@ -1297,18 +1313,6 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
                         />
                       </label>
                       <label className="f mp-act-field">
-                        <span>النطاق الفرعي (Subdomain)</span>
-                        <input
-                          type="text"
-                          dir="ltr"
-                          value={editSubdomain}
-                          onChange={(e) =>
-                            setEditSubdomain(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))
-                          }
-                          placeholder="my-store"
-                        />
-                      </label>
-                      <label className="f mp-act-field">
                         <span>انستغرام (Instagram)</span>
                         <input
                           dir="ltr"
@@ -1362,6 +1366,27 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
                       </button>
                     </div>
                   </form>
+                )}
+
+                {actionView === 'subdomain' && actionTarget.rid && (
+                  <div className="mp-act-subview">
+                    <CustomSubdomainPanel
+                      mode="admin"
+                      rid={actionTarget.rid}
+                      baseDomain="menuplus.io"
+                      notify={showToast}
+                      onChanged={(state) => {
+                        logActivity(
+                          session.phone || session.email || 'المدير',
+                          'سب دومين خاص',
+                          `${actionTarget.projectName || actionTarget.phone} -> ${state.subdomain ? `${state.subdomain}.menuplus.io` : 'حذف السب دومين'}`,
+                          'restaurant'
+                        );
+                        setActionTarget((prev) => (prev ? { ...prev, subdomain: state.subdomain } : prev));
+                        void loadData(true);
+                      }}
+                    />
+                  </div>
                 )}
 
                 {/* VIEW 4: CONFIRM PHYSICAL DELETE */}

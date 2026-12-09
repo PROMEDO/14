@@ -9,13 +9,8 @@ import {
   getMemoryStoreSnapshot,
   readPrefixFromStore,
   subscribeStoreChanges,
-  upsertRecordInStore,
 } from './db/store.ts';
-import {
-  FULL_OWNER_PERMISSIONS,
-  normalizeHierarchicalPermissions,
-  requireAdminOrStaff,
-} from './auth.ts';
+import { requireAdminOrStaff } from './auth.ts';
 import { renderUnavailableHtmlPage } from './unavailable-page.ts';
 
 export interface SubdomainRules {
@@ -64,6 +59,8 @@ export interface ResolvedSubdomainResult {
   reason?: 'disabled' | 'blocked_keyword' | 'invalid_format' | 'not_found' | 'inactive' | 'expired' | 'unpaid_plan';
   restaurant?: StoreRecord;
   plan?: PlanRecord | null;
+  /** Set when the host matched an old custom subdomain kept for backwards compatibility. */
+  matchedPreviousSubdomain?: boolean;
 }
 
 export const SYSTEM_RESERVED_SUBDOMAINS = new Set([
@@ -101,7 +98,54 @@ export const SYSTEM_RESERVED_SUBDOMAINS = new Set([
   'about',
   'root',
   'localhost',
+  'autodiscover',
+  'autoconfig',
+  'ns',
+  'mx',
 ]);
+
+/** Minimum length of a custom subdomain (e.g. `ab.menuplus.io`). Path slugs keep a 3-char minimum. */
+export const SUBDOMAIN_MIN_LENGTH = 2;
+
+/** Lower-cased custom/legacy subdomain values that point at this store (current one first). */
+export function collectStoreSubdomainNames(rest: StoreRecord): string[] {
+  const names: string[] = [];
+  const current = sanitizeSubdomainValue(String(rest.subdomain || ''));
+  if (current) names.push(current);
+  const previous = Array.isArray(rest.previousSubdomains) ? rest.previousSubdomains : [];
+  for (const p of previous) {
+    const clean = sanitizeSubdomainValue(String(p || ''));
+    if (clean && !names.includes(clean)) names.push(clean);
+  }
+  return names;
+}
+
+/** Another active store already using `clean` as its slug, subdomain or a kept previous subdomain. */
+export function findSubdomainConflict(
+  restaurants: StoreRecord[],
+  clean: string,
+  currentRid: string
+): StoreRecord | undefined {
+  return restaurants.find((r) => {
+    if (r.deleted === true || (currentRid && r.id === currentRid)) return false;
+    if (sanitizeSubdomainValue(String(r.slug || '')) === clean) return true;
+    return collectStoreSubdomainNames(r).includes(clean);
+  });
+}
+
+/**
+ * Custom subdomains are a feature of the all-in-one business plan (`vip`).
+ * Admins can switch it on/off per plan with `featuresMap.customSubdomain`.
+ */
+export function planAllowsCustomSubdomain(rest: StoreRecord | undefined | null, plansList: PlanRecord[]): boolean {
+  if (!rest) return false;
+  if (rest.id === 'demo') return true;
+  const { plan } = isPaidPlanForRestaurant(rest, plansList);
+  const flag = (plan?.featuresMap as Record<string, unknown> | undefined)?.customSubdomain;
+  if (flag !== undefined) return Boolean(flag);
+  const planId = String(plan?.id || rest.planId || '').trim().toLowerCase();
+  return planId === 'vip';
+}
 
 const MENU_CODE_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
@@ -113,9 +157,8 @@ export function collectTakenMenuSlugs(restaurants: StoreRecord[]): Set<string> {
   const taken = new Set<string>();
   for (const r of restaurants) {
     const s1 = sanitizeSubdomainValue(String(r.slug || ''));
-    const s2 = sanitizeSubdomainValue(String(r.subdomain || ''));
     if (s1) taken.add(s1);
-    if (s2) taken.add(s2);
+    for (const s of collectStoreSubdomainNames(r)) taken.add(s);
   }
   return taken;
 }
@@ -320,14 +363,15 @@ export function extractSubdomainFromHost(
 
 export function validatePathSlugFormat(
   sub: string,
-  rules: SubdomainRules
+  rules: SubdomainRules,
+  minLength = 3
 ): { valid: boolean; reason?: 'blocked_keyword' | 'invalid_format'; message?: string } {
   const clean = String(sub || '').trim().toLowerCase();
-  if (!clean || clean.length < 3 || clean.length > rules.maxLength) {
+  if (!clean || clean.length < minLength || clean.length > rules.maxLength) {
     return {
       valid: false,
       reason: 'invalid_format',
-      message: `يجب أن يتكون اسم الرابط من 3 إلى ${rules.maxLength} حرفاً إنجليزياً أو رقماً.`,
+      message: `يجب أن يتكون الاسم من ${minLength} إلى ${rules.maxLength} حرفاً إنجليزياً أو رقماً.`,
     };
   }
 
@@ -349,6 +393,11 @@ export function validatePathSlugFormat(
   }
 
   return { valid: true };
+}
+
+/** Format rules for a custom subdomain label: 2+ chars, a-z / 0-9 / inner hyphens, not reserved. */
+export function validateSubdomainFormat(sub: string, rules: SubdomainRules) {
+  return validatePathSlugFormat(sub, rules, SUBDOMAIN_MIN_LENGTH);
 }
 
 export function isPaidPlanForRestaurant(
@@ -428,8 +477,12 @@ async function resolveStoreBySubdomainUncached(
     matchedBySubdomain ||
     activeRestaurants.find((r) => sanitizeSubdomainValue(String(r.slug || '')) === subdomain) ||
     (subdomain === 'cap' || subdomain === 'cap-burger' ? activeRestaurants.find((r) => r.id === 'demo') : undefined);
+  // 2. Old custom subdomains keep working after the owner picks a new one
+  const matchedByPrevious = matchedBySlug
+    ? undefined
+    : activeRestaurants.find((r) => collectStoreSubdomainNames(r).slice(1).includes(subdomain));
 
-  const matched = matchedBySlug;
+  const matched = matchedBySlug || matchedByPrevious;
   if (!matched) {
     return { subdomain, rules, found: false, reason: 'not_found' };
   }
@@ -458,6 +511,7 @@ async function resolveStoreBySubdomainUncached(
     found: true,
     restaurant: matched,
     plan,
+    ...(matchedByPrevious ? { matchedPreviousSubdomain: true } : {}),
   };
 }
 
@@ -465,7 +519,7 @@ export async function resolveStoreBySubdomain(subdomainRaw: string): Promise<Res
   ensureSubdomainResolveInvalidation();
   const rules = await getSubdomainRulesFromStore();
   const subdomain = sanitizeSubdomainValue(subdomainRaw);
-  const validation = validatePathSlugFormat(subdomain, rules);
+  const validation = validateSubdomainFormat(subdomain, rules);
   if (!validation.valid) {
     return {
       subdomain,
@@ -764,26 +818,25 @@ export function createSubdomainRouter() {
         });
       }
 
-      const validation = validatePathSlugFormat(clean, rules);
+      const validation =
+        mode === 'subdomain' ? validateSubdomainFormat(clean, rules) : validatePathSlugFormat(clean, rules);
       if (!validation.valid) {
         return res.json({
           ok: false,
           available: false,
           paidRequired: false,
+          reserved: validation.reason === 'blocked_keyword',
           subdomainEnabled: rules.enabled,
           slug: clean,
           baseDomain: rules.baseDomain,
-          message: validation.message || 'اسم النطاق الفرعي غير صالح.',
+          message:
+            validation.reason === 'blocked_keyword'
+              ? 'هذا الاسم محجوز ولا يمكن استخدامه، اختر اسماً آخر.'
+              : validation.message || 'اسم النطاق الفرعي غير صالح.',
         });
       }
 
-      const conflict = restaurants.find((r) => {
-        if (r.deleted === true) return false;
-        if (currentRid && r.id === currentRid) return false;
-        const s1 = sanitizeSubdomainValue(String(r.slug || ''));
-        const s2 = sanitizeSubdomainValue(String(r.subdomain || ''));
-        return s1 === clean || s2 === clean;
-      });
+      const conflict = findSubdomainConflict(restaurants, clean, currentRid);
 
       const resolvedUrl =
         mode === 'subdomain' || rules.enabled
@@ -806,22 +859,6 @@ export function createSubdomainRouter() {
       return res.status(500).json({ ok: false, available: false, error: err?.message || 'Check failed' });
     }
   });
-
-  // Admin permission guard allowing Super Admin or Staff with subdomain/partner-links management rights
-  const requireSubdomainAdmin = (req: Request, res: Response, next: NextFunction) => {
-    const ses = req.authSession;
-    if (!ses || !ses.admin) {
-      return res.status(401).json({ ok: false, success: false, error: 'يتطلب تسجيل الدخول بصلاحية إدارة المنصة' });
-    }
-    const perms =
-      ses.role === 'owner' || !ses.staffId
-        ? FULL_OWNER_PERMISSIONS
-        : req.authPermissions || normalizeHierarchicalPermissions(ses.permissions);
-    if (!perms.canManageSubdomains && !perms.canEditPartnerLinks && !perms.canManageRestaurants) {
-      return res.status(403).json({ ok: false, success: false, error: 'ليست لديك صلاحية إدارة السب دومين' });
-    }
-    return next();
-  };
 
   // Admin overview: list all registered menu links / subdomains
   router.get('/api/admin/subdomains', requireAdminOrStaff('canManageSubdomains'), async (_req, res) => {
@@ -862,6 +899,8 @@ export function createSubdomainRouter() {
             active: isActive,
             subdomainEnabled: true,
             subdomainActive: Boolean(explicitSub) && isActive,
+            subdomainCustom: r.subdomainCustom === true,
+            subdomainStatus: r.subdomainCustom === true ? String(r.subdomainStatus || 'provisioning') : '',
             suspended: r.a === 0,
             expired: isExpired,
             expiresAt: r.e || null,
@@ -875,121 +914,7 @@ export function createSubdomainRouter() {
     }
   });
 
-  // Admin action: assign/update dedicated subdomain for a specific restaurant/menu (preserving path slug & QR codes)
-  router.put('/api/admin/subdomains/:rid', requireSubdomainAdmin, async (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    try {
-      const rid = String(req.params.rid || '').trim();
-      if (!rid || !/^[a-zA-Z0-9_.-]+$/.test(rid)) {
-        return res.status(400).json({ ok: false, success: false, error: 'معرّف المنيو غير صالح' });
-      }
-      const rawSub = String((req.body as { subdomain?: unknown })?.subdomain || '');
-      const cleanSub = sanitizeSubdomainValue(rawSub);
-      const rules = await getSubdomainRulesFromStore();
-      const validation = validatePathSlugFormat(cleanSub, rules);
-      if (!validation.valid) {
-        return res.status(400).json({
-          ok: false,
-          success: false,
-          error: validation.message || 'اسم السب دومين غير صالح',
-        });
-      }
-
-      const { items: restaurants } = await readPrefixFromStore<StoreRecord>('restaurants/');
-      const existing = restaurants.find((r) => r.id === rid) || (await getInternalStoreItem<StoreRecord>(`restaurants/${rid}`));
-      if (!existing || existing.deleted === true) {
-        return res.status(404).json({ ok: false, success: false, error: 'المطعم أو المنيو غير موجود' });
-      }
-
-      const conflict = restaurants.find((r) => {
-        if (r.deleted === true || r.id === rid) return false;
-        const otherSub = sanitizeSubdomainValue(String(r.subdomain || ''));
-        const otherSlug = sanitizeSubdomainValue(String(r.slug || ''));
-        return otherSub === cleanSub || otherSlug === cleanSub;
-      });
-      if (conflict) {
-        return res.status(409).json({
-          ok: false,
-          success: false,
-          error: `السب دومين "${cleanSub}" مستخدم بالفعل في منيو آخر (${String(conflict.n || conflict.id)})`,
-        });
-      }
-
-      const rawSlug = sanitizeSubdomainValue(String(existing.slug || ''));
-      const existingSlug = rid === 'demo' && (!rawSlug || rawSlug === 'cap-burger') ? 'cap' : (rawSlug || (rid === 'demo' ? 'cap' : undefined));
-      const updated: StoreRecord = {
-        ...existing,
-        id: rid,
-        ...(existingSlug ? { slug: existingSlug } : {}),
-        subdomain: cleanSub,
-      };
-      const saved = await upsertRecordInStore(`restaurants/${rid}`, updated);
-      if (!saved.ok) {
-        return res.status(502).json({
-          ok: false,
-          success: false,
-          error: saved.error || 'تعذر حفظ السب دومين في قاعدة البيانات',
-        });
-      }
-
-      return res.json({
-        ok: true,
-        success: true,
-        rid,
-        subdomain: cleanSub,
-        slug: existingSlug || '',
-        fullUrl: `https://${cleanSub}.${rules.baseDomain}`,
-        persisted: saved.persisted,
-        source: saved.source,
-      });
-    } catch (err: any) {
-      return res.status(500).json({
-        ok: false,
-        success: false,
-        error: err?.message || 'تعذر تفعيل السب دومين',
-      });
-    }
-  });
-
-  // Admin quick action: remove a store's custom subdomain while preserving its existing path slug & QR codes
-  router.delete('/api/admin/subdomains/:rid', requireSubdomainAdmin, async (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    try {
-      const rid = String(req.params.rid || '').trim();
-      if (!rid || !/^[a-zA-Z0-9_.-]+$/.test(rid)) {
-        return res.status(400).json({ ok: false, success: false, error: 'معرّف المنيو غير صالح' });
-      }
-      const { items: restaurants } = await readPrefixFromStore<StoreRecord>('restaurants/');
-      const existing = restaurants.find((r) => r.id === rid) || (await getInternalStoreItem<StoreRecord>(`restaurants/${rid}`));
-      if (!existing || existing.deleted === true) {
-        return res.status(404).json({ ok: false, success: false, error: 'المطعم أو المنيو غير موجود' });
-      }
-      const rawPreservedSlug = sanitizeSubdomainValue(String(existing.slug || ''));
-      const preservedSlug =
-        (rid === 'demo' && (!rawPreservedSlug || rawPreservedSlug === 'cap-burger') ? 'cap' : rawPreservedSlug) ||
-        (rid === 'demo' ? 'cap' : generateUniqueMenuCode(collectTakenMenuSlugs(restaurants.filter((r) => r.id !== rid))));
-      const updated: StoreRecord = { ...existing, id: rid, slug: preservedSlug, subdomain: '' };
-      const saved = await upsertRecordInStore(`restaurants/${rid}`, updated);
-      if (!saved.ok) {
-        return res.status(502).json({
-          ok: false,
-          success: false,
-          error: saved.error || 'تعذر حذف السب دومين من قاعدة البيانات',
-        });
-      }
-      return res.json({
-        ok: true,
-        success: true,
-        rid,
-        subdomain: '',
-        slug: preservedSlug,
-        persisted: saved.persisted,
-        source: saved.source,
-      });
-    } catch (err: any) {
-      return res.status(500).json({ ok: false, success: false, error: err?.message || 'Failed to revoke subdomain' });
-    }
-  });
+  // Admin create/remove of a custom subdomain lives in server/custom-subdomain.ts
 
   return router;
 }
