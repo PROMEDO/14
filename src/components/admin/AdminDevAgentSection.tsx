@@ -934,6 +934,7 @@ export const AdminDevAgentSection: React.FC<Props> = ({ pageTitle, showToast, on
   const [query, setQuery] = useState('');
   const [dragging, setDragging] = useState(false);
   const [speakingId, setSpeakingId] = useState('');
+  const ttsSupported = typeof window !== 'undefined' && 'speechSynthesis' in window;
   const [copiedId, setCopiedId] = useState('');
   const [connOpen, setConnOpen] = useState(false);
   const [checks, setChecks] = useState<Record<string, ConnectionCheck> | null>(null);
