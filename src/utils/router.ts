@@ -15,7 +15,8 @@ export type DashboardTabId =
   | 'addons'
   | 'qr'
   | 'telegram'
-  | 'set';
+  | 'set'
+  | 'account';
 
 export type AdminTabId =
   | 'home'
@@ -28,6 +29,7 @@ export type AdminTabId =
   | 'settings'
   | 'database'
   | 'dev'
+  | 'identity'
   | 'account';
 
 export type InfoPageId = 'about' | 'contact' | 'terms' | 'privacy';
@@ -67,6 +69,7 @@ const DASHBOARD_SEGMENT_TO_TAB: Record<string, DashboardTabId> = {
   telegram: 'telegram',
   settings: 'set',
   set: 'set',
+  account: 'account',
 };
 
 const DASHBOARD_TAB_TO_SEGMENT: Record<DashboardTabId, string> = {
@@ -81,6 +84,7 @@ const DASHBOARD_TAB_TO_SEGMENT: Record<DashboardTabId, string> = {
   qr: 'qr',
   telegram: 'telegram',
   set: 'settings',
+  account: 'account',
 };
 
 const ADMIN_TABS: AdminTabId[] = [
@@ -94,6 +98,7 @@ const ADMIN_TABS: AdminTabId[] = [
   'settings',
   'database',
   'dev',
+  'identity',
   'account',
 ];
 
@@ -226,6 +231,7 @@ const ADMIN_TAB_TO_HOST_SEGMENT: Record<AdminTabId, string> = {
   settings: 'settings',
   database: 'database',
   dev: 'dev',
+  identity: 'identity',
   account: 'account',
 };
 

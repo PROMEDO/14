@@ -1,0 +1,339 @@
+/*
+ * «حسابي» page and the account row in the sidebars.
+ * Colours, radii and sizes come from the visual identity file (src/styles/brand.css).
+ */
+
+/* ---------- Sidebar account row (above «تسجيل الخروج») ---------- */
+.sb-footer-item.mp-sb-account {
+  gap: 10px;
+  padding: 8px 10px;
+  margin-block: 4px 2px;
+  border-radius: var(--mp-r-control);
+  border: 1px solid var(--mp-color-line);
+  background: var(--mp-color-surface);
+  min-height: 52px;
+}
+
+.sb-footer-item.mp-sb-account:hover {
+  background: var(--mp-color-surface-2);
+}
+
+.sb-footer-item.mp-sb-account.is-active {
+  border-color: color-mix(in srgb, var(--mp-color-brand) 35%, transparent);
+  background: var(--mp-color-brand-soft);
+}
+
+.mp-sb-account-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 auto;
+  line-height: 1.3;
+}
+
+.mp-sb-account-text strong {
+  font-size: var(--mp-fs-md);
+  font-weight: 700;
+  color: var(--mp-color-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mp-sb-account-text span {
+  font-size: var(--mp-fs-xs);
+  font-weight: 400;
+  color: var(--mp-color-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: end;
+}
+
+.mp-sb-account-chev {
+  flex-shrink: 0;
+  color: var(--mp-color-muted);
+}
+
+/* ---------- Avatar ---------- */
+.mp-acct-avatar {
+  position: relative;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: inline-grid;
+  place-items: center;
+  overflow: visible;
+  background: var(--mp-color-brand-soft);
+  color: var(--mp-color-brand-text);
+  font-weight: 800;
+  font-size: 15px;
+  border: 0;
+  padding: 0;
+}
+
+.mp-acct-avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.mp-acct-avatar.is-lg {
+  width: 72px;
+  height: 72px;
+  font-size: 28px;
+  cursor: pointer;
+  transition: transform var(--mp-dur-fast) var(--mp-ease);
+}
+
+.mp-acct-avatar.is-lg:active {
+  transform: scale(0.96);
+}
+
+.mp-acct-avatar-badge {
+  position: absolute;
+  inset-block-end: -2px;
+  inset-inline-start: -2px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--mp-color-surface);
+  color: var(--mp-color-ink-2);
+  border: 1px solid var(--mp-color-line-strong);
+  box-shadow: var(--mp-shadow-sm);
+}
+
+/* ---------- Page ---------- */
+.mp-acct {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  padding-block: 4px 48px;
+}
+
+.mp-acct-title {
+  font-size: var(--mp-fs-2xl);
+  font-weight: 800;
+  margin: 4px 4px 18px;
+  color: var(--mp-color-ink);
+}
+
+.mp-acct-label {
+  font-size: var(--mp-fs-sm);
+  font-weight: 700;
+  color: var(--mp-color-muted);
+  margin: 22px 14px 8px;
+}
+
+.mp-acct-foot {
+  font-size: var(--mp-fs-xs);
+  color: var(--mp-color-muted);
+  margin: 8px 14px 0;
+  line-height: 1.6;
+}
+
+/* iOS-style grouped card */
+.mp-acct-group {
+  background: var(--mp-color-surface);
+  border: 1px solid var(--mp-color-line);
+  border-radius: var(--mp-r-card);
+  box-shadow: var(--mp-shadow-sm);
+  overflow: hidden;
+}
+
+.mp-acct-loading {
+  min-height: 140px;
+  display: grid;
+  place-items: center;
+  color: var(--mp-color-muted);
+}
+
+.mp-acct-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+}
+
+.mp-acct-hero-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.mp-acct-hero-text strong {
+  font-size: var(--mp-fs-lg);
+  font-weight: 800;
+  color: var(--mp-color-ink);
+}
+
+.mp-acct-hero-sub {
+  font-size: var(--mp-fs-sm);
+  color: var(--mp-color-muted);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-acct-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 6px 14px;
+  border: 0;
+  background: transparent;
+  width: 100%;
+  text-align: start;
+  text-decoration: none;
+  color: var(--mp-color-ink);
+  font: inherit;
+}
+
+.mp-acct-row + .mp-acct-row {
+  border-top: 1px solid var(--mp-color-line);
+}
+
+.mp-acct-row.is-button {
+  cursor: pointer;
+  transition: background-color var(--mp-dur-fast) var(--mp-ease);
+}
+
+.mp-acct-row.is-button:hover {
+  background: var(--mp-color-surface-2);
+}
+
+.mp-acct-row.is-danger {
+  color: var(--mp-color-danger);
+}
+
+.mp-acct-row-ico {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--mp-r-sm);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: var(--mp-color-surface-2);
+  color: var(--mp-color-ink-2);
+}
+
+.mp-acct-row.is-danger .mp-acct-row-ico {
+  background: var(--mp-color-danger-soft);
+  color: var(--mp-color-danger);
+}
+
+.mp-acct-row-key {
+  font-size: var(--mp-fs-md);
+  font-weight: 600;
+  flex: 0 0 auto;
+  min-width: 78px;
+}
+
+.mp-acct-row.is-button .mp-acct-row-key {
+  flex: 1 1 auto;
+}
+
+.mp-acct-row-val {
+  margin-inline-start: auto;
+  font-size: var(--mp-fs-md);
+  color: var(--mp-color-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Inputs sit flush inside the row, like iOS Settings */
+/* :is(#mp-acct-field) lifts this above the long :not() input rules in platform-style.css */
+.mp-acct input:is(.mp-acct-input, #mp-acct-field) {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 40px !important;
+  min-height: 40px !important;
+  padding: 0 4px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-size: var(--mp-fs-base) !important;
+  font-weight: 600;
+  color: var(--mp-color-ink) !important;
+  text-align: end;
+  outline: none;
+}
+
+.mp-acct .mp-acct-input[dir='ltr'] {
+  text-align: right;
+}
+
+.mp-acct .mp-acct-input::placeholder {
+  color: var(--mp-color-muted);
+  font-weight: 400;
+  opacity: 0.7;
+}
+
+.mp-acct input:is(.mp-acct-input, #mp-acct-field):focus {
+  border: 0 !important;
+  box-shadow: none !important;
+}
+
+.mp-acct-row:focus-within {
+  background: var(--mp-color-surface-2);
+}
+
+.mp-acct-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--mp-color-line);
+}
+
+.mp-acct-error {
+  margin: 0;
+  padding: 10px 14px;
+  font-size: var(--mp-fs-sm);
+  color: var(--mp-color-danger);
+  background: var(--mp-color-danger-soft);
+}
+
+.mp-acct-hint {
+  margin: 0 0 10px;
+  font-size: var(--mp-fs-sm);
+  color: var(--mp-color-muted);
+  line-height: 1.6;
+}
+
+.mp-acct-hint.is-block {
+  margin: 0;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--mp-color-line);
+}
+
+.mp-acct-google {
+  padding: 12px 14px 14px;
+  border-top: 1px solid var(--mp-color-line);
+}
+
+@media (max-width: 520px) {
+  .mp-acct-hero {
+    flex-wrap: wrap;
+  }
+
+  .mp-acct-row-key {
+    min-width: 64px;
+  }
+}

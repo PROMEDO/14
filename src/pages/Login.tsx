@@ -10,9 +10,8 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  KeyRound,
   MessageCircle,
-  ShieldCheck,
-  Sparkles,
 } from 'lucide-react';
 import { PricingPlan, Restaurant, Session, SiteSettings } from '../types';
 import {
@@ -51,7 +50,7 @@ function takeGooglePending(): GooglePending | null {
   }
 }
 import { getMainSiteUrl, getSupportWhatsapp, navigateToMainSite } from '../utils/businessDefaults';
-import { extractDashboardSlugFromPath, getDashboardTabPath, isDashboardPath } from '../utils/router';
+import { extractDashboardSlugFromPath, getAdminTabPath, getDashboardTabPath, isDashboardPath } from '../utils/router';
 
 function resolvePostLoginDashboardPath(rid: string): string {
   try {
@@ -191,7 +190,13 @@ export const AuthView: React.FC<AuthViewProps> = ({
         onLoginSuccess(res.session);
         if (res.session.admin) {
           // The platform owner can sign in with Google too: straight to the admin panel.
-          onNavigate('/admin/home');
+          onNavigate(mode === 'forgot' ? getAdminTabPath('account') : '/admin/home');
+          return;
+        }
+        if (mode === 'forgot' && res.restaurant?.done === 1) {
+          // Forgot password: open «حسابي» to set a new one.
+          const rid = res.session.rid || res.restaurant.id;
+          onNavigate(getDashboardTabPath('account', undefined, getSlugForRestaurantId(rid)));
           return;
         }
         goAfterPartnerSignIn(res.session.rid || '', res.restaurant);
@@ -419,7 +424,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
             >
               <AppLogo size={42} />
             </a>
-            <h1 style={{ fontSize: '21px', fontWeight: 900, margin: '0 0 4px', color: 'var(--ink)' }}>
+            <h1 style={{ fontSize: '21px', fontWeight: 800, margin: '0 0 4px', color: 'var(--ink)' }}>
               إنشاء حساب جديد
             </h1>
             <p className="muted" style={{ fontSize: '13px', margin: 0 }}>
@@ -429,23 +434,23 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
           <motion.div
             className="card mp-unified-card"
-            initial={prefersReducedMotion ? false : { opacity: 0, y: 20, scale: 0.985 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.32, ease: [0.2, 0.8, 0.2, 1] }}
           >
             <UnifiedSetupProgressBar stage={googlePending ? 'signup-verify' : 'signup-form'} integrated />
 
             <motion.div
               key={googlePending ? 'profile' : 'google'}
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.85, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: 0.3, ease: [0.2, 0.8, 0.2, 1] }}
               style={{ padding: '20px 22px 24px' }}
             >
               {renderError()}
 
               <div style={{ marginBottom: '22px' }}>
-                <h2 style={{ fontSize: '20px', fontWeight: 900, margin: '0 0 6px', color: 'var(--ink)' }}>
+                <h2 style={{ fontSize: '20px', fontWeight: 800, margin: '0 0 6px', color: 'var(--ink)' }}>
                   {googlePending ? 'تأكيد بيانات الحساب' : 'إنشاء الحساب'}
                 </h2>
                 <p className="muted" style={{ fontSize: '13.5px', margin: 0 }}>
@@ -562,9 +567,9 @@ export const AuthView: React.FC<AuthViewProps> = ({
         className={`home-root theme-${homeTheme} mp-auth-page`}
       >
         <motion.div
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 16 }}
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.85, ease: [0.16, 1, 0.3, 1] }}
+          transition={{ duration: 0.3, ease: [0.2, 0.8, 0.2, 1] }}
           className="mp-auth-header"
         >
           <a
@@ -584,55 +589,72 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
         <motion.div
           className="mp-auth-glass-card mp-auth-card"
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 20, scale: 0.985 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ duration: 0.9, delay: prefersReducedMotion ? 0 : 0.08, ease: [0.16, 1, 0.3, 1] }}
+          initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.32, delay: prefersReducedMotion ? 0 : 0.04, ease: [0.2, 0.8, 0.2, 1] }}
         >
           {mode === 'forgot' ? (
             <div>
               <div className="mp-auth-intro is-forgot">
                 <div className="mp-auth-forgot-badge">
-                  <ShieldCheck size={24} />
+                  <KeyRound size={22} />
                 </div>
-                <h2 className="mp-auth-title is-forgot">
-                  استعادة كلمة المرور
-                </h2>
-                <p className="muted mp-auth-subtitle is-forgot">
-                  أدخل رقم هاتفك المسجل وتواصل مباشرة مع الدعم الفني عبر الواتساب لإعادة تعيين كلمة المرور بسرعة.
-                </p>
+                <h2 className="mp-auth-title is-forgot">نسيت كلمة المرور؟</h2>
+                <p className="muted mp-auth-subtitle is-forgot">عندك طريقتين ترجع بيهم لحسابك.</p>
               </div>
+
+              {renderError()}
+
+              <ol className="mp-auth-forgot-steps">
+                <li>
+                  <b>1</b>
+                  <span>
+                    إذا حسابك مربوط بـ Google، ادخل بيه. راح تفتح صفحة «حسابي» وتقدر تحط كلمة مرور جديدة.
+                  </span>
+                </li>
+              </ol>
+              <GoogleSignInButton text="signin_with" onCredential={handleGoogleCredential} disabled={isSubmitting} />
+
+              <div className="mp-auth-or" aria-hidden="true">
+                <span>أو</span>
+              </div>
+
+              <ol className="mp-auth-forgot-steps">
+                <li>
+                  <b>2</b>
+                  <span>اكتب رقم هاتفك المسجّل وراسل الدعم بالواتساب، ويرجعولك الدخول.</span>
+                </li>
+              </ol>
 
               <div className="f mp-auth-field">
-                <span className="mp-auth-field-label is-sm">
-                  رقم الهاتف المسجل (اختياري)
-                </span>
-                {renderPhoneInputGroup(true)}
+                <span className="mp-auth-field-label is-sm">رقم الهاتف المسجّل (اختياري)</span>
+                {renderPhoneInputGroup(false)}
               </div>
 
-            <a
-              href={forgotWhatsappHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="btn p b mp-auth-wa-btn"
-            >
-              <MessageCircle size={17} />
-              <span>تواصل مع الدعم عبر الواتساب</span>
-            </a>
-
-            <div className="mp-auth-footer">
               <a
-                href="/login"
-                className="muted mp-auth-footer-link"
-                onClick={(e) => {
-                  e.preventDefault();
-                  onNavigate('/login');
-                }}
+                href={forgotWhatsappHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mp-btn is-secondary is-block mp-auth-wa-btn"
               >
-                <ArrowRight size={14} />
-                <span>العودة لتسجيل الدخول</span>
+                <MessageCircle size={17} />
+                <span>راسل الدعم بالواتساب</span>
               </a>
+
+              <div className="mp-auth-footer">
+                <a
+                  href="/login"
+                  className="muted mp-auth-footer-link"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/login');
+                  }}
+                >
+                  <ArrowRight size={14} />
+                  <span>العودة لتسجيل الدخول</span>
+                </a>
+              </div>
             </div>
-          </div>
         ) : (
           <div>
             <div className="mp-auth-intro">
@@ -677,16 +699,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 </span>
               </label>
 
-              {error && (
-                <div
-                  className="mp-inline-status is-err"
-                  role="alert"
-                  style={{ marginBottom: '12px' }}
-                >
-                  <AlertCircle size={17} style={{ flexShrink: 0 }} />
-                  <span>{error}</span>
-                </div>
-              )}
+              {renderError()}
 
               <button
                 type="submit"
@@ -704,18 +717,19 @@ export const AuthView: React.FC<AuthViewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('/signup')}
-                className="mp-magic-create-btn"
+                className="mp-btn is-secondary is-block mp-auth-secondary-btn"
               >
-                <span>أريد إنشاء حساب</span>
-                <Sparkles size={16} className="mp-magic-sparkle" />
+                إنشاء حساب جديد
               </button>
 
               <div className="mp-auth-footer">
                 <a
-                  href={forgotWhatsappHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  href="/forgot"
                   className="muted mp-auth-footer-link"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/forgot');
+                  }}
                 >
                   نسيت كلمة المرور؟
                 </a>

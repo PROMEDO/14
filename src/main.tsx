@@ -6,6 +6,7 @@
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './styles/platform-style.css';
+import './styles/brand.css';
 import { registerWebMcpTools } from './utils/webmcp';
 import { installCsrfFetchInterceptor } from './utils/csrf';
 

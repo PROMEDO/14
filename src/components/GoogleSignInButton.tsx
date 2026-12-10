@@ -85,7 +85,7 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({ text = '
         type: 'standard',
         theme: 'outline',
         size: 'large',
-        shape: 'pill',
+        shape: 'rectangular',
         text,
         locale: 'ar',
         logo_alignment: 'center',

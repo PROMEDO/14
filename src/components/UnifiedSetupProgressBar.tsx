@@ -6,7 +6,7 @@
 
 
 import React from 'react';
-import { Check, Sparkles } from 'lucide-react';
+import { Check } from 'lucide-react';
 
 export type UnifiedSetupStage =
   | 'signup-form'
@@ -84,13 +84,10 @@ export const UnifiedSetupProgressBar: React.FC<UnifiedSetupProgressBarProps> = (
 
   return (
     <div
-      className={`aurora-progress-shell${integrated ? ' is-integrated' : ''}`}
+      className={`mp-setup-progress${integrated ? ' is-integrated' : ''}`}
       style={integrated ? undefined : { marginBottom: '20px' }}
     >
-      <div className="aurora-progress-cloud-a" />
-      <div className="aurora-progress-cloud-b" />
-
-      <div style={{ position: 'relative', zIndex: 1 }}>
+      <div>
         {/* Header Row */}
         <div
           style={{
@@ -101,26 +98,15 @@ export const UnifiedSetupProgressBar: React.FC<UnifiedSetupProgressBarProps> = (
             marginBottom: '11px',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0 }}>
-            <span className="aurora-icon-badge">
-              <Sparkles size={13} />
-            </span>
-            <span className="aurora-title">
-              {meta.title}
-            </span>
-          </div>
+          <span className="mp-setup-title">{meta.title}</span>
 
-          <span dir="ltr" className="aurora-pct-pill">
+          <span dir="ltr" className="mp-setup-pct">
             {meta.pct}%
           </span>
         </div>
 
-        {/* Neon Aurora Track */}
-        <div className="aurora-track" style={{ marginBottom: '13px' }}>
-          <div className="aurora-fill" style={{ width: `${meta.pct}%` }}>
-            <div className="aurora-fill-shimmer" />
-            <div className="aurora-tip-orb" />
-          </div>
+        <div className="mp-setup-track" style={{ marginBottom: '14px' }}>
+          <div className="mp-setup-fill" style={{ width: `${meta.pct}%` }} />
         </div>
 
         {/* Unified 6-Stage Milestones */}
@@ -159,11 +145,11 @@ export const UnifiedSetupProgressBar: React.FC<UnifiedSetupProgressBarProps> = (
                   cursor: canClickAccount ? 'pointer' : 'default',
                 }}
               >
-                <span className={`aurora-step-dot ${stateClass}`.trim()}>
+                <span className={`mp-setup-dot ${stateClass}`.trim()}>
                   {isDone ? <Check size={11} strokeWidth={3} /> : idx + 1}
                 </span>
 
-                <span className={`aurora-step-label ${stateClass}`.trim()}>
+                <span className={`mp-setup-label ${stateClass}`.trim()}>
                   {m.label}
                 </span>
               </button>

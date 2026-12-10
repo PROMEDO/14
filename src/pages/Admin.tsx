@@ -18,6 +18,7 @@ import {
   ThemeSettings,
 } from '../types';
 import { AppLogo } from '../components/AppLogo';
+import { SidebarAccountRow } from '../components/account/SidebarAccountRow';
 import { buildPlanComparisonRows } from '../utils/plans';
 import { getMainSiteUrl, navigateToMainSite } from '../utils/businessDefaults';
 import { getAdminTabPath } from '../utils/router';
@@ -34,8 +35,9 @@ const OpenNotesScratchpad = lazy(() =>
 const AdminReportsSection = lazy(() =>
   import('../components/admin/AdminReportsSection').then((m) => ({ default: m.AdminReportsSection }))
 );
-const MyAccountSection = lazy(() =>
-  import('../components/admin/MyAccountSection').then((m) => ({ default: m.MyAccountSection }))
+const AccountSettings = lazy(() => import('../components/account/AccountSettings'));
+const AdminIdentitySection = lazy(() =>
+  import('../components/admin/AdminIdentitySection').then((m) => ({ default: m.AdminIdentitySection }))
 );
 const AdminHomeLounge = lazy(() =>
   import('../components/admin/AdminHomeLounge').then((m) => ({ default: m.AdminHomeLounge }))
@@ -80,7 +82,6 @@ import {
   Lightbulb,
   Users,
   Settings,
-  User,
   LogOut,
   X,
   Eye,
@@ -99,6 +100,7 @@ import {
   FilePlus2,
   Database,
   Bot,
+  Palette,
 } from 'lucide-react';
 
 interface AdminViewProps {
@@ -114,7 +116,7 @@ interface AdminViewProps {
   showToast: (msg: string) => void;
 }
 
-type MainTab = 'home' | 'add_menu' | 'partners' | 'home_editor' | 'notes' | 'reports' | 'staff' | 'settings' | 'database' | 'dev' | 'account';
+type MainTab = 'home' | 'add_menu' | 'partners' | 'home_editor' | 'notes' | 'reports' | 'staff' | 'settings' | 'database' | 'dev' | 'identity' | 'account';
 
 function normalizeInitialTab(sub?: string): MainTab {
   if (!sub) return 'home';
@@ -122,7 +124,7 @@ function normalizeInitialTab(sub?: string): MainTab {
   if (sub === 'home-editor' || sub === 'plans') return 'home_editor';
   if (sub === 'add-menu' || sub === 'menu-importer' || sub === 'import-menu') return 'add_menu';
   if (sub === 'db') return 'database';
-  if (['home', 'add_menu', 'partners', 'home_editor', 'notes', 'reports', 'staff', 'settings', 'database', 'dev', 'account'].includes(sub)) {
+  if (['home', 'add_menu', 'partners', 'home_editor', 'notes', 'reports', 'staff', 'settings', 'database', 'dev', 'identity', 'account'].includes(sub)) {
     return sub as MainTab;
   }
   return 'home';
@@ -675,16 +677,17 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
     { id: 'settings', def: 'الإعدادات' },
     { id: 'database', def: 'قاعدة البيانات' },
     { id: 'dev', def: 'برمجة الموقع' },
+    { id: 'identity', def: 'الهوية البصرية' },
   ];
 
   const DEFAULT_DASH_TAB_META: Array<{ id: string; def: string; legacyId?: string }> = [
     { id: 'home', def: 'الصفحة الرئيسية' },
-    { id: 'stats', def: 'احصائيات احترافية' },
+    { id: 'stats', def: 'الإحصائيات' },
     { id: 'cats', def: 'الأقسام' },
     { id: 'menu', def: 'العناصر', legacyId: 'items' },
     { id: 'orders', def: 'الطلبات', legacyId: 'ord' },
     { id: 'appearance', def: 'المظهر' },
-    { id: 'branches', def: 'عدة أفرع' },
+    { id: 'branches', def: 'الأفرع' },
     { id: 'addons', def: 'الإضافات' },
     { id: 'qr', def: 'كود QR' },
     { id: 'set', def: 'الإعدادات' },
@@ -760,6 +763,12 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
       label: customAdminLabel('dev', 'برمجة الموقع'),
       perm: isSuperAdmin,
     },
+    {
+      id: 'identity' as const,
+      Icon: Palette,
+      label: customAdminLabel('identity', 'الهوية البصرية'),
+      perm: true,
+    },
   ].filter((t) => t.perm);
 
   const adminTabs = [...baseAdminTabs].sort(
@@ -768,11 +777,10 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
 
   const activeTabInfo = adminTabs.find((t) => t.id === activeTab) || adminTabs[0];
   const effectiveTab: MainTab = activeTab === 'account' ? 'account' : (activeTabInfo?.id || 'home');
-  const activePageTitle = effectiveTab === 'account' ? customAdminLabel('account', 'حسابك') : activeTabInfo?.label;
+  const activePageTitle = effectiveTab === 'account' ? customAdminLabel('account', 'حسابي') : activeTabInfo?.label;
   const showBottomSaveButton =
     effectiveTab === 'home_editor' ||
-    effectiveTab === 'settings' ||
-    effectiveTab === 'account';
+    effectiveTab === 'settings';
 
   useEffect(() => {
     const titleLabel = activePageTitle || 'لوحة الإدارة';
@@ -863,6 +871,16 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
                     <Eye size={17} className="mp-footer-ico-brand" />
                     <span>الموقع العام</span>
                   </a>
+                  <SidebarAccountRow
+                    href={getAdminTabPath('account')}
+                    active={effectiveTab === 'account'}
+                    fallbackName={session.name}
+                    fallbackSub={session.email || session.phone}
+                    onOpen={() => {
+                      setMobileMenuOpen(false);
+                      setActiveTab('account');
+                    }}
+                  />
                   <button
                     type="button"
                     className="sb-footer-item is-danger"
@@ -937,6 +955,13 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
               <Eye size={17} className="mp-footer-ico-brand" />
               <span>الموقع العام</span>
             </a>
+            <SidebarAccountRow
+              href={getAdminTabPath('account')}
+              active={effectiveTab === 'account'}
+              fallbackName={session.name}
+              fallbackSub={session.email || session.phone}
+              onOpen={() => setActiveTab('account')}
+            />
             <button
               type="button"
               className="sb-footer-item is-danger"
@@ -974,46 +999,11 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-            <a
-              href={getAdminTabPath('account')}
-              className={`btn${effectiveTab === 'account' ? ' p' : ' s'}`}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                width: '38px',
-                height: '38px',
-                padding: 0,
-                borderRadius: '999px',
-                cursor: 'pointer',
-                textDecoration: 'none',
-              }}
-              onClick={(e) => {
-                if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-                e.preventDefault();
-                setActiveTab('account');
-              }}
-              title={customAdminLabel('account', 'حسابك')}
-              aria-label={customAdminLabel('account', 'حسابك')}
-            >
-              <User size={17} />
-            </a>
+          <div className="mp-dash-topbar-actions">
             <a
               href={getMainSiteUrl('/', site)}
-              className="btn p"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                height: '38px',
-                padding: '0 16px',
-                borderRadius: '999px',
-                fontSize: '12.5px',
-                fontWeight: 700,
-                cursor: 'pointer',
-                textDecoration: 'none',
-              }}
+              className="mp-dash-topbar-btn is-primary"
+              style={{ textDecoration: 'none' }}
               onClick={(e) => {
                 if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
                 e.preventDefault();
@@ -1022,8 +1012,8 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
               title="الموقع العام"
               aria-label="الموقع العام"
             >
-              <Eye size={15} />
-              <span>الموقع العام</span>
+              <Eye size={18} />
+              <span className="mp-dash-topbar-label">الموقع العام</span>
             </a>
           </div>
         </header>
@@ -1694,6 +1684,10 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
         {/* ============================================================== */}
         {/* TAB 7.6: «برمجة الموقع» — GEMINI SITE AGENT (OWNER ONLY)        */}
         {/* ============================================================== */}
+        {effectiveTab === 'identity' && (
+          <AdminIdentitySection pageTitle={customAdminLabel('identity', 'الهوية البصرية')} />
+        )}
+
         {effectiveTab === 'dev' && isSuperAdmin && (
           <AdminDevAgentSection
             pageTitle={customAdminLabel('dev', 'برمجة الموقع')}
@@ -1706,10 +1700,8 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
         {/* TAB 8: PERSONAL ACCOUNT SETTINGS (OWNER & ALL STAFF)           */}
         {/* ============================================================== */}
         {effectiveTab === 'account' && (
-          <MyAccountSection
-            session={session}
+          <AccountSettings
             pageTitle={site.adminTabLabels?.account?.trim() || undefined}
-            onRefresh={onRefresh}
             onLogout={onLogout}
             showToast={showToast}
           />

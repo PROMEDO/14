@@ -84,6 +84,7 @@ const VALID_DASHBOARD_TABS_SERVER = new Set([
   'telegram',
   'settings',
   'set',
+  'account',
 ]);
 
 const VALID_ADMIN_TABS_SERVER = new Set([
@@ -105,6 +106,7 @@ const VALID_ADMIN_TABS_SERVER = new Set([
   'db',
   'dev',
   'account',
+  'identity',
 ]);
 
 const MCP_TOOLS_CATALOG = [
@@ -284,7 +286,7 @@ function canServerSessionAccessAdminTab(req: Request, rawTab: string): boolean {
   }
   if (clean === 'reports') return perms.canViewReports !== false;
   if (clean === 'settings') return Boolean(perms.canManageSettings);
-  if (clean === 'account') return true;
+  if (clean === 'account' || clean === 'identity') return true;
   return false;
 }
 

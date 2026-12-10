@@ -29,6 +29,7 @@ import {
   X,
 } from 'lucide-react';
 import { AppLogo } from '../../components/AppLogo';
+import { SidebarAccountRow } from '../../components/account/SidebarAccountRow';
 import { AjaxConfirmModal } from '../../components/AjaxConfirmModal';
 import { OrderArrivalPopup } from '../../components/OrderArrivalPopup';
 import { PauseVisibilityModal } from '../../components/PauseVisibilityModal';
@@ -68,6 +69,7 @@ const BranchesPage = lazy(() => import('./BranchesPage').then((m) => ({ default:
 const OrdersPage = lazy(() => import('./OrdersPage').then((m) => ({ default: m.OrdersPage })));
 const QrPage = lazy(() => import('./QrPage').then((m) => ({ default: m.QrPage })));
 const SettingsPage = lazy(() => import('./SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const AccountSettings = lazy(() => import('../../components/account/AccountSettings'));
 
 const TAB_PREFETCHERS: Partial<Record<DashboardTab, () => Promise<unknown>>> = {
   home: () => import('./HomePage'),
@@ -265,6 +267,8 @@ const DashboardShell: React.FC = () => {
   const activeNavTab = navTabs.find((t) => t.id === activeTab);
   const activeTabTitle = activeNavTab
     ? customTabLabel(activeNavTab.id, activeNavTab.label)
+    : activeTab === 'account'
+    ? 'حسابي'
     : terms.isStore
     ? 'لوحة تحكم المتجر'
     : 'لوحة التحكم';
@@ -537,6 +541,18 @@ const DashboardShell: React.FC = () => {
           <span>احصل على مساعدة</span>
         </a>
 
+        <SidebarAccountRow
+          href={getTabHref('account')}
+          active={activeTab === 'account'}
+          fallbackName={session.name}
+          fallbackSub={session.email || session.phone}
+          onOpen={() => {
+            if (closeDrawer) setDrawerOpen(false);
+            setActiveTab('account');
+            setIsItemEditorOpen(false);
+          }}
+        />
+
         <button
           type="button"
           className="sb-footer-item is-danger"
@@ -807,6 +823,9 @@ const DashboardShell: React.FC = () => {
             {activeTab === 'addons' && <AddonsPage />}
             {activeTab === 'qr' && <QrPage />}
             {activeTab === 'set' && <SettingsPage />}
+            {activeTab === 'account' && (
+              <AccountSettings onLogout={onLogout} showToast={showToast} supportHref={supportWaHref} />
+            )}
           </motion.div>
         </Suspense>
 

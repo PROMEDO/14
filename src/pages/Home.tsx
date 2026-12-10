@@ -1163,9 +1163,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <motion.a
                   href={heroCtaHref}
                   className="mp-magic-create-btn hero-cta-btn"
-                  whileHover={prefersReducedMotion ? undefined : { y: -2, scale: 1.015 }}
-                  whileTap={prefersReducedMotion ? undefined : { scale: 0.985 }}
-                  transition={{ duration: 0.38, ease: [0.16, 1, 0.3, 1] }}
+                  whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
+                  transition={{ duration: 0.12, ease: [0.2, 0.8, 0.2, 1] }}
                   onClick={(e) => {
                     if (isModifiedLinkEvent(e)) return;
                     e.preventDefault();
@@ -1176,10 +1175,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     }
                   }}
                   style={{
-                    fontSize: '16.5px',
-                    padding: '15px 34px',
-                    fontWeight: 900,
-                    borderRadius: '9999px',
+                    fontSize: '16px',
+                    padding: '14px 30px',
+                    fontWeight: 800,
                     display: 'inline-flex',
                     alignItems: 'center',
                     gap: '9px',
@@ -1188,17 +1186,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     textDecoration: 'none',
                   }}
                 >
-                  {isRtl ? (
-                    <>
-                      <span>{heroCtaText}</span>
-                      <Sparkles size={18} className="mp-magic-sparkle" />
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles size={18} className="mp-magic-sparkle" />
-                      <span>{heroCtaText}</span>
-                    </>
-                  )}
+                  <span>{heroCtaText}</span>
                 </motion.a>
               </motion.div>
             )}

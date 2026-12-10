@@ -1,0 +1,926 @@
+/* ============================================================================
+   Menu Plus — الهوية البصرية (Visual Identity)
+   ----------------------------------------------------------------------------
+   The ONE file that decides how the platform looks: colours, type, spacing,
+   corner radii, shadows, motion, buttons, fields, chips, sidebars and the
+   page backdrop. The admin page «الهوية البصرية» reads its values live from
+   here, so changing a token below changes the platform and that page together.
+
+   Loaded after platform-style.css (see src/main.tsx).
+
+   Scope: the platform only — home page, sign-in/sign-up, onboarding, the
+   admin panel and the restaurant dashboard. Public restaurant menus (.pm-page)
+   keep the colours and shapes each restaurant chose.
+
+   Principles
+   1. One brand colour, used the same way everywhere. No gradients, no glow.
+   2. Calm surfaces: light grid, light glass, soft hairline borders.
+   3. One radius per role: fields & buttons 12 · cards 16 · panels 20 · sheets 24.
+   4. One type family (Zain) on a short scale: 12 · 13 · 14 · 15 · 17 · 20 · 24 · 30.
+   5. Motion is short and quiet: 120–260 ms, buttons press in to 97%.
+   ============================================================================ */
+
+/* ----------------------------------------------------------------------------
+   1. Tokens — light
+   ---------------------------------------------------------------------------- */
+:root,
+html[data-theme="light"],
+.theme-light,
+[data-home-theme="light"] {
+  /* Brand */
+  --mp-color-brand: #0f766e;
+  --mp-color-brand-hover: #0c6a63;
+  --mp-color-brand-press: #0a5d57;
+  --mp-color-brand-soft: rgba(15, 118, 110, 0.1);
+  --mp-color-brand-text: #0f766e;
+  --mp-color-on-brand: #ffffff;
+
+  /* Neutrals */
+  --mp-color-bg: #f3f6f5;
+  --mp-color-surface: #ffffff;
+  --mp-color-surface-2: #f6f8f7;
+  --mp-color-ink: #0f172a;
+  --mp-color-ink-2: #334155;
+  --mp-color-muted: #64748b;
+  --mp-color-line: rgba(15, 23, 42, 0.08);
+  --mp-color-line-strong: rgba(15, 23, 42, 0.14);
+  --mp-color-grid: rgba(15, 23, 42, 0.045);
+
+  /* Status */
+  --mp-color-success: #059669;
+  --mp-color-success-soft: rgba(5, 150, 105, 0.1);
+  --mp-color-warning: #b45309;
+  --mp-color-warning-soft: rgba(217, 119, 6, 0.12);
+  --mp-color-danger: #dc2626;
+  --mp-color-danger-soft: rgba(220, 38, 38, 0.08);
+  --mp-color-info: #2563eb;
+  --mp-color-info-soft: rgba(37, 99, 235, 0.08);
+
+  /* Glass (light, calm) */
+  --mp-color-glass: rgba(255, 255, 255, 0.78);
+  --mp-color-glass-strong: rgba(255, 255, 255, 0.9);
+  --mp-glass-filter: blur(10px) saturate(1.2);
+
+  /* Type — Zain */
+  --mp-font: "Zain", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  --mp-fs-xs: 12px;
+  --mp-fs-sm: 13px;
+  --mp-fs-md: 14px;
+  --mp-fs-base: 15px;
+  --mp-fs-lg: 17px;
+  --mp-fs-xl: 20px;
+  --mp-fs-2xl: 24px;
+  --mp-fs-3xl: 30px;
+  --mp-fw-regular: 400;
+  --mp-fw-bold: 700;
+  --mp-fw-heavy: 800;
+
+  /* Spacing — 4-point grid */
+  --mp-space-1: 4px;
+  --mp-space-2: 8px;
+  --mp-space-3: 12px;
+  --mp-space-4: 16px;
+  --mp-space-5: 20px;
+  --mp-space-6: 24px;
+  --mp-space-8: 32px;
+  --mp-space-10: 40px;
+
+  /* Radii */
+  --mp-r-xs: 8px;
+  --mp-r-sm: 10px;
+  --mp-r-control: 12px;
+  --mp-r-card: 16px;
+  --mp-r-panel: 20px;
+  --mp-r-modal: 24px;
+  --mp-r-full: 999px;
+
+  /* Sizes */
+  --mp-h-control: 44px;
+  --mp-h-control-sm: 36px;
+
+  /* Shadows — soft, never coloured */
+  --mp-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --mp-shadow-md: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 18px rgba(15, 23, 42, 0.06);
+  --mp-shadow-lg: 0 2px 6px rgba(15, 23, 42, 0.05), 0 18px 40px rgba(15, 23, 42, 0.12);
+  --mp-focus-ring: 0 0 0 3px rgba(15, 118, 110, 0.22);
+
+  /* Motion */
+  --mp-dur-fast: 120ms;
+  --mp-dur-base: 180ms;
+  --mp-dur-slow: 260ms;
+  --mp-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --mp-press-scale: 0.97;
+}
+
+/* ----------------------------------------------------------------------------
+   2. Tokens — dark
+   ---------------------------------------------------------------------------- */
+html[data-theme="dark"],
+.theme-dark,
+[data-home-theme="dark"] {
+  --mp-color-brand: #0f766e;
+  --mp-color-brand-hover: #12857c;
+  --mp-color-brand-press: #0c6a63;
+  --mp-color-brand-soft: rgba(45, 212, 191, 0.12);
+  --mp-color-brand-text: #2dd4bf;
+  --mp-color-on-brand: #ffffff;
+
+  --mp-color-bg: #0b1215;
+  --mp-color-surface: #121a1e;
+  --mp-color-surface-2: #182327;
+  --mp-color-ink: #f1f5f9;
+  --mp-color-ink-2: #cbd5e1;
+  --mp-color-muted: #94a3b8;
+  --mp-color-line: rgba(255, 255, 255, 0.08);
+  --mp-color-line-strong: rgba(255, 255, 255, 0.14);
+  --mp-color-grid: rgba(255, 255, 255, 0.04);
+
+  --mp-color-success: #34d399;
+  --mp-color-success-soft: rgba(52, 211, 153, 0.12);
+  --mp-color-warning: #fbbf24;
+  --mp-color-warning-soft: rgba(251, 191, 36, 0.12);
+  --mp-color-danger: #f87171;
+  --mp-color-danger-soft: rgba(248, 113, 113, 0.12);
+  --mp-color-info: #60a5fa;
+  --mp-color-info-soft: rgba(96, 165, 250, 0.12);
+
+  --mp-color-glass: rgba(18, 26, 30, 0.8);
+  --mp-color-glass-strong: rgba(18, 26, 30, 0.92);
+
+  --mp-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --mp-shadow-md: 0 1px 2px rgba(0, 0, 0, 0.25), 0 8px 22px rgba(0, 0, 0, 0.3);
+  --mp-shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.3), 0 20px 44px rgba(0, 0, 0, 0.45);
+  --mp-focus-ring: 0 0 0 3px rgba(45, 212, 191, 0.25);
+}
+
+/* ----------------------------------------------------------------------------
+   3. Older platform tokens, mapped onto the identity (platform pages only)
+   ---------------------------------------------------------------------------- */
+:root:not([data-theme="dark"]):has(.shell, .home-root, .mp-auth-page, .mp-onboard-shell),
+html[data-theme="light"]:has(.shell, .home-root, .mp-auth-page, .mp-onboard-shell),
+.home-root.theme-light,
+.home-root[data-home-theme="light"],
+[data-home-theme="light"],
+html[data-theme="dark"]:has(.shell, .home-root, .mp-auth-page, .mp-onboard-shell),
+.home-root.theme-dark,
+.home-root[data-home-theme="dark"],
+[data-home-theme="dark"] {
+  --brand: var(--mp-color-brand);
+  --brand-ink: var(--mp-color-brand-text);
+  --on-brand: var(--mp-color-on-brand);
+  --soft: var(--mp-color-brand-soft);
+  --ok: var(--mp-color-success);
+  --bad: var(--mp-color-danger);
+  --warn: var(--mp-color-warning);
+  --bg: var(--mp-color-bg);
+  --surface: var(--mp-color-surface);
+  --panel: var(--mp-color-surface-2);
+  --ink: var(--mp-color-ink);
+  --muted: var(--mp-color-muted);
+  --line: var(--mp-color-line);
+  --sel: var(--mp-color-surface-2);
+
+  --mp-radius-modal: var(--mp-r-modal);
+  --mp-radius-panel: var(--mp-r-panel);
+  --mp-radius-card: var(--mp-r-card);
+  --mp-radius-subcard: var(--mp-r-control);
+  --mp-radius-control: var(--mp-r-control);
+  --mp-radius-badge-sq: var(--mp-r-xs);
+
+  --mp-text-hero: clamp(22px, 3.2vw, 26px);
+  --mp-text-title: var(--mp-fs-lg);
+  --mp-text-row: var(--mp-fs-base);
+  --mp-text-control: var(--mp-fs-md);
+  --mp-text-meta: var(--mp-fs-sm);
+
+  --mp-grid-line: var(--mp-color-grid);
+
+  /* Light, even glass — no rims, no tints */
+  --mp-glass-blur: var(--mp-glass-filter);
+  --mp-glass-sticky-blur: var(--mp-glass-filter);
+  --mp-glass-control-blur: none;
+  --mp-glass-modal-blur: var(--mp-glass-filter);
+  --mp-glass-bg: var(--mp-color-glass);
+  --mp-glass-bg-hover: var(--mp-color-glass-strong);
+  --mp-glass-bg-elevated: var(--mp-color-glass-strong);
+  --mp-glass-rail-bg: var(--mp-color-glass-strong);
+  --mp-glass-subsurface: var(--mp-color-surface);
+  --mp-glass-control: var(--mp-color-surface);
+  --mp-glass-control-hover: var(--mp-color-surface-2);
+  --mp-glass-rim: transparent;
+  --mp-glass-rim-control: transparent;
+  --mp-glass-border: var(--mp-color-line);
+  --mp-glass-border-strong: var(--mp-color-line-strong);
+  --mp-glass-divider: var(--mp-color-line);
+  --mp-glass-shadow: var(--mp-shadow-md);
+  --mp-glass-shadow-hover: var(--mp-shadow-md);
+  --mp-glass-control-shadow: none;
+
+  /* Primary buttons: one solid brand colour */
+  --mp-gel-bg: var(--mp-color-brand);
+  --mp-gel-border: var(--mp-color-brand);
+  --mp-gel-shadow: none;
+
+  --mp-transition-fast: var(--mp-dur-fast) var(--mp-ease);
+  --mp-transition-base: var(--mp-dur-base) var(--mp-ease);
+  --mp-transition-spring: var(--mp-dur-base) var(--mp-ease);
+}
+
+/* ----------------------------------------------------------------------------
+   4. Page backdrop — a light grid on one calm colour (no colour blobs)
+   ---------------------------------------------------------------------------- */
+html[data-theme="light"]:not([data-shell-backdrop="liquid-image"]) .shell::before,
+.home-root.theme-light::before,
+.home-root[data-home-theme="light"]::before,
+.mp-auth-page.theme-light::before,
+.mp-onboard-shell.theme-light::before,
+html[data-theme="dark"]:not([data-shell-backdrop="liquid-image"]) .shell::before,
+.home-root.theme-dark::before,
+.home-root[data-home-theme="dark"]::before,
+.mp-auth-page.theme-dark::before,
+.mp-onboard-shell.theme-dark::before {
+  background-color: var(--mp-color-bg) !important;
+  background-image:
+    linear-gradient(to right, var(--mp-color-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--mp-color-grid) 1px, transparent 1px) !important;
+  background-size: 32px 32px, 32px 32px !important;
+  background-repeat: repeat, repeat !important;
+}
+
+/* ----------------------------------------------------------------------------
+   5. Buttons
+   ---------------------------------------------------------------------------- */
+.mp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--mp-h-control);
+  padding: 0 18px;
+  border-radius: var(--mp-r-control);
+  border: 1px solid transparent;
+  font-family: var(--mp-font);
+  font-size: var(--mp-fs-md);
+  font-weight: var(--mp-fw-bold);
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition:
+    background-color var(--mp-dur-fast) var(--mp-ease),
+    border-color var(--mp-dur-fast) var(--mp-ease),
+    color var(--mp-dur-fast) var(--mp-ease),
+    transform var(--mp-dur-fast) var(--mp-ease);
+}
+
+.mp-btn:active:not(:disabled) {
+  transform: scale(var(--mp-press-scale));
+}
+
+.mp-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--mp-focus-ring);
+}
+
+.mp-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.mp-btn.is-primary {
+  background: var(--mp-color-brand);
+  color: var(--mp-color-on-brand);
+}
+
+.mp-btn.is-primary:hover:not(:disabled) {
+  background: var(--mp-color-brand-hover);
+}
+
+.mp-btn.is-secondary {
+  background: var(--mp-color-surface);
+  border-color: var(--mp-color-line-strong);
+  color: var(--mp-color-ink);
+}
+
+.mp-btn.is-secondary:hover:not(:disabled) {
+  background: var(--mp-color-surface-2);
+}
+
+.mp-btn.is-quiet {
+  background: transparent;
+  color: var(--mp-color-brand-text);
+  padding-inline: 12px;
+}
+
+.mp-btn.is-quiet:hover:not(:disabled) {
+  background: var(--mp-color-brand-soft);
+}
+
+.mp-btn.is-danger {
+  background: var(--mp-color-danger-soft);
+  color: var(--mp-color-danger);
+}
+
+.mp-btn.is-sm {
+  min-height: var(--mp-h-control-sm);
+  padding-inline: 12px;
+  font-size: var(--mp-fs-sm);
+}
+
+.mp-btn.is-block {
+  width: 100%;
+}
+
+/* Existing platform buttons: same shape and feel as .mp-btn */
+.shell .btn:not(.mp-home-tip-btn),
+.home-root .btn,
+.mp-unified-card .btn,
+.mp-auth-page .btn,
+.shell .mp-dash-topbar-btn,
+.shell .mp-jump-btn,
+.shell .mp-order-link-pill,
+.shell .mp-order-status-btn,
+.shell .mp-order-modal-status-btn,
+.shell .mp-od-action-btn,
+.shell .mp-od-status-btn,
+.shell .mp-set2-hours-apply-btn,
+.shell .mp-set2-add-zone-btn,
+.shell .mp-set2-link-action-btn,
+.shell .mp-acc-login-btn,
+.shell .mp-acc-do-btn,
+.shell .mp-tbl-btn,
+.shell .mp-pwa-install-btn,
+.shell .mp-pwa-dismiss-btn,
+.shell .mp-sb-branch-trigger,
+.mp-act-preset-btn,
+.mp-act-primary-cta,
+.mp-act-danger-btn,
+.mp-magic-create-btn,
+.mp-wa-cta-link {
+  border-radius: var(--mp-r-control) !important;
+}
+
+/* Segmented controls and tabs */
+.shell .mp-items-cat-tab,
+.shell .mp-items-count-box,
+.shell .mp-orders-tab,
+.shell .mp-appearance-mode-btn,
+.shell .mp-stats-seg-btn,
+.shell .mp-stats-mini-tab,
+.shell .mp-stats-quick-chip,
+.shell .mp-seg-btn,
+.shell .mp-set2-tab-btn,
+.shell .mp-set2-tab-pill,
+.shell .mp-set2-seg-2-btn,
+.shell .mp-he-tab,
+.shell .mp-he-plan-tab,
+.shell .mp-acc-filter-btn {
+  border-radius: var(--mp-r-sm) !important;
+}
+
+/* Icon-only buttons stay round */
+.shell .mp-od-icon-action,
+.shell .mp-item-icon-btn,
+.shell .mp-order-icon-btn,
+.shell .mp-items-cats-arrow,
+.shell .mp-stats-nav-arrow,
+.shell .mp-theme-icon-btn,
+.shell .mp-he-icon-btn,
+.shell .mp-acc-eye-btn,
+.shell .topbar-icon-btn,
+.shell .hamburger-btn,
+.home-root .hamburger-btn,
+.mp-status-picker-close,
+.mp-addon-modal-close,
+.mp-act-head-btn,
+.mp-act-head-close {
+  border-radius: var(--mp-r-full) !important;
+}
+
+/* Calm hover and press for every button (no lift, no glow) */
+.shell .btn.p:not(.d):hover:not(:disabled),
+.home-root .btn.p:not(.d):hover:not(:disabled),
+.mp-unified-card .btn.p:not(.d):hover:not(:disabled),
+.shell .mp-dash-topbar-btn.is-primary:hover,
+.shell .mp-floating-save-btn:hover:not(:disabled),
+.mp-act-primary-cta:hover {
+  filter: none !important;
+  transform: none !important;
+  box-shadow: none !important;
+  background: var(--mp-color-brand-hover) !important;
+}
+
+.shell .btn:active:not(:disabled),
+.home-root .btn:active:not(:disabled),
+.mp-auth-page .btn:active:not(:disabled),
+.mp-unified-card .btn:active:not(:disabled),
+.shell .mp-dash-topbar-btn:active,
+.shell .mp-floating-save-btn:active:not(:disabled),
+.mp-magic-create-btn:active {
+  transform: scale(var(--mp-press-scale)) !important;
+}
+
+.shell .btn,
+.home-root .btn,
+.mp-auth-page .btn,
+.mp-unified-card .btn,
+.shell .mp-dash-topbar-btn,
+.shell .mp-floating-save-btn {
+  transition:
+    background-color var(--mp-dur-fast) var(--mp-ease),
+    border-color var(--mp-dur-fast) var(--mp-ease),
+    color var(--mp-dur-fast) var(--mp-ease),
+    transform var(--mp-dur-fast) var(--mp-ease) !important;
+}
+
+/* Floating save button: solid, compact, same radius family */
+.shell .mp-floating-save-btn {
+  border-radius: var(--mp-r-card) !important;
+  min-height: 48px;
+  box-shadow: var(--mp-shadow-lg) !important;
+}
+
+/* Topbar action buttons: secondary by default, primary in brand */
+.shell .mp-dash-topbar-btn:not(.is-primary) {
+  background: var(--mp-color-surface) !important;
+  border: 1px solid var(--mp-color-line-strong) !important;
+  box-shadow: none !important;
+  color: var(--mp-color-ink) !important;
+}
+
+/* «أريد إنشاء حساب» and the home hero button: one solid style, no shine */
+.mp-magic-create-btn,
+.mp-magic-create-btn:not(.hero-cta-btn) {
+  background: var(--mp-color-surface) !important;
+  background-image: none !important;
+  color: var(--mp-color-ink) !important;
+  border: 1px solid var(--mp-color-line-strong) !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+
+.mp-magic-create-btn.hero-cta-btn {
+  background: var(--mp-color-brand) !important;
+  color: var(--mp-color-on-brand) !important;
+  border-color: var(--mp-color-brand) !important;
+}
+
+.mp-magic-create-btn::before,
+.mp-magic-create-btn::after,
+.mp-magic-sparkle {
+  display: none !important;
+  animation: none !important;
+}
+
+.mp-magic-create-btn:hover {
+  background: var(--mp-color-surface-2) !important;
+  transform: none !important;
+}
+
+.mp-magic-create-btn.hero-cta-btn:hover {
+  background: var(--mp-color-brand-hover) !important;
+}
+
+/* ----------------------------------------------------------------------------
+   6. Fields
+   ---------------------------------------------------------------------------- */
+.shell input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="file"]):not([type="hidden"]):not([type="submit"]):not([type="button"]):not(.mp-select-search-input):not(.mp-compass-search-input):not(.mp-set2-slug-input):not(.mp-tab-order-input):not(.mp-acct-input),
+.shell select,
+.home-root input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="file"]):not([type="hidden"]):not([type="submit"]):not([type="button"]):not(.mp-select-search-input),
+.home-root select,
+.mp-unified-card input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="file"]):not([type="hidden"]):not([type="submit"]):not([type="button"]):not(.mp-select-search-input),
+.mp-unified-card select {
+  min-height: var(--mp-h-control);
+  border-color: var(--mp-color-line-strong) !important;
+  transition:
+    border-color var(--mp-dur-fast) var(--mp-ease),
+    box-shadow var(--mp-dur-fast) var(--mp-ease) !important;
+}
+
+.shell textarea,
+.home-root textarea,
+.mp-unified-card textarea {
+  border-color: var(--mp-color-line-strong) !important;
+}
+
+.shell input:focus,
+.shell select:focus,
+.shell textarea:focus,
+.home-root input:focus,
+.home-root select:focus,
+.home-root textarea:focus,
+.mp-unified-card input:focus,
+.mp-unified-card textarea:focus {
+  border-color: var(--mp-color-brand) !important;
+  box-shadow: var(--mp-focus-ring) !important;
+}
+
+.mp-acct input:is(.mp-acct-input, #mp-acct-field):focus-visible {
+  box-shadow: none !important;
+}
+
+.shell input::placeholder,
+.shell textarea::placeholder,
+.home-root input::placeholder,
+.mp-auth-page input::placeholder {
+  color: var(--mp-color-muted);
+  opacity: 0.75;
+}
+
+.mp-select-trigger {
+  min-height: var(--mp-h-control);
+  border-color: var(--mp-color-line-strong);
+  background: var(--mp-color-surface);
+  box-shadow: none;
+  font-size: var(--mp-fs-base);
+}
+
+/* iOS-style switch: solid brand when on */
+.shell .ios-switch.on {
+  background: var(--mp-color-brand) !important;
+  border-color: var(--mp-color-brand) !important;
+  box-shadow: none !important;
+}
+
+/* ----------------------------------------------------------------------------
+   7. Chips & badges
+   ---------------------------------------------------------------------------- */
+.mp-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--mp-r-full);
+  background: var(--mp-color-surface-2);
+  border: 1px solid var(--mp-color-line);
+  color: var(--mp-color-ink-2);
+  font-size: var(--mp-fs-xs);
+  font-weight: var(--mp-fw-bold);
+  white-space: nowrap;
+}
+
+.mp-chip.is-brand {
+  background: var(--mp-color-brand-soft);
+  border-color: transparent;
+  color: var(--mp-color-brand-text);
+}
+
+.mp-chip.is-ok {
+  background: var(--mp-color-success-soft);
+  border-color: transparent;
+  color: var(--mp-color-success);
+}
+
+.mp-chip.is-warn {
+  background: var(--mp-color-warning-soft);
+  border-color: transparent;
+  color: var(--mp-color-warning);
+}
+
+.mp-chip.is-danger {
+  background: var(--mp-color-danger-soft);
+  border-color: transparent;
+  color: var(--mp-color-danger);
+}
+
+/* ----------------------------------------------------------------------------
+   8. Sidebar, drawer and topbar
+   ---------------------------------------------------------------------------- */
+html[data-theme] .shell .sb,
+.shell .sb,
+html[data-theme] .drawer-panel,
+.drawer-panel {
+  background: var(--mp-color-glass-strong) !important;
+  border-inline-end: 1px solid var(--mp-color-line) !important;
+  box-shadow: none !important;
+}
+
+.drawer-panel {
+  box-shadow: var(--mp-shadow-lg) !important;
+  border-start-end-radius: var(--mp-r-modal);
+  border-end-end-radius: var(--mp-r-modal);
+}
+
+.shell .sb nav button:not(.sb-footer-item),
+.shell .sb nav a:not(.sb-footer-item),
+.shell .drawer-panel nav button:not(.btn):not(.sb-footer-item),
+.shell .drawer-panel nav a:not(.btn):not(.sb-footer-item),
+.drawer-panel nav a:not(.btn):not(.sb-footer-item) {
+  border-radius: var(--mp-r-sm) !important;
+  padding: 9px 12px !important;
+  min-height: 40px;
+  font-size: var(--mp-fs-base);
+  border: 1px solid transparent !important;
+}
+
+.shell .sb nav button.on,
+.shell .sb nav a.on,
+.shell .drawer-panel nav button:not(.btn).on,
+.shell .drawer-panel nav a:not(.btn).on,
+.drawer-panel nav a:not(.btn).on {
+  background: var(--mp-color-brand-soft) !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: var(--mp-color-brand-text) !important;
+  font-weight: var(--mp-fw-bold);
+}
+
+.sb nav button:not(.sb-footer-item):not(.on):hover,
+.sb nav a:not(.sb-footer-item):not(.on):hover,
+.drawer-panel nav button:not(.btn):not(.sb-footer-item):not(.on):hover,
+.drawer-panel nav a:not(.btn):not(.sb-footer-item):not(.on):hover {
+  transform: none !important;
+  background: var(--mp-color-surface-2) !important;
+}
+
+.sb-footer-item {
+  border-radius: var(--mp-r-sm);
+  min-height: 38px;
+  font-size: var(--mp-fs-md);
+}
+
+.sb-footer-item:hover {
+  background: var(--mp-color-surface-2);
+}
+
+.shell .sb-nav-divider {
+  margin-block: 8px;
+}
+
+html[data-theme] .shell .app-topbar,
+.shell .app-topbar {
+  border-radius: var(--mp-r-panel) !important;
+  background: var(--mp-color-glass-strong) !important;
+  border: 1px solid var(--mp-color-line) !important;
+  box-shadow: var(--mp-shadow-sm) !important;
+}
+
+.home-root .nav {
+  border-radius: var(--mp-r-panel) !important;
+  background: var(--mp-color-glass-strong) !important;
+  border: 1px solid var(--mp-color-line) !important;
+  box-shadow: var(--mp-shadow-sm) !important;
+}
+
+.home-root .nav .links a {
+  border-radius: var(--mp-r-sm);
+}
+
+/* ----------------------------------------------------------------------------
+   9. Cards, modals and lists
+   ---------------------------------------------------------------------------- */
+.shell .card:hover,
+.shell .mp-item-card:hover,
+.shell .mp-order-row:hover,
+.shell .kp:hover,
+.shell .mp-acc-kpi-card:hover {
+  transform: none !important;
+}
+
+html[data-theme] .ajax-box,
+.ajax-box,
+.mp-od-sheet,
+.mp-select-modal-box,
+.mp-status-picker-card,
+html[data-theme] .mp-act-modal-box,
+.mp-act-modal-box,
+html[data-theme] .mp-addon-modal-card,
+.mp-addon-modal-card,
+html[data-theme] .mp-glass-modal,
+.mp-glass-modal {
+  box-shadow: var(--mp-shadow-lg) !important;
+}
+
+/* ----------------------------------------------------------------------------
+   10. Sign-in, sign-up and onboarding
+   ---------------------------------------------------------------------------- */
+.mp-auth-glass-card.mp-auth-card {
+  max-width: 400px;
+  padding: 28px 24px 22px;
+  border-radius: var(--mp-r-modal) !important;
+}
+
+.mp-auth-header {
+  margin-bottom: 20px;
+}
+
+.mp-auth-tagline {
+  font-size: var(--mp-fs-sm);
+}
+
+.mp-auth-title {
+  font-size: var(--mp-fs-2xl);
+  font-weight: var(--mp-fw-heavy);
+  margin-bottom: 4px;
+}
+
+.mp-auth-subtitle {
+  font-size: var(--mp-fs-md);
+  color: var(--mp-color-muted);
+}
+
+.mp-auth-field {
+  margin-bottom: 16px;
+}
+
+.mp-auth-field-label,
+.mp-auth-field-label.is-sm {
+  font-size: var(--mp-fs-sm);
+  font-weight: var(--mp-fw-bold);
+  color: var(--mp-color-ink-2);
+  margin-bottom: 6px;
+}
+
+.mp-auth-country-select,
+.mp-select-trigger.mp-auth-country-select,
+.mp-auth-glass-card .mp-select-trigger.mp-auth-country-select,
+.mp-auth-phone-input,
+html[data-theme] .home-root .mp-auth-glass-card .mp-auth-phone-input {
+  height: var(--mp-h-control) !important;
+  min-height: var(--mp-h-control) !important;
+}
+
+.mp-auth-submit-btn {
+  min-height: var(--mp-h-control);
+  padding: 0 16px;
+  margin-top: 4px;
+  font-size: var(--mp-fs-base);
+}
+
+.mp-auth-or {
+  margin: 16px 0;
+  color: var(--mp-color-muted);
+  font-size: var(--mp-fs-sm);
+}
+
+.mp-auth-secondary-btn {
+  margin-top: 10px;
+}
+
+.mp-auth-footer {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--mp-color-line);
+}
+
+.mp-auth-footer-link {
+  color: var(--mp-color-brand-text);
+  font-weight: var(--mp-fw-bold);
+}
+
+.mp-auth-forgot-badge {
+  border-radius: var(--mp-r-card);
+  background: var(--mp-color-brand-soft);
+  color: var(--mp-color-brand-text);
+}
+
+.mp-auth-forgot-steps {
+  list-style: none;
+  margin: 0 0 18px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mp-auth-forgot-steps li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: var(--mp-fs-md);
+  color: var(--mp-color-ink-2);
+  line-height: 1.6;
+}
+
+.mp-auth-forgot-steps b {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--mp-color-brand-soft);
+  color: var(--mp-color-brand-text);
+  font-size: var(--mp-fs-xs);
+}
+
+.mp-auth-wa-btn,
+.home-root .btn.p.mp-auth-wa-btn,
+html[data-theme] .home-root .btn.p.mp-auth-wa-btn {
+  background: var(--mp-color-surface) !important;
+  color: var(--mp-color-ink) !important;
+  border: 1px solid var(--mp-color-line-strong) !important;
+  box-shadow: none !important;
+}
+
+.mp-auth-wa-btn svg {
+  color: #25d366;
+}
+
+/* Setup progress (sign-up and onboarding) — flat, one colour */
+.mp-setup-progress {
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--mp-color-line);
+}
+
+.mp-setup-progress:not(.is-integrated) {
+  background: var(--mp-color-surface);
+  border: 1px solid var(--mp-color-line);
+  border-radius: var(--mp-r-card);
+}
+
+.mp-setup-title {
+  font-size: var(--mp-fs-md);
+  font-weight: var(--mp-fw-bold);
+  color: var(--mp-color-ink);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-setup-pct {
+  font-size: var(--mp-fs-xs);
+  font-weight: var(--mp-fw-bold);
+  color: var(--mp-color-brand-text);
+  background: var(--mp-color-brand-soft);
+  border-radius: var(--mp-r-full);
+  padding: 3px 10px;
+}
+
+.mp-setup-track {
+  height: 6px;
+  border-radius: var(--mp-r-full);
+  background: var(--mp-color-line);
+  overflow: hidden;
+}
+
+.mp-setup-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--mp-color-brand);
+  transition: width var(--mp-dur-slow) var(--mp-ease);
+}
+
+.mp-setup-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: var(--mp-fw-bold);
+  background: var(--mp-color-surface);
+  color: var(--mp-color-muted);
+  border: 1px solid var(--mp-color-line-strong);
+}
+
+.mp-setup-dot.is-current {
+  background: var(--mp-color-brand);
+  border-color: var(--mp-color-brand);
+  color: var(--mp-color-on-brand);
+}
+
+.mp-setup-dot.is-done {
+  background: var(--mp-color-brand-soft);
+  border-color: transparent;
+  color: var(--mp-color-brand-text);
+}
+
+.mp-setup-label {
+  font-size: var(--mp-fs-xs);
+  color: var(--mp-color-muted);
+}
+
+.mp-setup-label.is-current {
+  color: var(--mp-color-ink);
+  font-weight: var(--mp-fw-bold);
+}
+
+.mp-unified-card .mp-setup-progress.is-integrated {
+  background: transparent;
+}
+
+/* ----------------------------------------------------------------------------
+   11. Motion
+   ---------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  .shell *,
+  .home-root *,
+  .mp-auth-page *,
+  .mp-onboard-shell * {
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+  }
+}
+
+/* ----------------------------------------------------------------------------
+   12. Scrollbars
+   ---------------------------------------------------------------------------- */
+.shell .sb,
+.drawer-panel {
+  scrollbar-width: thin;
+  scrollbar-color: var(--mp-color-line-strong) transparent;
+}

@@ -103,6 +103,7 @@ import {
 } from './server/owner-bootstrap.ts';
 import { createAdminRouter } from './server/admin-routes.ts';
 import { createDevAgentRouter } from './server/dev-agent.ts';
+import { createAccountSelfRouter } from './server/account-self.ts';
 import { getGoogleClientId, verifyGoogleIdToken } from './server/google-auth.ts';
 import {
   flushVisitorAnalytics,
@@ -4324,6 +4325,8 @@ app.get('/api/proxy-image', mediaProxyRateLimiter, async (req, res) => {
 app.use(createAdminRouter());
 // 4.5.1 «برمجة الموقع» — platform-owner Gemini agent (code via GitHub PRs, DB, Hostinger)
 app.use(createDevAgentRouter());
+// 4.5.2 «حسابي»: each signed-in person edits their own name, phone, photo, password and Google link
+app.use(createAccountSelfRouter());
 
 // 4.6. Dynamic subdomain resolution, availability check & admin listing endpoints
 app.use(createSubdomainRouter());
@@ -4895,6 +4898,7 @@ const ADMIN_HOST_TAB_SEGMENTS = new Set([
   'db',
   'dev',
   'account',
+  'identity',
 ]);
 
 /** Clean admin-host path for an old '/admin/<tab>' path: '/admin/home' -> '/', '/admin/partners' -> '/partners'. */

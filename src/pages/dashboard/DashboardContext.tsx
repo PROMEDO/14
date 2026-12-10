@@ -169,7 +169,8 @@ export type DashboardTab =
   | 'branches'
   | 'addons'
   | 'qr'
-  | 'set';
+  | 'set'
+  | 'account';
 
 /** 'home' = the settings main list (phone); desktop shows 'orders' for it. */
 export type SettingsSectionTab = 'home' | 'orders' | 'hours' | 'store' | 'links' | 'telegram';
@@ -298,12 +299,12 @@ export const SixDotDragHandle: React.FC = () => (
 
 export const NAV_TABS = [
   { id: 'home' as const, label: 'الصفحة الرئيسية', Icon: Home },
-  { id: 'stats' as const, label: 'احصائيات احترافية', Icon: BarChart3 },
+  { id: 'stats' as const, label: 'الإحصائيات', Icon: BarChart3 },
   { id: 'cats' as const, label: 'الأقسام', Icon: Tags },
   { id: 'menu' as const, label: 'العناصر', Icon: UtensilsCrossed },
   { id: 'orders' as const, label: 'الطلبات', Icon: ShoppingBag },
   { id: 'appearance' as const, label: 'المظهر', Icon: Palette },
-  { id: 'branches' as const, label: 'عدة أفرع', Icon: GitBranch },
+  { id: 'branches' as const, label: 'الأفرع', Icon: GitBranch },
   { id: 'addons' as const, label: 'الإضافات', Icon: Sparkles },
   { id: 'qr' as const, label: 'كود QR', Icon: QrCode },
   { id: 'set' as const, label: 'الإعدادات', Icon: Settings },
@@ -331,7 +332,7 @@ function resolveTabFromSub(sub?: string): DashboardTab {
   if (sub === 'home' || sub === 'overview') return 'home';
   if (
     sub &&
-    ['home', 'cats', 'menu', 'orders', 'stats', 'appearance', 'branches', 'addons', 'qr', 'set'].includes(sub)
+    ['home', 'cats', 'menu', 'orders', 'stats', 'appearance', 'branches', 'addons', 'qr', 'set', 'account'].includes(sub)
   ) {
     return sub as DashboardTab;
   }

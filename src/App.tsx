@@ -218,6 +218,7 @@ function canClientSessionAccessAdminTab(ses: Session | null | undefined, tab: Ad
     case 'settings':
       return canSettings;
     case 'account':
+    case 'identity':
       return true;
     default:
       return false;
