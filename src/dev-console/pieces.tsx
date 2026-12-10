@@ -567,6 +567,98 @@ const CONNECTIONS = [
   { key: 'hostinger', label: 'Hostinger', Icon: Server },
 ] as const;
 
+interface ModelProbeResult {
+  checkedAt: number;
+  models: string[];
+  rows: { slot: number; cells: { code: string; ms: number }[] }[];
+}
+
+const PROBE_CODE_LABEL: Record<string, string> = {
+  ok: '✓',
+  '503': 'مزدحم',
+  '429': 'رصيد',
+  '404': 'غير متاح',
+  '403': 'مرفوض',
+  '400': 'مرفوض',
+  timeout: 'بطيء',
+};
+
+/** «فحص الموديلات»: one tiny request per key × model, sent from the server. */
+const ModelProbe: React.FC = () => {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<ModelProbeResult | null>(null);
+  const [error, setError] = useState('');
+
+  const run = useCallback(async () => {
+    setBusy(true);
+    setError('');
+    try {
+      setResult(await api<ModelProbeResult>('POST', `${BASE}/model-probe`, {}));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'تعذّر الفحص');
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+
+  return (
+    <div className="dc-modal-section">
+      <div className="dc-modal-row">
+        <span className="dc-modal-label">فحص الموديلات</span>
+        <button type="button" className="dc-btn is-sm" onClick={() => void run()} disabled={busy}>
+          {busy ? <Loader2 size={14} className="dc-spin" /> : <Sparkles size={14} />} {busy ? 'يفحص…' : 'افحص'}
+        </button>
+      </div>
+      <div className="dc-muted dc-modal-sub">
+        يرسل من الخادم طلباً صغيراً جداً بكل مفتاح على كل موديل (بدون إظهار المفاتيح) حتى تعرف أيها يخدمه Google الآن.
+      </div>
+      {error && <div className="dc-conn-line dc-probe-error">{error}</div>}
+      {result && (
+        <>
+          <div className="dc-probe-wrap">
+            <table className="dc-probe">
+              <thead>
+                <tr>
+                  <th>المفتاح</th>
+                  {result.models.map((m, i) => (
+                    <th key={m} title={m}>
+                      {m.replace(/^gemini-/, '')}
+                      {i === 0 ? ' ★' : ''}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {result.rows.map((r) => (
+                  <tr key={r.slot}>
+                    <td>{r.slot ? `#${r.slot}` : 'GEMINI_API_KEY'}</td>
+                    {r.cells.map((c, i) => (
+                      <td key={i} className={c.code === 'ok' ? 'is-ok' : 'is-bad'} title={`${c.code} · ${(c.ms / 1000).toFixed(1)} ث`}>
+                        {PROBE_CODE_LABEL[c.code] || c.code}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+                <tr className="dc-probe-total">
+                  <td>يشتغل</td>
+                  {result.models.map((m, i) => (
+                    <td key={m}>
+                      {result.rows.filter((r) => r.cells[i]?.code === 'ok').length}/{result.rows.length}
+                    </td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div className="dc-muted dc-modal-sub">
+            ★ الموديل الأساسي، والباقي احتياط بالترتيب. «مزدحم» = 503 من Google، «رصيد» = 429 انتهى الرصيد.
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
+
 export const SettingsSheet: React.FC<{
   checks: Record<string, ConnectionCheck> | null;
   checking: boolean;
@@ -629,6 +721,8 @@ export const SettingsSheet: React.FC<{
             })}
           </div>
         </div>
+
+        <ModelProbe />
 
         <div className="dc-modal-section">
           <a className="dc-modal-link" href={adminUrl}>

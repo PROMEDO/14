@@ -1664,6 +1664,57 @@ a {
   overflow-wrap: anywhere;
 }
 
+.dc-probe-error {
+  color: var(--dc-danger);
+}
+
+.dc-probe-wrap {
+  margin-top: 10px;
+  overflow-x: auto;
+  border: 1px solid var(--dc-line);
+  border-radius: 12px;
+}
+
+.dc-probe {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.dc-probe th,
+.dc-probe td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--dc-line);
+}
+
+.dc-probe th {
+  color: var(--dc-muted);
+  font-weight: 600;
+  direction: ltr;
+}
+
+.dc-probe td:first-child {
+  color: var(--dc-muted);
+  direction: ltr;
+}
+
+.dc-probe td.is-ok {
+  color: var(--dc-ok);
+  font-weight: 700;
+}
+
+.dc-probe td.is-bad {
+  color: var(--dc-danger);
+  background: var(--dc-danger-soft);
+}
+
+.dc-probe-total td {
+  border-bottom: 0;
+  font-weight: 700;
+}
+
 .dc-toast {
   position: fixed;
   bottom: calc(24px + env(safe-area-inset-bottom));

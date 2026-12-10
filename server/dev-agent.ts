@@ -23,17 +23,21 @@
  *   HOSTINGER_API_TOKEN        existing token (server/custom-subdomain.ts)
  *   DEV_AGENT_MODEL            optional Gemini model id (default: the one the menu importer uses)
  *   DEV_AGENT_FALLBACK_MODELS  optional comma list tried when the main model is busy (503);
- *                              default gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash; "off" disables
+ *                              default gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash,
+ *                              gemini-3.5-flash-lite; "off" disables
  */
 
 import crypto from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
 import type { Content, FunctionCall, FunctionDeclaration, Part } from '@google/genai';
 import {
+  createGeminiClient,
   executeWithGeminiSequential,
+  geminiSlotNumber,
   getGeminiKeyPoolStatus,
   getGeminiSlotReport,
   getSequentialKeyState,
+  resolveGeminiApiKeyPool,
   type GeminiKeySwitch,
 } from './gemini-client.ts';
 import { HOSTINGER_API_CATALOG } from './hostinger-api-catalog.ts';
@@ -1142,7 +1146,7 @@ function modelId(): string {
  * Listed by models.list for the project's keys on 2026-12-10; while gemini-4-hydrogen and
  * gemini-3.8-flash answered 503, 3.6/3.5 answered, and a tool-call history moved between them fine.
  */
-const DEFAULT_FALLBACK_MODELS = 'gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash';
+const DEFAULT_FALLBACK_MODELS = 'gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash,gemini-3.5-flash-lite';
 /** How long a model that stayed busy through all retries is skipped before trying it again. */
 const BUSY_MODEL_SKIP_MS = 2 * 60_000;
 /** Waits before retrying the same busy model (ms). */
@@ -1157,15 +1161,61 @@ function isModelBusy(err: unknown): boolean {
   return /\b503\b|unavailable|overloaded|high demand/i.test(err instanceof Error ? err.message : String(err || ''));
 }
 
-function modelChain(): string[] {
+/** Main model then fallbacks, in configured order. */
+function configuredModels(): string[] {
   const main = modelId();
   const raw = String(process.env.DEV_AGENT_FALLBACK_MODELS ?? DEFAULT_FALLBACK_MODELS).trim();
   const fallbacks = /^(off|none|0)$/i.test(raw) ? [] : raw.split(/[\s,;]+/).filter(Boolean);
-  const chain = [main, ...fallbacks.filter((m) => m !== main)];
+  return [main, ...fallbacks.filter((m, i, all) => m !== main && all.indexOf(m) === i)];
+}
+
+function modelChain(): string[] {
+  const chain = configuredModels();
   const now = Date.now();
   const ready = chain.filter((m) => (busyModelUntil.get(m) || 0) <= now);
   // Recently-busy models go last rather than being dropped, so there is always something to try.
   return [...ready, ...chain.filter((m) => !ready.includes(m))];
+}
+
+export interface ModelProbeCell {
+  /** 'ok' or Google's HTTP code ('503', '429', '404', …), 'timeout' or 'error'. */
+  code: string;
+  ms: number;
+}
+
+let modelProbeRunning = false;
+
+/**
+ * Sends one tiny request («Reply OK») with every distinct key to every configured model, from this
+ * server, so the owner sees which key/model pairs Google actually serves. Never returns key values,
+ * and does not touch the key/model cooldowns used by real runs.
+ */
+async function probeModels(): Promise<{ models: string[]; rows: { slot: number; cells: ModelProbeCell[] }[] }> {
+  const models = configuredModels();
+  const pool = resolveGeminiApiKeyPool();
+  const probeOne = async (apiKey: string, model: string): Promise<ModelProbeCell> => {
+    const t = Date.now();
+    try {
+      const call = createGeminiClient(apiKey).models.generateContent({ model, contents: 'Reply with OK only.' });
+      const timeout = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('probe-timeout')), 20_000));
+      await Promise.race([call, timeout]);
+      return { code: 'ok', ms: Date.now() - t };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err || '');
+      if (msg === 'probe-timeout') return { code: 'timeout', ms: Date.now() - t };
+      const m = msg.match(/"code"\s*:\s*(\d{3})/) || msg.match(/\b([45]\d\d)\b/);
+      return { code: m ? m[1] : 'error', ms: Date.now() - t };
+    }
+  };
+  // Keys in parallel, models one after another per key (≈ one request per key at a time).
+  const rows = await Promise.all(
+    pool.map(async (entry) => {
+      const cells: ModelProbeCell[] = [];
+      for (const model of models) cells.push(await probeOne(entry.apiKey, model));
+      return { slot: geminiSlotNumber(entry.slot), cells };
+    })
+  );
+  return { models, rows };
 }
 
 async function waitUnlessStopped(ms: number, sessionId: string | null): Promise<void> {
@@ -1822,6 +1872,25 @@ export function createDevAgentRouter() {
 
   router.get('/api/admin/dev-agent/connections', async (_req, res) => {
     res.json({ ok: true, checkedAt: Date.now(), checks: await runConnectionChecks() });
+  });
+
+  // One tiny request per key × model, on demand only (costs about keys × models small requests).
+  router.post('/api/admin/dev-agent/model-probe', async (_req, res) => {
+    if (modelProbeRunning) return res.status(409).json({ ok: false, error: 'فحص الموديلات شغال الآن، انتظر حتى ينتهي' });
+    if (resolveGeminiApiKeyPool().length === 0) return res.status(400).json({ ok: false, error: 'ما في أي مفتاح Gemini مضاف' });
+    modelProbeRunning = true;
+    try {
+      const result = await probeModels();
+      const summary = result.models
+        .map((m, i) => `${m}: ${result.rows.filter((r) => r.cells[i]?.code === 'ok').length}/${result.rows.length}`)
+        .join(', ');
+      console.log(`[DEV-AGENT] model probe — ${summary}`);
+      res.json({ ok: true, checkedAt: Date.now(), ...result });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: errText(err) });
+    } finally {
+      modelProbeRunning = false;
+    }
   });
 
   router.get('/api/admin/dev-agent/sessions', async (_req, res) => {
