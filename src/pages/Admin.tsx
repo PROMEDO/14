@@ -950,7 +950,7 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
       </aside>
 
       {/* Main Content Area */}
-      <main className="mn">
+      <main className={`mn${effectiveTab === 'dev' ? ' is-dev-tab' : ''}`}>
         {/* Topbar: Mobile hamburger only, Active tab title, Home link */}
         <header className="app-topbar">
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
@@ -1036,7 +1036,7 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
         >
         <motion.div
           key={effectiveTab}
-          className="mp-dash-tab-stage"
+          className={`mp-dash-tab-stage${effectiveTab === 'dev' ? ' is-dev-tab' : ''}`}
           {...dashTabMotion(prefersReducedMotion)}
         >
         {/* ============================================================== */}
