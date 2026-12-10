@@ -454,7 +454,14 @@ app.use((req, res, next) => {
 
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=()');
+  // The microphone stays blocked everywhere except «برمجة الموقع» (dev.<domain>), where voice is turned into text.
+  const reqHostname = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+    .split(',')[0]
+    .trim()
+    .split(':')[0]
+    .toLowerCase();
+  const isDevConsoleRequest = reqHostname === `dev.${BASE_DOMAIN}` || reqHostname === 'dev.localhost';
+  res.setHeader('Permissions-Policy', isDevConsoleRequest ? 'camera=(), microphone=(self)' : 'camera=(), microphone=()');
 
   const frameAncestors = isAiStudioPreviewHost
     ? "'self' https://aistudio.google.com https://*.google.com https://*.googleusercontent.com https://*.usercontent.goog"
