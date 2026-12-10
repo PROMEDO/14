@@ -31,8 +31,8 @@ import {
   RefreshCw,
   Headphones,
   Mic,
-  PanelRightClose,
-  PanelRightOpen,
+  PanelLeftClose,
+  PanelLeftOpen,
   Paperclip,
   Plus,
   RotateCcw,
@@ -732,40 +732,42 @@ const ConnectionsPanel: React.FC<{
   onCheck: () => void;
   onClose: () => void;
 }> = ({ checks, checking, checkedAt, onCheck, onClose }) => (
-  <div className="mpd-conn">
-    <div className="mpd-conn-head">
-      <Activity size={16} />
-      <strong>حالة الربط</strong>
-      {checkedAt > 0 && <span className="mpd-muted">آخر فحص {new Date(checkedAt).toLocaleTimeString('ar-IQ-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}</span>}
-      <button type="button" className="mpd-btn" onClick={onCheck} disabled={checking}>
-        {checking ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} افحص الآن
-      </button>
-      <button type="button" className="mpd-icon-btn" onClick={onClose} aria-label="إغلاق">
-        <X size={16} />
-      </button>
-    </div>
-    <div className="mpd-conn-grid">
-      {(['gemini', 'github', 'database', 'hostinger'] as const).map((k) => {
-        const c = checks?.[k];
-        const Icon = CONNECTION_ICONS[k];
-        const state = !c ? 'wait' : c.ok ? 'ok' : 'bad';
-        return (
-          <div key={k} className={`mpd-conn-card is-${state}`}>
-            <div className="mpd-conn-title">
-              <Icon size={16} />
-              <strong>{c?.title || { gemini: 'Gemini', github: 'GitHub', database: 'قاعدة البيانات', hostinger: 'Hostinger' }[k]}</strong>
-              <span className="mpd-conn-dot" />
-              <em>{!c ? (checking ? 'يفحص…' : '—') : c.ok ? 'مربوط' : 'مشكلة'}</em>
-            </div>
-            {c?.lines.map((l, i) => (
-              <div key={i} className="mpd-conn-line">
-                {l}
+  <div className="mpd-conn-overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label="حالة الربط">
+    <div className="mpd-conn" onClick={(e) => e.stopPropagation()}>
+      <div className="mpd-conn-head">
+        <Activity size={16} />
+        <strong>حالة الربط</strong>
+        {checkedAt > 0 && <span className="mpd-muted">آخر فحص {new Date(checkedAt).toLocaleTimeString('ar-IQ-u-nu-latn', { hour: '2-digit', minute: '2-digit' })}</span>}
+        <button type="button" className="mpd-btn" onClick={onCheck} disabled={checking}>
+          {checking ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} افحص الآن
+        </button>
+        <button type="button" className="mpd-icon-btn" onClick={onClose} aria-label="إغلاق">
+          <X size={16} />
+        </button>
+      </div>
+      <div className="mpd-conn-grid">
+        {(['gemini', 'github', 'database', 'hostinger'] as const).map((k) => {
+          const c = checks?.[k];
+          const Icon = CONNECTION_ICONS[k];
+          const state = !c ? 'wait' : c.ok ? 'ok' : 'bad';
+          return (
+            <div key={k} className={`mpd-conn-card is-${state}`}>
+              <div className="mpd-conn-title">
+                <Icon size={16} />
+                <strong>{c?.title || { gemini: 'Gemini', github: 'GitHub', database: 'قاعدة البيانات', hostinger: 'Hostinger' }[k]}</strong>
+                <span className="mpd-conn-dot" />
+                <em>{!c ? (checking ? 'يفحص…' : '—') : c.ok ? 'مربوط' : 'مشكلة'}</em>
               </div>
-            ))}
-            {c && <div className="mpd-conn-ms">{c.ms} ms</div>}
-          </div>
-        );
-      })}
+              {c?.lines.map((l, i) => (
+                <div key={i} className="mpd-conn-line">
+                  {l}
+                </div>
+              ))}
+              {c && <div className="mpd-conn-ms">{c.ms} ms</div>}
+            </div>
+          );
+        })}
+      </div>
     </div>
   </div>
 );
@@ -926,7 +928,7 @@ export const AdminDevAgentSection: React.FC<Props> = ({ pageTitle, showToast }) 
   const [files, setFiles] = useState<PendingFile[]>([]);
   const [sending, setSending] = useState(false);
   const [loadError, setLoadError] = useState('');
-  const [sidebarOpen, setSidebarOpen] = useState(() => (typeof window !== 'undefined' ? window.innerWidth > 900 : true));
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [dragging, setDragging] = useState(false);
   const [speakingId, setSpeakingId] = useState('');
@@ -1415,78 +1417,40 @@ export const AdminDevAgentSection: React.FC<Props> = ({ pageTitle, showToast }) 
 
   return (
     <div className={`mpd ${sidebarOpen ? 'has-sidebar' : ''}`} dir="rtl">
-      {/* ---------------- Sidebar ---------------- */}
-      <aside className="mpd-side">
-        <div className="mpd-side-top">
-          <button type="button" className="mpd-new" onClick={newChat}>
-            <Plus size={16} /> محادثة جديدة
-          </button>
-          <button type="button" className="mpd-icon-btn" onClick={() => setSidebarOpen(false)} title="إخفاء القائمة">
-            <PanelRightClose size={17} />
-          </button>
-        </div>
-        <label className="mpd-search">
-          <Search size={14} />
-          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="ابحث في المحادثات" />
-        </label>
-        <div className="mpd-side-list">
-          {groupedSessions.length === 0 && <div className="mpd-muted mpd-pad">لا توجد محادثات</div>}
-          {groupedSessions.map((g) => (
-            <div key={g.label} className="mpd-side-group">
-              <div className="mpd-side-label">{g.label}</div>
-              {g.items.map((s) => (
-                <div key={s.id} className={`mpd-side-item ${current?.id === s.id ? 'is-active' : ''}`}>
-                  <button type="button" onClick={() => void openSession(s.id)} title={s.title}>
-                    {s.title}
-                  </button>
-                  <button type="button" className="mpd-side-del" aria-label="حذف المحادثة" onClick={() => void removeSession(s.id)}>
-                    <Trash2 size={13} />
-                  </button>
-                </div>
-              ))}
-            </div>
-          ))}
-        </div>
-        <button type="button" className="mpd-side-foot" onClick={() => setConnOpen(true)} title="حالة الربط">
-          {(['gemini', 'github', 'database', 'hostinger'] as const).map((k) => {
-            const c = checks?.[k];
-            const label = { gemini: 'Gemini', github: 'GitHub', database: 'قاعدة البيانات', hostinger: 'Hostinger' }[k];
-            return (
-              <span key={k} className={!c ? 'is-wait' : c.ok ? 'is-on' : 'is-off'}>
-                <i />
-                {label}
-              </span>
-            );
-          })}
-        </button>
-      </aside>
-      {sidebarOpen && <div className="mpd-scrim" onClick={() => setSidebarOpen(false)} />}
-
-      {/* ---------------- Main ---------------- */}
+      {/* ---------------- Main (Full workspace width) ---------------- */}
       <section className="mpd-main">
         <header className="mpd-top">
-          {!sidebarOpen && (
-            <button type="button" className="mpd-icon-btn" onClick={() => setSidebarOpen(true)} title="المحادثات">
-              <PanelRightOpen size={17} />
+          <div className="mpd-top-start">
+            <div className="mpd-top-title">
+              <strong>{current?.title && !isEmpty ? current.title : pageTitle || 'برمجة الموقع'}</strong>
+            </div>
+            <button type="button" className="mpd-top-new" onClick={newChat} title="بدء محادثة جديدة">
+              <Plus size={15} />
+              <span>محادثة جديدة</span>
             </button>
-          )}
-          <div className="mpd-top-title">
-            <strong>{current?.title && !isEmpty ? current.title : pageTitle || 'برمجة الموقع'}</strong>
           </div>
-          <button
-            type="button"
-            className={`mpd-conn-pill ${!checks ? 'is-wait' : connBad ? 'is-bad' : 'is-ok'}`}
-            onClick={() => setConnOpen((v) => !v)}
-            title="حالة الربط مع Gemini و GitHub وقاعدة البيانات و Hostinger"
-          >
-            {checking ? <Loader2 size={13} className="animate-spin" /> : <Activity size={13} />}
-            {!checks ? 'يفحص الربط…' : connBad ? `${connBad} مشكلة في الربط` : 'كل شيء مربوط'}
-          </button>
-          {!sidebarOpen && (
-            <button type="button" className="mpd-icon-btn" onClick={newChat} title="محادثة جديدة">
-              <Plus size={17} />
+          <div className="mpd-top-end">
+            <button
+              type="button"
+              className={`mpd-conn-pill ${!checks ? 'is-wait' : connBad ? 'is-bad' : 'is-ok'}`}
+              onClick={() => setConnOpen((v) => !v)}
+              title="حالة الربط مع Gemini و GitHub وقاعدة البيانات و Hostinger"
+            >
+              {checking ? <Loader2 size={13} className="animate-spin" /> : <Activity size={13} />}
+              <span>{!checks ? 'يفحص الربط…' : connBad ? `${connBad} مشكلة في الربط` : 'كل شيء مربوط'}</span>
             </button>
-          )}
+            <button
+              type="button"
+              className={`mpd-side-toggle ${sidebarOpen ? 'is-open' : ''}`}
+              onClick={() => setSidebarOpen((v) => !v)}
+              title={sidebarOpen ? 'إغلاق قائمة المحادثات' : 'فتح قائمة المحادثات'}
+              aria-expanded={sidebarOpen}
+            >
+              {sidebarOpen ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
+              <span>المحادثات</span>
+              {sessions.length > 0 && <em>{sessions.length}</em>}
+            </button>
+          </div>
         </header>
 
         {connOpen && <ConnectionsPanel checks={checks} checking={checking} checkedAt={checkedAt} onCheck={() => void runChecks()} onClose={() => setConnOpen(false)} />}
@@ -1670,6 +1634,54 @@ export const AdminDevAgentSection: React.FC<Props> = ({ pageTitle, showToast }) 
           </>
         )}
       </section>
+
+      {sidebarOpen && <div className="mpd-scrim" onClick={() => setSidebarOpen(false)} />}
+
+      {/* ---------------- Left Sidebar (Collapsible Conversations) ---------------- */}
+      <aside className="mpd-side" aria-label="قائمة المحادثات">
+        <div className="mpd-side-top">
+          <button type="button" className="mpd-new" onClick={newChat}>
+            <Plus size={16} /> محادثة جديدة
+          </button>
+          <button type="button" className="mpd-icon-btn" onClick={() => setSidebarOpen(false)} title="إغلاق القائمة" aria-label="إغلاق القائمة">
+            <X size={17} />
+          </button>
+        </div>
+        <label className="mpd-search">
+          <Search size={14} />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="ابحث في المحادثات" />
+        </label>
+        <div className="mpd-side-list">
+          {groupedSessions.length === 0 && <div className="mpd-muted mpd-pad">لا توجد محادثات</div>}
+          {groupedSessions.map((g) => (
+            <div key={g.label} className="mpd-side-group">
+              <div className="mpd-side-label">{g.label}</div>
+              {g.items.map((s) => (
+                <div key={s.id} className={`mpd-side-item ${current?.id === s.id ? 'is-active' : ''}`}>
+                  <button type="button" onClick={() => void openSession(s.id)} title={s.title}>
+                    {s.title}
+                  </button>
+                  <button type="button" className="mpd-side-del" aria-label="حذف المحادثة" onClick={() => void removeSession(s.id)}>
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+        <button type="button" className="mpd-side-foot" onClick={() => setConnOpen(true)} title="حالة الربط">
+          {(['gemini', 'github', 'database', 'hostinger'] as const).map((k) => {
+            const c = checks?.[k];
+            const label = { gemini: 'Gemini', github: 'GitHub', database: 'قاعدة البيانات', hostinger: 'Hostinger' }[k];
+            return (
+              <span key={k} className={!c ? 'is-wait' : c.ok ? 'is-on' : 'is-off'}>
+                <i />
+                {label}
+              </span>
+            );
+          })}
+        </button>
+      </aside>
     </div>
   );
 };

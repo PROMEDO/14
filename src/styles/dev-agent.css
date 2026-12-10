@@ -13,30 +13,57 @@
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  height: calc(100dvh - 128px);
-  min-height: 560px;
-  border: 1px solid var(--d-line);
-  border-radius: 22px;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
   overflow: hidden;
-  background: color-mix(in srgb, currentColor 1.5%, transparent);
+  background: var(--c2, #fff);
+  color: var(--on-c2, inherit);
 }
 .mpd.has-sidebar {
-  grid-template-columns: 268px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 296px;
 }
 .mpd button {
   font: inherit;
   color: inherit;
 }
 
-/* ---------------- Sidebar ---------------- */
+/* Full-bleed Admin workspace when «برمجة الموقع» tab is active */
+.mn.is-dev-tab {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  padding: 0 !important;
+  overflow: hidden;
+}
+.mn.is-dev-tab .app-topbar {
+  flex: none;
+  margin: 0 !important;
+  border-radius: 0 !important;
+}
+.mp-dash-tab-stage.is-dev-tab {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+/* ---------------- Sidebar (Left in RTL) ---------------- */
 .mpd-side {
   display: none;
   flex-direction: column;
   gap: 10px;
   min-height: 0;
-  padding: 12px;
-  border-inline-end: 1px solid var(--d-line);
-  background: var(--d-soft);
+  padding: 14px 12px;
+  border-inline-start: 1px solid var(--d-line);
+  background: color-mix(in srgb, currentColor 2.5%, var(--c2, #fff));
 }
 .mpd.has-sidebar .mpd-side {
   display: flex;
@@ -82,18 +109,28 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 0 10px;
-  height: 36px;
-  border-radius: 10px;
-  background: var(--d-soft-2);
+  padding: 0 11px;
+  height: 38px;
+  border: 1px solid var(--d-line);
+  border-radius: 11px;
+  background: var(--c2, #fff);
   color: var(--d-muted);
+  overflow: hidden;
+}
+.mpd-search svg {
+  flex: none;
 }
 .mpd-search input {
   flex: 1;
   min-width: 0;
-  border: 0;
-  outline: none;
-  background: transparent;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
   color: inherit;
   font: inherit;
   font-size: 13px;
@@ -196,23 +233,86 @@
 .mpd-top {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 52px;
-  padding: 0 12px;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 54px;
+  padding: 8px clamp(14px, 2.5vw, 28px);
   border-bottom: 1px solid var(--d-line);
+  background: color-mix(in srgb, currentColor 1.5%, var(--c2, #fff));
+}
+.mpd-top-start,
+.mpd-top-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.mpd-top-start {
+  flex: 1;
+}
+.mpd-top-end {
+  flex: none;
 }
 .mpd-top-title {
-  flex: 1;
   min-width: 0;
-  text-align: center;
+  text-align: start;
 }
 .mpd-top-title strong {
   display: block;
-  font-size: 14.5px;
-  font-weight: 700;
+  font-size: 15px;
+  font-weight: 800;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.mpd-top-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border: 1px solid var(--d-line-strong);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s;
+}
+.mpd-top-new:hover {
+  background: var(--d-soft-2);
+  border-color: var(--d-brand);
+}
+.mpd-side-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--d-line-strong);
+  border-radius: 999px;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.mpd-side-toggle:hover {
+  background: var(--d-soft-2);
+}
+.mpd-side-toggle.is-open {
+  border-color: color-mix(in srgb, var(--d-brand) 45%, transparent);
+  background: color-mix(in srgb, var(--d-brand) 10%, transparent);
+  color: var(--d-brand) !important;
+}
+.mpd-side-toggle em {
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--d-soft-2);
+  font-variant-numeric: tabular-nums;
 }
 
 /* Welcome */
@@ -221,11 +321,11 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 18px;
+  gap: 20px;
   width: 100%;
-  max-width: 760px;
+  max-width: 980px;
   margin: 0 auto;
-  padding: 24px 18px 40px;
+  padding: 28px clamp(16px, 3vw, 40px) 40px;
   overflow-y: auto;
 }
 .mpd-hello {
@@ -298,11 +398,11 @@
 .mpd-thread {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 20px;
   width: 100%;
-  max-width: 780px;
-  margin: 0 auto;
-  padding: 26px 18px 18px;
+  max-width: 100%;
+  margin: 0;
+  padding: 24px clamp(16px, 3vw, 40px) 20px;
 }
 
 .mpd-user {
@@ -311,7 +411,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
-  max-width: 82%;
+  max-width: min(82%, 860px);
 }
 .mpd-user-bubble {
   padding: 10px 15px;
@@ -931,25 +1031,27 @@ b.is-del,
 /* ---------------- Composer ---------------- */
 .mpd-dock {
   width: 100%;
-  max-width: 780px;
-  margin: 0 auto;
-  padding: 6px 18px 12px;
+  max-width: 100%;
+  margin: 0;
+  padding: 8px clamp(16px, 3vw, 40px) 12px;
+  border-top: 1px solid var(--d-line);
+  background: color-mix(in srgb, currentColor 1%, var(--c2, #fff));
 }
 .mpd-composer {
   position: relative;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 10px 10px 8px 12px;
+  padding: 10px 14px 8px;
   border: 1px solid var(--d-line-strong);
-  border-radius: 22px;
-  background: color-mix(in srgb, currentColor 3%, var(--c2, transparent));
-  box-shadow: 0 8px 28px -18px rgba(0, 0, 0, 0.45);
+  border-radius: 20px;
+  background: var(--c2, #fff);
+  box-shadow: 0 6px 24px -16px rgba(0, 0, 0, 0.35);
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 .mpd-composer:focus-within {
   border-color: color-mix(in srgb, var(--d-brand) 55%, transparent);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--d-brand) 12%, transparent), 0 8px 28px -18px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--d-brand) 12%, transparent), 0 6px 24px -16px rgba(0, 0, 0, 0.35);
 }
 .mpd-composer.is-drag {
   border-style: dashed;
@@ -960,13 +1062,16 @@ b.is-del,
 }
 .mpd-composer textarea {
   width: 100%;
-  min-height: 28px;
+  min-height: 36px;
   max-height: 220px;
-  padding: 4px 4px;
-  border: 0;
-  outline: none;
+  margin: 0 !important;
+  padding: 6px 4px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
   resize: none;
-  background: transparent;
+  background: transparent !important;
   color: inherit;
   font: inherit;
   font-size: 15px;
@@ -1436,12 +1541,26 @@ b.is-del,
   color: var(--d-muted) !important;
   background: var(--d-soft-2);
 }
+.mpd-conn-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(3px);
+}
 .mpd-conn {
-  margin: 10px 14px 0;
-  padding: 12px;
-  border-radius: 16px;
-  border: 1px solid var(--d-line);
-  background: var(--d-soft);
+  width: min(740px, 100%);
+  max-height: 85dvh;
+  overflow-y: auto;
+  padding: 16px;
+  border-radius: 18px;
+  border: 1px solid var(--d-line-strong);
+  background: var(--c2, #fff);
+  color: var(--on-c2, inherit);
+  box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.45);
 }
 .mpd-conn-head {
   display: flex;
@@ -1561,25 +1680,33 @@ b.is-del,
   .mpd,
   .mpd.has-sidebar {
     grid-template-columns: minmax(0, 1fr);
-    height: calc(100dvh - 110px);
-    border-radius: 16px;
+    height: 100%;
+    border-radius: 0;
   }
   .mpd.has-sidebar .mpd-side {
     position: absolute;
     inset-block: 0;
-    inset-inline-start: 0;
-    z-index: 3;
-    width: min(300px, 86%);
+    inset-inline-end: 0;
+    z-index: 15;
+    width: min(310px, 86%);
     background: var(--c2, #fff);
     color: var(--on-c2, inherit);
+    border-inline-start: 1px solid var(--d-line);
     box-shadow: 0 0 40px rgba(0, 0, 0, 0.35);
   }
   .mpd.has-sidebar .mpd-scrim {
     display: block;
     position: absolute;
     inset: 0;
-    z-index: 2;
+    z-index: 14;
     background: rgba(0, 0, 0, 0.35);
+  }
+  .mpd-top {
+    padding-inline: 10px;
+  }
+  .mpd-top-new span,
+  .mpd-side-toggle span {
+    display: none;
   }
   .mpd-user {
     max-width: 92%;
