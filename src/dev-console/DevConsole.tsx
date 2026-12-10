@@ -37,6 +37,7 @@ import {
   BASE,
   formatBytes,
   formatDuration,
+  formatTokens,
   guessMime,
   makeThumb,
   MAX_FILE_BYTES,
@@ -47,6 +48,7 @@ import {
   type AgentStatus,
   type ConnectionCheck,
   type PendingFile,
+  type RunUsage,
   type SessionListItem,
 } from './api';
 import { AttachmentChips, Markdown, PlanCard, PrCard, QuestionCard, SettingsSheet, ToolSteps } from './pieces';
@@ -77,6 +79,17 @@ function setChatPath(id: string) {
 function sortSessions(list: SessionListItem[]): SessionListItem[] {
   return [...list].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.updatedAt - a.updatedAt);
 }
+
+/** How much this answer cost on Gemini: requests, tokens sent/received and time. */
+const UsageLine: React.FC<{ usage: RunUsage }> = ({ usage }) => (
+  <span
+    className="dc-usage"
+    title={`أُرسل ${usage.inputTokens} token (منها ${usage.cachedTokens} مخزّنة)، رجع ${usage.outputTokens}، تفكير ${usage.thoughtTokens}`}
+  >
+    {usage.requests} {usage.requests === 1 ? 'طلب' : 'طلبات'} · {formatTokens(usage.inputTokens + usage.outputTokens + usage.thoughtTokens)} token ·{' '}
+    {Math.max(1, Math.round(usage.ms / 1000))} ث
+  </span>
+);
 
 export const DevConsole: React.FC = () => {
   const [status, setStatus] = useState<AgentStatus | null>(null);
@@ -190,22 +203,52 @@ export const DevConsole: React.FC = () => {
 
   // Live polling while Gemini works
   const running = current?.status === 'running';
+  const currentRef = useRef<AgentSessionView | null>(null);
+  currentRef.current = current;
   useEffect(() => {
     if (!current || !running) return undefined;
     let alive = true;
-    const timer = window.setInterval(async () => {
+    let busy = false;
+    const id = current.id;
+    const tick = async () => {
+      // No requests while the tab is hidden or the previous one is still on its way.
+      if (busy || document.hidden) return;
+      busy = true;
       try {
-        const res = await api<{ session: AgentSessionView }>('GET', `${BASE}/sessions/${current.id}`);
+        const known = currentRef.current?.id === id ? currentRef.current.events.length : 0;
+        const res = await api<{ session: AgentSessionView; eventsFrom?: number }>(
+          'GET',
+          `${BASE}/sessions/${id}${known ? `?after=${known}` : ''}`
+        );
         if (!alive) return;
-        setCurrent(res.session);
+        setCurrent((prev) => {
+          if (typeof res.eventsFrom !== 'number' || !prev || prev.id !== id) return res.session;
+          const tail = prev.events.slice(res.eventsFrom);
+          const unchanged =
+            prev.status === res.session.status &&
+            prev.draft === res.session.draft &&
+            prev.stopping === res.session.stopping &&
+            JSON.stringify(tail) === JSON.stringify(res.session.events);
+          if (unchanged) return prev; // nothing new: no redraw
+          // Keep the old event objects so finished messages are not drawn again.
+          return { ...res.session, events: [...prev.events.slice(0, res.eventsFrom), ...res.session.events] };
+        });
         if (res.session.status !== 'running') void loadSessions();
       } catch {
         /* keep polling */
+      } finally {
+        busy = false;
       }
-    }, 700);
+    };
+    const timer = window.setInterval(() => void tick(), 700);
+    const onVisible = () => {
+      if (!document.hidden) void tick();
+    };
+    document.addEventListener('visibilitychange', onVisible);
     return () => {
       alive = false;
       window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
     };
   }, [current?.id, running, loadSessions]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -762,6 +805,7 @@ export const DevConsole: React.FC = () => {
                           <button type="button" onClick={() => copyText(ev.id, ev.text || '')} title="نسخ" aria-label="نسخ">
                             {copiedId === ev.id ? <Check size={15} /> : <Copy size={15} />}
                           </button>
+                          {ev.usage && <UsageLine usage={ev.usage} />}
                         </div>
                       </div>
                     );

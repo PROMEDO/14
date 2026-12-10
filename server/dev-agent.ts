@@ -30,6 +30,7 @@ import type { Content, FunctionCall, FunctionDeclaration, Part } from '@google/g
 import {
   executeWithGeminiSequential,
   getGeminiKeyPoolStatus,
+  getGeminiSlotReport,
   getSequentialKeyState,
   type GeminiKeySwitch,
 } from './gemini-client.ts';
@@ -50,6 +51,8 @@ import { getRecentMysqlErrors } from './db/mysql.ts';
 const SITE_ORIGIN = 'https://menuplus.io';
 const DEFAULT_MODEL = 'gemini-4-hydrogen';
 const MAX_STEPS_PER_RUN = 24;
+/** Lines per code_read_file call: every line read is re-sent to Gemini on each later step of the run. */
+const READ_MAX_LINES = 400;
 const TOOL_OUTPUT_MAX_CHARS = 60_000;
 const SESSION_PREFIX = 'dev_agent_sessions/';
 const BACKUP_PREFIX = 'dev_agent_backups/';
@@ -98,6 +101,17 @@ export interface AgentEvent {
   decision?: 'approved' | 'rejected';
   attachments?: AttachmentMeta[];
   voice?: { durationSec: number; transcript?: string; transcribing?: boolean };
+  /** Gemini usage of the whole run, put on its last reply. */
+  usage?: RunUsage;
+}
+
+export interface RunUsage {
+  requests: number;
+  inputTokens: number;
+  outputTokens: number;
+  thoughtTokens: number;
+  cachedTokens: number;
+  ms: number;
 }
 
 export interface AttachmentMeta {
@@ -470,7 +484,7 @@ const TOOL_DECLARATIONS: FunctionDeclaration[] = [
   {
     name: 'code_read_file',
     description:
-      'يقرأ ملفاً من المستودع مع أرقام الأسطر. للملفات الكبيرة حدّد startLine و endLine (حد أقصى 800 سطر في المرة).',
+      'يقرأ ملفاً من المستودع مع أرقام الأسطر (حد أقصى 400 سطر في المرة). للملفات الكبيرة ابحث أولاً بـ code_search ثم اقرأ المقطع المطلوب فقط بـ startLine و endLine.',
     parametersJsonSchema: S(
       { path: { type: 'string' }, startLine: { type: 'integer' }, endLine: { type: 'integer' } },
       ['path']
@@ -649,7 +663,13 @@ const SYSTEM_PROMPT = `أنت مبرمج منصة «منيو بلس» (menuplus.
 2. إذا كان الطلب غامضاً أو له أكثر من طريقة معقولة أو يحتاج قراراً من المالك (شكل، سلوك، نطاق التعديل) فلا تفتِ من رأسك: اسأله بـ ask_owner بخيارات واضحة، ثم أكمل حسب اختياره.
 3. الأسئلة البسيطة (معلومة، رقم، شرح) أجب عنها مباشرة بدون خطة.
 4. Hostinger: ابحث عن المسار الصحيح بـ hostinger_find_api قبل hostinger_api. أي تعديل على Hostinger ينتظر «نفّذ».
-5. في نهاية العمل اختصر للمالك: ماذا فعلت، وما الذي يحتاج منه (اعتماد تعديل، قرار).`;
+5. في نهاية العمل اختصر للمالك: ماذا فعلت، وما الذي يحتاج منه (اعتماد تعديل، قرار).
+
+توفير الرصيد والسرعة (مهم جداً — كل خطوة تعيد إرسال المحادثة كلها إلى Gemini):
+- اجمع الأدوات المستقلة في نفس الخطوة: استدعِ عدة أدوات معاً في رد واحد بدل خطوة لكل أداة.
+- لا تستدعِ show_plan وحدها أبداً: أرسل تحديث القائمة مع الأداة التالية في نفس الخطوة، أو مع ردك الأخير.
+- ابحث بـ code_search قبل القراءة، واقرأ المقطع المطلوب فقط بدل الملف كاملاً، ولا تقرأ نفس المقطع مرتين.
+- إذا تكفي إجابة مباشرة فلا تستخدم أدوات.`;
 
 // ---------------------------------------------------------------------------
 // Tool execution
@@ -774,7 +794,7 @@ async function runTool(call: FunctionCall): Promise<ToolOutcome> {
       if (!file) throw new Error(`الملف غير موجود: ${path}`);
       const lines = file.content.split('\n');
       const start = Math.max(1, Number(args.startLine) || 1);
-      const end = Math.min(lines.length, Number(args.endLine) || Math.min(lines.length, start + 799), start + 799);
+      const end = Math.min(lines.length, Number(args.endLine) || Math.min(lines.length, start + READ_MAX_LINES - 1), start + READ_MAX_LINES - 1);
       const body = lines
         .slice(start - 1, end)
         .map((l, i) => `${start + i}\t${l}`)
@@ -1025,8 +1045,13 @@ async function runTool(call: FunctionCall): Promise<ToolOutcome> {
 
 const runningSessions = new Set<string>();
 
+/** Sessions being worked on right now: polling reads them from memory instead of MySQL. */
+const liveSessions = new Map<string, AgentSession>();
+
 async function loadSession(id: string): Promise<AgentSession | null> {
   if (!/^[a-z0-9]{6,40}$/.test(id)) return null;
+  const live = liveSessions.get(id);
+  if (live) return live;
   const s = await getInternalStoreItem<AgentSession>(`${SESSION_PREFIX}${id}`, { force: true });
   if (!s) return null;
   if (s.status === 'running' && !runningSessions.has(id) && Date.now() - s.updatedAt > STALE_RUN_MS) {
@@ -1036,28 +1061,53 @@ async function loadSession(id: string): Promise<AgentSession | null> {
   return s;
 }
 
-/** Old tool outputs and old attachments are shortened so the conversation stays small. */
+/** Index of the owner's latest typed message: everything from there on is the current run. */
+function currentRunStart(contents: Content[]): number {
+  for (let i = contents.length - 1; i >= 0; i -= 1) {
+    const c = contents[i];
+    if (c.role === 'user' && (c.parts || []).some((p) => typeof p.text === 'string') && !(c.parts || []).some((p) => p.functionResponse)) {
+      return i;
+    }
+  }
+  return 0;
+}
+
+function shortenResponse(p: Part, limit: number, keep: number): Part {
+  if (!p.functionResponse) return p;
+  const str = JSON.stringify(p.functionResponse.response ?? {});
+  if (str.length <= limit) return p;
+  return {
+    ...p,
+    functionResponse: {
+      ...p.functionResponse,
+      response: { output: `${str.slice(0, keep)}…[نتيجة قديمة مختصرة لتوفير الرصيد — أعد القراءة إذا احتجتها]` },
+    },
+  };
+}
+
+/**
+ * Keeps what Gemini re-reads on every step small:
+ * - earlier runs: tool outputs cut to ~600 chars, attachments older than the last 6 turns dropped;
+ * - current run: the last 6 turns stay whole, older big outputs (> 6000 chars) cut to 1500.
+ */
 function compactContents(contents: Content[]): Content[] {
-  const keepFull = 8;
+  const runStart = currentRunStart(contents);
   const keepFiles = 6;
+  const keepFullInRun = 6;
   return contents.map((c, idx) => {
     if (!c.parts) return c;
-    const oldForFiles = idx < contents.length - keepFiles;
-    if (idx >= contents.length - keepFull && !oldForFiles) return c;
+    const dropFiles = idx < contents.length - keepFiles;
+    const inRun = idx >= runStart;
+    const recent = idx >= contents.length - keepFullInRun;
+    if (recent && !dropFiles) return c;
     return {
       ...c,
       parts: c.parts.map((p) => {
-        if (oldForFiles && p.inlineData) {
+        if (dropFiles && p.inlineData) {
           return { text: `[مرفق سابق (${p.inlineData.mimeType || 'ملف'}) — أُزيل من الذاكرة لتقليل الحجم]` };
         }
-        if (idx >= contents.length - keepFull) return p;
-        if (p.functionResponse) {
-          const str = JSON.stringify(p.functionResponse.response ?? {});
-          if (str.length > 1500) {
-            return { ...p, functionResponse: { ...p.functionResponse, response: { output: `${str.slice(0, 1200)}…[مختصر]` } } };
-          }
-        }
-        return p;
+        if (recent) return p;
+        return inRun ? shortenResponse(p, 6000, 1500) : shortenResponse(p, 800, 600);
       }),
     };
   });
@@ -1127,39 +1177,81 @@ function allKeysFailedMessage(err: unknown): string {
   return raw;
 }
 
-async function callModelStreaming(s: AgentSession): Promise<{ parts: Part[]; finishReason: string }> {
+/**
+ * How much Gemini «thinks» before answering (DEV_AGENT_THINKING: low | medium | high | off; default low).
+ * Thinking tokens are billed and slow every step down. If the model rejects the setting it is
+ * dropped automatically for the rest of the process.
+ */
+let thinkingSettingRejected = false;
+function thinkingConfig(): Record<string, unknown> | null {
+  if (thinkingSettingRejected) return null;
+  const level = String(process.env.DEV_AGENT_THINKING || 'low').trim().toLowerCase();
+  if (level === 'off' || level === 'default' || level === '') return null;
+  if (!['minimal', 'low', 'medium', 'high'].includes(level)) return null;
+  return { thinkingLevel: level.toUpperCase() }; // SDK enum ThinkingLevel: MINIMAL | LOW | MEDIUM | HIGH
+}
+
+interface StepUsage {
+  inputTokens: number;
+  outputTokens: number;
+  thoughtTokens: number;
+  cachedTokens: number;
+}
+
+async function callModelStreaming(s: AgentSession): Promise<{ parts: Part[]; finishReason: string; usage: StepUsage }> {
   const sessionId = s.id;
-  const contents = s.contents;
-  return executeWithGeminiSequential(
-    async (client) => {
-      liveDrafts.set(sessionId, '');
-      const stream = await client.models.generateContentStream({
-        model: modelId(),
-        contents,
-        config: {
-          systemInstruction: SYSTEM_PROMPT,
-          tools: [{ functionDeclarations: TOOL_DECLARATIONS }],
-          temperature: 0.2,
-        },
-      });
-      const parts: Part[] = [];
-      let finishReason = '';
-      for await (const chunk of stream) {
-        if (stopFlags.has(sessionId)) throw new StoppedByOwner('stopped');
-        const cand = chunk.candidates?.[0];
-        for (const p of cand?.content?.parts || []) {
-          parts.push(p);
-          if (typeof p.text === 'string' && !p.thought) liveDrafts.set(sessionId, (liveDrafts.get(sessionId) || '') + p.text);
+  const contents = compactContents(s.contents);
+  const attempt = (useThinking: boolean) =>
+    executeWithGeminiSequential(
+      async (client) => {
+        liveDrafts.set(sessionId, '');
+        const thinking = useThinking ? thinkingConfig() : null;
+        const stream = await client.models.generateContentStream({
+          model: modelId(),
+          contents,
+          config: {
+            systemInstruction: SYSTEM_PROMPT,
+            tools: [{ functionDeclarations: TOOL_DECLARATIONS }],
+            temperature: 0.2,
+            ...(thinking ? { thinkingConfig: thinking } : {}),
+          },
+        });
+        const parts: Part[] = [];
+        let finishReason = '';
+        const usage: StepUsage = { inputTokens: 0, outputTokens: 0, thoughtTokens: 0, cachedTokens: 0 };
+        for await (const chunk of stream) {
+          if (stopFlags.has(sessionId)) throw new StoppedByOwner('stopped');
+          const cand = chunk.candidates?.[0];
+          for (const p of cand?.content?.parts || []) {
+            parts.push(p);
+            if (typeof p.text === 'string' && !p.thought) liveDrafts.set(sessionId, (liveDrafts.get(sessionId) || '') + p.text);
+          }
+          if (cand?.finishReason) finishReason = String(cand.finishReason);
+          const u = chunk.usageMetadata;
+          if (u) {
+            usage.inputTokens = u.promptTokenCount ?? usage.inputTokens;
+            usage.outputTokens = u.candidatesTokenCount ?? usage.outputTokens;
+            usage.thoughtTokens = u.thoughtsTokenCount ?? usage.thoughtTokens;
+            usage.cachedTokens = u.cachedContentTokenCount ?? usage.cachedTokens;
+          }
         }
-        if (cand?.finishReason) finishReason = String(cand.finishReason);
+        return { parts: mergeTextParts(parts), finishReason, usage };
+      },
+      {
+        shouldAbortOnError: (err) => err instanceof StoppedByOwner,
+        onSwitch: (info) => announceKeySwitch(s, info),
       }
-      return { parts: mergeTextParts(parts), finishReason };
-    },
-    {
-      shouldAbortOnError: (err) => err instanceof StoppedByOwner,
-      onSwitch: (info) => announceKeySwitch(s, info),
+    );
+  try {
+    return await attempt(true);
+  } catch (err) {
+    if (!(err instanceof StoppedByOwner) && thinkingConfig() && /thinking/i.test(errText(err)) && /400|invalid|not supported|unknown/i.test(errText(err))) {
+      thinkingSettingRejected = true;
+      console.warn('[DEV-AGENT] model rejected thinkingConfig; continuing without it');
+      return attempt(false);
     }
-  );
+    throw err;
+  }
 }
 
 const TRANSCRIBE_PROMPT =
@@ -1347,6 +1439,23 @@ async function runLoop(s: AgentSession, opts?: { locked?: boolean }): Promise<vo
   }
   s.status = 'running';
   s.error = undefined;
+  liveSessions.set(s.id, s);
+  const runFirstEvent = s.events.length;
+  const runStarted = Date.now();
+  const usage: RunUsage = { requests: 0, inputTokens: 0, outputTokens: 0, thoughtTokens: 0, cachedTokens: 0, ms: 0 };
+  const stampUsage = () => {
+    if (!usage.requests) return;
+    usage.ms = Date.now() - runStarted;
+    for (let i = s.events.length - 1; i >= runFirstEvent; i -= 1) {
+      if (s.events[i].kind === 'assistant') {
+        s.events[i].usage = { ...usage };
+        break;
+      }
+    }
+    console.log(
+      `[DEV-AGENT] run ${s.id}: ${usage.requests} requests, in ${usage.inputTokens} (cached ${usage.cachedTokens}), out ${usage.outputTokens}, thoughts ${usage.thoughtTokens}, ${usage.ms}ms`
+    );
+  };
   await saveSession(s);
   try {
     for (let step = 0; step < MAX_STEPS_PER_RUN; step += 1) {
@@ -1368,6 +1477,11 @@ async function runLoop(s: AgentSession, opts?: { locked?: boolean }): Promise<vo
 
       const response = await callModelStreaming(s);
       liveDrafts.delete(s.id);
+      usage.requests += 1;
+      usage.inputTokens += response.usage.inputTokens;
+      usage.outputTokens += response.usage.outputTokens;
+      usage.thoughtTokens += response.usage.thoughtTokens;
+      usage.cachedTokens += response.usage.cachedTokens;
       if (response.parts.length === 0) {
         throw new Error(`لم يرجع Gemini رداً (${response.finishReason || 'رد فارغ'})`);
       }
@@ -1382,6 +1496,7 @@ async function runLoop(s: AgentSession, opts?: { locked?: boolean }): Promise<vo
       const calls = response.parts.filter((p) => p.functionCall).map((p) => p.functionCall!);
       if (calls.length === 0) {
         s.status = 'idle';
+        stampUsage();
         await saveSession(s);
         return;
       }
@@ -1391,6 +1506,7 @@ async function runLoop(s: AgentSession, opts?: { locked?: boolean }): Promise<vo
     }
     pushEvent(s, { kind: 'system', text: `توقفت بعد ${MAX_STEPS_PER_RUN} خطوة. اكتب «أكمل» للمتابعة.` });
     s.status = 'idle';
+    stampUsage();
     await saveSession(s);
   } catch (err) {
     if (err instanceof StoppedByOwner) {
@@ -1409,8 +1525,10 @@ async function runLoop(s: AgentSession, opts?: { locked?: boolean }): Promise<vo
       s.error = allKeysFailedMessage(err);
       pushEvent(s, { kind: 'error', text: s.error });
     }
+    stampUsage();
     await saveSession(s).catch(() => {});
   } finally {
+    liveSessions.delete(s.id);
     runningSessions.delete(s.id);
     liveDrafts.delete(s.id);
     stopFlags.delete(s.id);
@@ -1531,10 +1649,16 @@ async function runConnectionChecks(): Promise<Record<string, ConnectionCheck>> {
       if (!st.total) return { ok: false, lines: ['لا توجد مفاتيح (GEMINI_API_KEYS1 … 20)'] };
       const model = await executeWithGeminiSequential((client) => client.models.get({ model: modelId() }));
       const after = getSequentialKeyState();
+      const report = getGeminiSlotReport();
+      const dups = report.slots.filter((x) => x.state === 'duplicate');
+      const blanks = report.slots.filter((x) => x.state === 'empty');
       return {
         ok: true,
         lines: [
           `يعمل الآن على المفتاح رقم ${after.activeNumber} من ${after.total}`,
+          `خانات معبّأة: ${report.filled} — مفاتيح مختلفة: ${report.distinct}${report.plainKeyExtra ? ' + مفتاح GEMINI_API_KEY' : ''}`,
+          ...dups.map((x) => `الخانة GEMINI_API_KEYS${x.number} فيها نفس مفتاح الخانة ${x.duplicateOf} (ينحسب مرة وحدة)`),
+          ...(blanks.length ? [`خانات فارغة: ${blanks.map((x) => x.number).join('، ')}`] : []),
           after.cooling.length ? `مفاتيح انتهى رصيدها مؤقتاً: ${after.cooling.join('، ')}` : 'كل المفاتيح متاحة',
           `النموذج: ${String((model as { displayName?: string })?.displayName || modelId())}`,
         ],
@@ -1640,6 +1764,14 @@ export function createDevAgentRouter() {
   router.get('/api/admin/dev-agent/sessions/:id', async (req, res) => {
     const s = await loadSession(String(req.params.id));
     if (!s) return res.status(404).json({ ok: false, error: 'المحادثة غير موجودة' });
+    // While polling, the page sends how many events it already has: only the tail is sent back
+    // (the last 3 again, in case one of them changed), instead of the whole chat every 0.7 s.
+    const after = Number(req.query.after);
+    if (Number.isInteger(after) && after > 0 && after <= s.events.length) {
+      const from = Math.max(0, after - 3);
+      const full = publicSession(s);
+      return res.json({ ok: true, session: { ...full, events: s.events.slice(from) }, eventsFrom: from, eventsTotal: s.events.length });
+    }
     return res.json({ ok: true, session: publicSession(s) });
   });
 

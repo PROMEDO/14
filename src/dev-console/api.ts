@@ -54,6 +54,22 @@ export interface AgentEvent {
   decision?: 'approved' | 'rejected';
   attachments?: AttachmentMeta[];
   voice?: { durationSec: number; transcript?: string; transcribing?: boolean };
+  usage?: RunUsage;
+}
+
+/** Gemini usage of one answer (all its steps together). */
+export interface RunUsage {
+  requests: number;
+  inputTokens: number;
+  outputTokens: number;
+  thoughtTokens: number;
+  cachedTokens: number;
+  ms: number;
+}
+
+export function formatTokens(n: number): string {
+  if (n < 1000) return String(n);
+  return `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)} ألف`;
 }
 
 export interface AgentSessionView {

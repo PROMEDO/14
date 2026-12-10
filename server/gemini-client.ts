@@ -66,6 +66,44 @@ export function resolveGeminiApiKeyPool(): ResolvedGeminiKey[] {
   return pool;
 }
 
+export interface GeminiSlotReport {
+  /** 1 … 20 */
+  number: number;
+  /** ok: a distinct key; empty: the variable is missing or blank; duplicate: same key as an earlier slot. */
+  state: 'ok' | 'empty' | 'duplicate';
+  duplicateOf?: number;
+}
+
+/**
+ * Per-slot view of GEMINI_API_KEYS1…20 for the owner (never exposes key values): which slots are
+ * filled, which are blank, and which repeat a key already set in an earlier slot (counted once).
+ */
+export function getGeminiSlotReport(): { slots: GeminiSlotReport[]; filled: number; distinct: number; plainKeyExtra: boolean } {
+  const firstSlotOfKey = new Map<string, number>();
+  const slots: GeminiSlotReport[] = [];
+  GEMINI_API_KEY_SLOTS.forEach((slot, i) => {
+    const number = i + 1;
+    const values = parseKeySlotValues(process.env[slot]);
+    if (values.length === 0) {
+      slots.push({ number, state: 'empty' });
+      return;
+    }
+    const dupOf = values.map((v) => firstSlotOfKey.get(v)).find((n) => n !== undefined);
+    const fresh = values.filter((v) => !firstSlotOfKey.has(v));
+    for (const v of fresh) firstSlotOfKey.set(v, number);
+    slots.push(fresh.length === 0 && dupOf !== undefined ? { number, state: 'duplicate', duplicateOf: dupOf } : { number, state: 'ok' });
+  });
+  const lastUsed = Math.max(0, ...slots.filter((s) => s.state !== 'empty').map((s) => s.number));
+  // GEMINI_API_KEY (no number) also joins the pool when it holds a key not already in a slot.
+  const plainKeyExtra = parseKeySlotValues(process.env.GEMINI_API_KEY).some((v) => !firstSlotOfKey.has(v));
+  return {
+    slots: slots.slice(0, lastUsed),
+    filled: slots.filter((s) => s.state !== 'empty').length,
+    distinct: firstSlotOfKey.size,
+    plainKeyExtra,
+  };
+}
+
 export function getGeminiKeyPoolStatus(): {
   configured: boolean;
   totalKeys: number;

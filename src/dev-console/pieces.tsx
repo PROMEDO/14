@@ -97,7 +97,7 @@ const CodeBlock: React.FC<{ code: string; lang: string }> = ({ code, lang }) => 
 
 const LIST_RE = /^\s*([-*•]|\d+[.)])\s+/;
 
-export function Markdown({ text, live }: { text: string; live?: boolean }) {
+function MarkdownImpl({ text, live }: { text: string; live?: boolean }) {
   const nodes: React.ReactNode[] = [];
   const lines = text.replace(/\r\n/g, '\n').split('\n');
   let i = 0;
@@ -178,6 +178,9 @@ export function Markdown({ text, live }: { text: string; live?: boolean }) {
   );
 }
 
+/** Parsed once per text: finished replies are not re-parsed on every live update. */
+export const Markdown = React.memo(MarkdownImpl);
+
 // ---------------------------------------------------------------------------
 // Work steps — always shown in full
 // ---------------------------------------------------------------------------
@@ -191,7 +194,7 @@ function toolIcon(tool?: string) {
   return Wrench;
 }
 
-export const ToolSteps: React.FC<{ steps: AgentEvent[]; live: boolean }> = ({ steps, live }) => (
+const ToolStepsImpl: React.FC<{ steps: AgentEvent[]; live: boolean }> = ({ steps, live }) => (
   <ol className="dc-steps">
     {steps.map((st, i) => {
       const Icon = toolIcon(st.tool);
@@ -219,6 +222,15 @@ export const ToolSteps: React.FC<{ steps: AgentEvent[]; live: boolean }> = ({ st
       );
     })}
   </ol>
+);
+
+/** Redrawn only when a step is added or changes state. */
+export const ToolSteps = React.memo(
+  ToolStepsImpl,
+  (a, b) =>
+    a.live === b.live &&
+    a.steps.length === b.steps.length &&
+    a.steps.every((st, i) => st === b.steps[i] || (st.id === b.steps[i].id && st.ok === b.steps[i].ok && st.label === b.steps[i].label))
 );
 
 // ---------------------------------------------------------------------------
