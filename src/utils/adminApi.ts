@@ -1193,6 +1193,8 @@ export interface AdminDbOverviewResponse {
   };
   tables: AdminDbTableStat[];
   recentErrors: Array<{ at: number; context: string; message: string }>;
+  /** Idle connections the MySQL server closed since the app started (harmless, not errors). */
+  idleDrops?: { count: number; lastAt: number };
   lastMysqlError?: string;
 }
 

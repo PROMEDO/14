@@ -94,6 +94,14 @@ const MAX_RECENT_ERRORS = 35;
 const recentMysqlErrors: MysqlErrorEvent[] = [];
 const recentQueryTimestamps: number[] = [];
 let totalMysqlQueries = 0;
+/** Idle pooled sockets closed by the MySQL server (no query was running, nothing failed). */
+let idleConnectionDrops = 0;
+let lastIdleConnectionDropAt = 0;
+const IDLE_DROP_CODES = new Set(['ECONNRESET', 'PROTOCOL_CONNECTION_LOST', 'EPIPE', 'ETIMEDOUT']);
+
+export function getIdleConnectionDrops(): { count: number; lastAt: number } {
+  return { count: idleConnectionDrops, lastAt: lastIdleConnectionDropAt };
+}
 let failedMysqlQueries = 0;
 let slowMysqlQueries = 0;
 let totalMysqlQueryMs = 0;
@@ -2467,7 +2475,10 @@ function shouldPreferLoopback(host: string): boolean {
 }
 
 /** Idle pooled connections older than this are closed by the pool itself. */
-const MYSQL_POOL_IDLE_TIMEOUT_MS = 30_000;
+// The MySQL server cuts idle sockets well before 30s (live logs: ECONNRESET on idle
+// connections roughly every minute). Close our idle sockets first; reconnecting over
+// 127.0.0.1 is cheap.
+const MYSQL_POOL_IDLE_TIMEOUT_MS = 5_000;
 
 function buildPoolForConfig(cfg: MysqlResolvedConfig, connectTimeoutMs = 10_000, connectionLimit?: number): Pool {
   const limit = connectionLimit ?? cfg.connectionLimit;
@@ -2498,7 +2509,16 @@ function buildPoolForConfig(cfg: MysqlResolvedConfig, connectTimeoutMs = 10_000,
     console.warn('[MySQL Pool Warning]', formatDetailedMysqlError(err));
   });
   pool.on('connection', (conn) => {
+    // mysql2 emits 'error' on a connection only when no query is running on it, so this is an
+    // idle socket the server closed: the pool drops it and the next query opens a new one.
+    // Count it instead of listing it as a database problem; query failures are recorded elsewhere.
     conn.on('error', (err) => {
+      const code = String((err as { code?: unknown })?.code || '');
+      if (IDLE_DROP_CODES.has(code)) {
+        idleConnectionDrops += 1;
+        lastIdleConnectionDropAt = Date.now();
+        return;
+      }
       recordMysqlErrorEvent('connection', err);
       console.warn('[MySQL Connection Warning]', formatDetailedMysqlError(err));
     });
@@ -3128,6 +3148,7 @@ export async function getAdminDatabaseOverview() {
     metrics,
     tables: tableStats,
     recentErrors: getRecentMysqlErrors(),
+    idleDrops: getIdleConnectionDrops(),
   };
 }
 

@@ -643,6 +643,21 @@ export const AdminDatabaseSection: React.FC<AdminDatabaseSectionProps> = ({
                 <span>أحدث أخطاء قاعدة البيانات والخادم</span>
               </div>
               <div className="mp-framed-box">
+                {overview.idleDrops && overview.idleDrops.count > 0 && (
+                  <div
+                    style={{
+                      fontSize: '12.5px',
+                      color: 'var(--muted)',
+                      padding: '8px 10px',
+                      marginBottom: '8px',
+                      borderRadius: '8px',
+                      border: '1px solid var(--line)',
+                    }}
+                  >
+                    ملاحظة: خادم قاعدة البيانات سكّر {overview.idleDrops.count} اتصال واكف بدون شغل منذ آخر تشغيل
+                    (آخرها {formatTs(overview.idleDrops.lastAt)}). هذا طبيعي ولا يأثر على الطلبات أو الحفظ.
+                  </div>
+                )}
                 {overview.recentErrors.length === 0 ? (
                   <div style={{ fontSize: '13px', color: 'var(--muted)', padding: '6px 0' }}>
                     لا توجد أخطاء مسجلة مؤخراً.
