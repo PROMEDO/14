@@ -951,7 +951,8 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
 
       {/* Main Content Area */}
       <main className={`mn${effectiveTab === 'dev' ? ' is-dev-tab' : ''}`}>
-        {/* Topbar: Mobile hamburger only, Active tab title, Home link */}
+        {/* Topbar: Hidden in «برمجة الموقع» tab so the chat takes the full page */}
+        {effectiveTab !== 'dev' && (
         <header className="app-topbar">
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
             <button
@@ -1026,6 +1027,7 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
             </a>
           </div>
         </header>
+        )}
 
         <Suspense
           fallback={
@@ -1693,7 +1695,11 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
         {/* TAB 7.6: «برمجة الموقع» — GEMINI SITE AGENT (OWNER ONLY)        */}
         {/* ============================================================== */}
         {effectiveTab === 'dev' && isSuperAdmin && (
-          <AdminDevAgentSection pageTitle={customAdminLabel('dev', 'برمجة الموقع')} showToast={showToast} />
+          <AdminDevAgentSection
+            pageTitle={customAdminLabel('dev', 'برمجة الموقع')}
+            showToast={showToast}
+            onOpenAdminDrawer={() => setMobileMenuOpen(true)}
+          />
         )}
 
         {/* ============================================================== */}

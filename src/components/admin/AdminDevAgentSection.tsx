@@ -30,6 +30,7 @@ import {
   CircleDot,
   RefreshCw,
   Headphones,
+  Menu,
   Mic,
   PanelLeftClose,
   PanelLeftOpen,
@@ -911,6 +912,7 @@ function useVoiceRecorder(onDone: (blob: Blob, mimeType: string, durationSec: nu
 interface Props {
   pageTitle?: string;
   showToast: (msg: string) => void;
+  onOpenAdminDrawer?: () => void;
 }
 
 const SUGGESTIONS: Array<{ icon: React.ElementType; text: string }> = [
@@ -920,7 +922,7 @@ const SUGGESTIONS: Array<{ icon: React.ElementType; text: string }> = [
   { icon: Globe, text: 'تحقق من آخر عملية نشر على Hostinger' },
 ];
 
-export const AdminDevAgentSection: React.FC<Props> = ({ pageTitle, showToast }) => {
+export const AdminDevAgentSection: React.FC<Props> = ({ pageTitle, showToast, onOpenAdminDrawer }) => {
   const [status, setStatus] = useState<AgentStatus | null>(null);
   const [sessions, setSessions] = useState<SessionListItem[]>([]);
   const [current, setCurrent] = useState<AgentSessionView | null>(null);
@@ -1318,99 +1320,110 @@ export const AdminDevAgentSection: React.FC<Props> = ({ pageTitle, showToast }) 
         </div>
       )}
 
-      {voice.recording ? (
-        <div className="mpd-recbar">
-          <span className="mpd-rec-dot" />
-          <span className="mpd-rec-time">{formatDuration(voice.elapsed)}</span>
-          <div className="mpd-rec-wave" aria-hidden>
-            {Array.from({ length: 28 }).map((_, i) => (
-              <i key={i} style={{ transform: `scaleY(${0.15 + voice.level * (0.35 + 0.65 * Math.abs(Math.sin(i * 1.7 + voice.elapsed * 6)))})` }} />
-            ))}
-          </div>
-          <span className="mpd-rec-hint">يسجّل… اضغط ↑ للإرسال</span>
-        </div>
-      ) : (
-        <textarea
-          ref={textRef}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onPaste={onPaste}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              if (canSend) void send();
-            }
-          }}
-          placeholder={
-            noGemini
-              ? 'مفاتيح Gemini غير مضافة على الخادم'
-              : awaiting
-                ? 'وافق أو ارفض الإجراء المعلّق أولاً'
-                : awaitingAnswer
-                  ? 'اختر من الأسئلة أعلاه… أو اكتب إجابتك هنا'
-                  : 'اكتب لـ Gemini… أو أرفق صورة، أو سجّل رسالة صوتية'
-          }
-          rows={1}
-          disabled={noGemini || awaiting}
-        />
-      )}
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        hidden
+        accept="image/*,application/pdf,.txt,.md,.csv,.json,.ts,.tsx,.js,.jsx,.css,.html,.sql,.yml,.yaml,.xml,.log"
+        onChange={(e) => {
+          if (e.target.files?.length) void addFiles(e.target.files);
+          e.target.value = '';
+        }}
+      />
 
-      <div className="mpd-composer-bar">
-        <div className="mpd-composer-tools">
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            hidden
-            accept="image/*,application/pdf,.txt,.md,.csv,.json,.ts,.tsx,.js,.jsx,.css,.html,.sql,.yml,.yaml,.xml,.log"
-            onChange={(e) => {
-              if (e.target.files?.length) void addFiles(e.target.files);
-              e.target.value = '';
-            }}
-          />
-          {voice.recording ? (
-            <button type="button" className="mpd-tool-btn" onClick={voice.cancel} title="إلغاء التسجيل">
-              <Trash2 size={17} />
-            </button>
-          ) : (
-            <button type="button" className="mpd-tool-btn" onClick={() => fileInputRef.current?.click()} title="إرفاق ملف أو صورة" disabled={running || awaiting}>
-              <Paperclip size={17} />
-            </button>
-          )}
-          <span className="mpd-model-chip" title="مفتاح Gemini الذي يعمل الآن">
-            <KeyRound size={13} /> {keyState?.total ? `مفتاح ${keyState.activeNumber}/${keyState.total}` : status?.model || 'Gemini'}
-          </span>
-          <button
-            type="button"
-            className={`mpd-tool-btn ${voiceMode ? 'is-on' : ''}`}
-            onClick={toggleVoiceMode}
-            title={voiceMode ? 'وضع المحادثة الصوتية مفعّل: يقرأ كل رد بصوت' : 'تفعيل وضع المحادثة الصوتية (يقرأ الردود بصوت)'}
-          >
-            <Headphones size={16} />
+      {voice.recording ? (
+        <div className="mpd-composer-row is-rec">
+          <button type="button" className="mpd-tool-btn" onClick={voice.cancel} title="إلغاء التسجيل">
+            <Trash2 size={15} />
+          </button>
+          <div className="mpd-recbar">
+            <span className="mpd-rec-dot" />
+            <span className="mpd-rec-time">{formatDuration(voice.elapsed)}</span>
+            <div className="mpd-rec-wave" aria-hidden>
+              {Array.from({ length: 28 }).map((_, i) => (
+                <i key={i} style={{ transform: `scaleY(${0.15 + voice.level * (0.35 + 0.65 * Math.abs(Math.sin(i * 1.7 + voice.elapsed * 6)))})` }} />
+              ))}
+            </div>
+            <span className="mpd-rec-hint">يسجّل… اضغط ↑ للإرسال</span>
+          </div>
+          <button type="button" className="mpd-send is-rec" onClick={voice.stop} title="إرسال التسجيل">
+            <ArrowUp size={16} />
           </button>
         </div>
+      ) : (
+        <div className="mpd-composer-row">
+          <button
+            type="button"
+            className="mpd-tool-btn is-attach"
+            onClick={() => fileInputRef.current?.click()}
+            title="إرفاق ملف أو صورة"
+            disabled={running || awaiting}
+          >
+            <Plus size={17} />
+          </button>
 
-        <div className="mpd-composer-send">
-          {!voice.recording && !running && (
-            <button type="button" className="mpd-tool-btn" onClick={() => void voice.start()} title="تسجيل رسالة صوتية" disabled={noGemini || awaiting || sending}>
-              <Mic size={17} />
-            </button>
-          )}
-          {running ? (
-            <button type="button" className="mpd-send is-stop" onClick={() => void stop()} title="إيقاف" disabled={current?.stopping}>
-              <Square size={13} fill="currentColor" />
-            </button>
-          ) : voice.recording ? (
-            <button type="button" className="mpd-send is-rec" onClick={voice.stop} title="إرسال التسجيل">
-              <ArrowUp size={18} />
-            </button>
-          ) : (
-            <button type="button" className="mpd-send" onClick={() => void send()} disabled={!canSend} title="إرسال">
-              {sending ? <Loader2 size={17} className="animate-spin" /> : <ArrowUp size={18} />}
-            </button>
-          )}
+          <textarea
+            ref={textRef}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onPaste={onPaste}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                e.preventDefault();
+                if (canSend) void send();
+              }
+            }}
+            placeholder={
+              noGemini
+                ? 'مفاتيح Gemini غير مضافة على الخادم'
+                : awaiting
+                  ? 'وافق أو ارفض الإجراء المعلّق أولاً'
+                  : awaitingAnswer
+                    ? 'اختر من الأسئلة أعلاه… أو اكتب إجابتك هنا'
+                    : 'اكتب لـ Gemini… أو أرفق صورة أو ملفاً'
+            }
+            rows={1}
+            disabled={noGemini || awaiting}
+          />
+
+          <div className="mpd-composer-end">
+            <span className="mpd-model-chip" title="مفتاح Gemini الذي يعمل الآن">
+              <KeyRound size={11} /> {keyState?.total ? `${keyState.activeNumber}/${keyState.total}` : status?.model || 'Gemini'}
+            </span>
+            {ttsSupported && (
+              <button
+                type="button"
+                className={`mpd-tool-btn ${voiceMode ? 'is-on' : ''}`}
+                onClick={toggleVoiceMode}
+                title={voiceMode ? 'وضع المحادثة الصوتية مفعّل: يقرأ كل رد بصوت' : 'تفعيل وضع المحادثة الصوتية (يقرأ الردود بصوت)'}
+              >
+                <Headphones size={15} />
+              </button>
+            )}
+            {!running && (
+              <button
+                type="button"
+                className="mpd-tool-btn"
+                onClick={() => void voice.start()}
+                title="تسجيل رسالة صوتية"
+                disabled={noGemini || awaiting || sending}
+              >
+                <Mic size={15} />
+              </button>
+            )}
+            {running ? (
+              <button type="button" className="mpd-send is-stop" onClick={() => void stop()} title="إيقاف" disabled={current?.stopping}>
+                <Square size={12} fill="currentColor" />
+              </button>
+            ) : (
+              <button type="button" className="mpd-send" onClick={() => void send()} disabled={!canSend} title="إرسال">
+                {sending ? <Loader2 size={15} className="animate-spin" /> : <ArrowUp size={16} />}
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
       {dragging && <div className="mpd-drop-hint">أفلت الملفات هنا</div>}
     </div>
   );
@@ -1421,6 +1434,17 @@ export const AdminDevAgentSection: React.FC<Props> = ({ pageTitle, showToast }) 
       <section className="mpd-main">
         <header className="mpd-top">
           <div className="mpd-top-start">
+            {onOpenAdminDrawer && (
+              <button
+                type="button"
+                className="mpd-mobile-nav-btn"
+                onClick={onOpenAdminDrawer}
+                title="قائمة لوحة الإدارة"
+                aria-label="قائمة لوحة الإدارة"
+              >
+                <Menu size={17} />
+              </button>
+            )}
             <div className="mpd-top-title">
               <strong>{current?.title && !isEmpty ? current.title : pageTitle || 'برمجة الموقع'}</strong>
             </div>

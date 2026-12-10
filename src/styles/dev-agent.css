@@ -31,18 +31,17 @@
   color: inherit;
 }
 
-/* Full-bleed Admin workspace when «برمجة الموقع» tab is active */
+/* Full-bleed Admin workspace when «برمجة الموقع» tab is active (overrides .admin-shell .mn max-width: 1180px) */
+.admin-shell .mn.is-dev-tab,
 .mn.is-dev-tab {
-  display: flex;
-  flex-direction: column;
-  height: 100dvh;
-  padding: 0 !important;
-  overflow: hidden;
-}
-.mn.is-dev-tab .app-topbar {
-  flex: none;
+  display: flex !important;
+  flex-direction: column !important;
+  width: 100% !important;
+  max-width: none !important;
+  height: 100dvh !important;
   margin: 0 !important;
-  border-radius: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
 }
 .mp-dash-tab-stage.is-dev-tab {
   flex: 1;
@@ -53,6 +52,22 @@
   max-width: none !important;
   margin: 0 !important;
   padding: 0 !important;
+}
+.mpd-mobile-nav-btn {
+  display: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--d-line);
+  border-radius: 9px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+@media (max-width: 960px) {
+  .mpd-mobile-nav-btn {
+    display: grid;
+  }
 }
 
 /* ---------------- Sidebar (Left in RTL) ---------------- */
@@ -234,11 +249,11 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  min-height: 54px;
-  padding: 8px clamp(14px, 2.5vw, 28px);
+  gap: 10px;
+  min-height: 46px;
+  padding: 6px clamp(14px, 2.5vw, 28px);
   border-bottom: 1px solid var(--d-line);
-  background: color-mix(in srgb, currentColor 1.5%, var(--c2, #fff));
+  background: color-mix(in srgb, currentColor 1.2%, var(--c2, #fff));
 }
 .mpd-top-start,
 .mpd-top-end {
@@ -259,7 +274,7 @@
 }
 .mpd-top-title strong {
   display: block;
-  font-size: 15px;
+  font-size: 13.5px;
   font-weight: 800;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -269,11 +284,11 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 6px 12px;
+  padding: 5px 10px;
   border: 1px solid var(--d-line-strong);
   border-radius: 999px;
   background: transparent;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
@@ -398,11 +413,11 @@
 .mpd-thread {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 16px;
   width: 100%;
   max-width: 100%;
   margin: 0;
-  padding: 24px clamp(16px, 3vw, 40px) 20px;
+  padding: 18px clamp(16px, 3vw, 36px) 16px;
 }
 
 .mpd-user {
@@ -410,16 +425,16 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
-  max-width: min(82%, 860px);
+  gap: 5px;
+  max-width: min(84%, 860px);
 }
 .mpd-user-bubble {
-  padding: 10px 15px;
-  border-radius: var(--d-radius);
-  border-start-start-radius: 6px;
+  padding: 8px 13px;
+  border-radius: 14px;
+  border-start-start-radius: 5px;
   background: var(--d-soft-2);
-  font-size: 15px;
-  line-height: 1.75;
+  font-size: 13.5px;
+  line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -508,16 +523,16 @@
 .mpd-bot {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
+  gap: 10px;
 }
 .mpd-bot-mark {
   flex: none;
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 25px;
+  height: 25px;
   margin-top: 2px;
-  border-radius: 10px;
+  border-radius: 8px;
   color: var(--d-on-brand);
   background: linear-gradient(135deg, var(--d-brand), color-mix(in srgb, var(--d-brand) 55%, #7c3aed));
 }
@@ -562,31 +577,31 @@
 
 /* Markdown */
 .mpd-md {
-  font-size: 15px;
-  line-height: 1.85;
+  font-size: 13.5px;
+  line-height: 1.65;
   overflow-wrap: anywhere;
 }
 .mpd-md > :first-child {
   margin-top: 0;
 }
 .mpd-md p {
-  margin: 0 0 10px;
+  margin: 0 0 8px;
 }
 .mpd-md h2,
 .mpd-md h3,
 .mpd-md h4 {
-  margin: 16px 0 6px;
+  margin: 13px 0 5px;
   font-weight: 800;
   line-height: 1.4;
 }
 .mpd-md h2 {
-  font-size: 18px;
+  font-size: 15.5px;
 }
 .mpd-md h3 {
-  font-size: 16px;
+  font-size: 14px;
 }
 .mpd-md h4 {
-  font-size: 15px;
+  font-size: 13.5px;
 }
 .mpd-md ul,
 .mpd-md ol {
@@ -669,12 +684,12 @@
 }
 .mpd-code pre {
   margin: 0;
-  padding: 12px 14px;
+  padding: 10px 12px;
   overflow-x: auto;
   color: #e6edf3;
   font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  font-size: 12.8px;
-  line-height: 1.6;
+  font-size: 12px;
+  line-height: 1.55;
   text-align: left;
 }
 
@@ -718,23 +733,23 @@
 
 /* Work steps */
 .mpd-steps {
-  margin-inline-start: 42px;
+  margin-inline-start: 35px;
   align-self: flex-start;
-  max-width: calc(100% - 42px);
+  max-width: calc(100% - 35px);
   border: 1px solid var(--d-line);
-  border-radius: 12px;
+  border-radius: 11px;
   overflow: hidden;
 }
 .mpd-steps-head {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   width: 100%;
-  padding: 7px 11px;
+  padding: 6px 10px;
   border: 0;
   background: transparent;
   color: var(--d-muted) !important;
-  font-size: 13px;
+  font-size: 12px;
   text-align: start;
   cursor: pointer;
 }
@@ -1028,30 +1043,29 @@ b.is-del,
   color: #dc2626;
 }
 
-/* ---------------- Composer ---------------- */
+/* ---------------- Composer (Compact Claude-style bar) ---------------- */
 .mpd-dock {
   width: 100%;
   max-width: 100%;
   margin: 0;
-  padding: 8px clamp(16px, 3vw, 40px) 12px;
-  border-top: 1px solid var(--d-line);
-  background: color-mix(in srgb, currentColor 1%, var(--c2, #fff));
+  padding: 6px clamp(16px, 3vw, 36px) 9px;
+  background: var(--c2, #fff);
 }
 .mpd-composer {
   position: relative;
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 10px 14px 8px;
+  padding: 5px 8px;
   border: 1px solid var(--d-line-strong);
-  border-radius: 20px;
-  background: var(--c2, #fff);
-  box-shadow: 0 6px 24px -16px rgba(0, 0, 0, 0.35);
+  border-radius: 15px;
+  background: color-mix(in srgb, currentColor 2.5%, var(--c2, #fff));
+  box-shadow: 0 2px 12px -8px rgba(0, 0, 0, 0.3);
   transition: border-color 0.15s, box-shadow 0.15s;
 }
 .mpd-composer:focus-within {
   border-color: color-mix(in srgb, var(--d-brand) 55%, transparent);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--d-brand) 12%, transparent), 0 6px 24px -16px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--d-brand) 11%, transparent);
 }
 .mpd-composer.is-drag {
   border-style: dashed;
@@ -1060,12 +1074,28 @@ b.is-del,
 .mpd-composer.is-recording {
   border-color: color-mix(in srgb, #ef4444 55%, transparent);
 }
+.mpd-composer-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  min-height: 32px;
+}
+.mpd-composer-row.is-rec {
+  align-items: center;
+}
+.mpd-composer-row.is-rec .mpd-recbar {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 4px;
+}
 .mpd-composer textarea {
+  flex: 1;
   width: 100%;
-  min-height: 36px;
-  max-height: 220px;
+  min-width: 0;
+  min-height: 28px;
+  max-height: 180px;
   margin: 0 !important;
-  padding: 6px 4px !important;
+  padding: 4px 2px !important;
   border: 0 !important;
   border-radius: 0 !important;
   outline: none !important;
@@ -1074,34 +1104,33 @@ b.is-del,
   background: transparent !important;
   color: inherit;
   font: inherit;
-  font-size: 15px;
-  line-height: 1.65;
+  font-size: 13.5px;
+  line-height: 1.5;
 }
 .mpd-composer textarea::placeholder {
   color: var(--d-faint);
 }
-.mpd-composer-bar {
+.mpd-composer-end {
+  flex: none;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.mpd-composer-tools,
-.mpd-composer-send {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+  gap: 3px;
+  padding-bottom: 1px;
 }
 .mpd-tool-btn {
+  flex: none;
   display: grid;
   place-items: center;
-  width: 34px;
-  height: 34px;
+  width: 30px;
+  height: 30px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 9px;
   background: transparent;
   color: var(--d-muted) !important;
   cursor: pointer;
+}
+.mpd-tool-btn.is-attach {
+  margin-bottom: 1px;
 }
 .mpd-tool-btn:hover:not(:disabled) {
   background: var(--d-soft-2);
@@ -1114,22 +1143,24 @@ b.is-del,
 .mpd-model-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 9px;
+  gap: 4px;
+  padding: 3px 7px;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--d-muted);
   background: var(--d-soft);
   direction: ltr;
+  white-space: nowrap;
 }
 .mpd-send {
+  flex: none;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 30px;
+  height: 30px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--d-brand);
   color: var(--d-on-brand) !important;
   cursor: pointer;
@@ -1248,9 +1279,9 @@ b.is-del,
   pointer-events: none;
 }
 .mpd-disclaimer {
-  margin-top: 6px;
+  margin-top: 4px;
   text-align: center;
-  font-size: 11.5px;
+  font-size: 10.5px;
   color: var(--d-faint);
 }
 
@@ -1302,11 +1333,11 @@ b.is-del,
 .mpd-plan-list li {
   display: flex;
   align-items: flex-start;
-  gap: 9px;
-  padding: 5px 4px;
-  border-radius: 8px;
-  font-size: 14px;
-  line-height: 1.55;
+  gap: 8px;
+  padding: 4px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  line-height: 1.5;
 }
 .mpd-plan-icon {
   flex: none;
