@@ -22,6 +22,8 @@
  *   GITHUB_REPO                owner/name (default PROMEDO/14)
  *   HOSTINGER_API_TOKEN        existing token (server/custom-subdomain.ts)
  *   DEV_AGENT_MODEL            optional Gemini model id (default: the one the menu importer uses)
+ *   DEV_AGENT_FALLBACK_MODELS  optional comma list tried when the main model is busy (503);
+ *                              default gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash; "off" disables
  */
 
 import crypto from 'node:crypto';
@@ -1136,6 +1138,79 @@ function modelId(): string {
   return String(process.env.DEV_AGENT_MODEL || DEFAULT_MODEL).trim();
 }
 
+/**
+ * Listed by models.list for the project's keys on 2026-12-10; while gemini-4-hydrogen and
+ * gemini-3.8-flash answered 503, 3.6/3.5 answered, and a tool-call history moved between them fine.
+ */
+const DEFAULT_FALLBACK_MODELS = 'gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash';
+/** How long a model that stayed busy through all retries is skipped before trying it again. */
+const BUSY_MODEL_SKIP_MS = 2 * 60_000;
+/** Waits before retrying the same busy model (ms). */
+const BUSY_RETRY_DELAYS_MS = [2_000, 5_000];
+const busyModelUntil = new Map<string, number>();
+
+/**
+ * Google's "model is overloaded" answer (503 UNAVAILABLE / high demand). It is about the model's
+ * capacity, not the key, so switching keys does not help: retry the same model, then a fallback.
+ */
+function isModelBusy(err: unknown): boolean {
+  return /\b503\b|unavailable|overloaded|high demand/i.test(err instanceof Error ? err.message : String(err || ''));
+}
+
+function modelChain(): string[] {
+  const main = modelId();
+  const raw = String(process.env.DEV_AGENT_FALLBACK_MODELS ?? DEFAULT_FALLBACK_MODELS).trim();
+  const fallbacks = /^(off|none|0)$/i.test(raw) ? [] : raw.split(/[\s,;]+/).filter(Boolean);
+  const chain = [main, ...fallbacks.filter((m) => m !== main)];
+  const now = Date.now();
+  const ready = chain.filter((m) => (busyModelUntil.get(m) || 0) <= now);
+  // Recently-busy models go last rather than being dropped, so there is always something to try.
+  return [...ready, ...chain.filter((m) => !ready.includes(m))];
+}
+
+async function waitUnlessStopped(ms: number, sessionId: string | null): Promise<void> {
+  const end = Date.now() + ms;
+  while (Date.now() < end) {
+    if (sessionId && stopFlags.has(sessionId)) throw new StoppedByOwner('stopped');
+    await new Promise((r) => setTimeout(r, Math.min(250, end - Date.now())));
+  }
+}
+
+/**
+ * Runs one Gemini request on the main model; when Google answers "busy" it waits and retries,
+ * then moves to the fallback models. Other errors are thrown at once.
+ */
+async function withBusyModelFallback<T>(s: AgentSession | null, run: (model: string) => Promise<T>): Promise<T> {
+  const chain = modelChain();
+  let lastError: unknown = null;
+  for (let mi = 0; mi < chain.length; mi += 1) {
+    const model = chain[mi];
+    const skipped = (busyModelUntil.get(model) || 0) > Date.now();
+    // Only the first model in line waits and retries; a busy fallback hands over to the next at once.
+    const tries = skipped || mi > 0 ? 1 : BUSY_RETRY_DELAYS_MS.length + 1;
+    for (let t = 0; t < tries; t += 1) {
+      try {
+        const result = await run(model);
+        busyModelUntil.delete(model);
+        return result;
+      } catch (err) {
+        if (!isModelBusy(err)) throw err;
+        lastError = err;
+        console.warn(`[DEV-AGENT] model ${model} busy (503), try ${t + 1}/${tries}`);
+        if (t + 1 < tries) {
+          const delay = BUSY_RETRY_DELAYS_MS[t];
+          if (s && t === 0) pushEvent(s, { kind: 'notice', text: `⏳ Google مزدحم الآن على الموديل ${model} — أعيد المحاولة تلقائياً…` });
+          await waitUnlessStopped(delay, s?.id || null);
+        }
+      }
+    }
+    busyModelUntil.set(model, Date.now() + BUSY_MODEL_SKIP_MS);
+    const next = chain[mi + 1];
+    if (s && next) pushEvent(s, { kind: 'notice', text: `🔀 الموديل ${model} مازال مزدحماً — أكمل على الموديل الاحتياطي ${next}.` });
+  }
+  throw lastError;
+}
+
 /** Text the model is writing right now, per session (shown live while it streams). */
 const liveDrafts = new Map<string, string>();
 /** Stop requests, checked between steps and while streaming. */
@@ -1174,6 +1249,9 @@ function allKeysFailedMessage(err: unknown): string {
   if (/resource_exhausted|429|quota|rate limit/i.test(raw)) {
     return `انتهى رصيد كل مفاتيح Gemini (${st.total}). أضف مفتاحاً جديداً في GEMINI_API_KEYS${st.total + 1} على Hostinger أو انتظر تجدّد الرصيد، ثم اكتب «أكمل» وسأكمل من حيث توقفت.`;
   }
+  if (isModelBusy(err)) {
+    return `خوادم Google مزدحمة حالياً (خطأ 503 من Google — مو من موقعك ولا من مفاتيحك). جرّبت الموديل ${modelChain().join(' ثم ')} وكلها مزدحمة. انتظر دقيقة واكتب «أكمل» وأكمل من حيث توقفت.`;
+  }
   return raw;
 }
 
@@ -1201,13 +1279,13 @@ interface StepUsage {
 async function callModelStreaming(s: AgentSession): Promise<{ parts: Part[]; finishReason: string; usage: StepUsage }> {
   const sessionId = s.id;
   const contents = compactContents(s.contents);
-  const attempt = (useThinking: boolean) =>
+  const attempt = (useThinking: boolean, model: string) =>
     executeWithGeminiSequential(
       async (client) => {
         liveDrafts.set(sessionId, '');
         const thinking = useThinking ? thinkingConfig() : null;
         const stream = await client.models.generateContentStream({
-          model: modelId(),
+          model,
           contents,
           config: {
             systemInstruction: SYSTEM_PROMPT,
@@ -1238,20 +1316,23 @@ async function callModelStreaming(s: AgentSession): Promise<{ parts: Part[]; fin
         return { parts: mergeTextParts(parts), finishReason, usage };
       },
       {
-        shouldAbortOnError: (err) => err instanceof StoppedByOwner,
+        // A busy model fails on every key alike: stop rotating and let withBusyModelFallback retry.
+        shouldAbortOnError: (err) => err instanceof StoppedByOwner || isModelBusy(err),
         onSwitch: (info) => announceKeySwitch(s, info),
       }
     );
-  try {
-    return await attempt(true);
-  } catch (err) {
-    if (!(err instanceof StoppedByOwner) && thinkingConfig() && /thinking/i.test(errText(err)) && /400|invalid|not supported|unknown/i.test(errText(err))) {
-      thinkingSettingRejected = true;
-      console.warn('[DEV-AGENT] model rejected thinkingConfig; continuing without it');
-      return attempt(false);
+  return withBusyModelFallback(s, async (model) => {
+    try {
+      return await attempt(true, model);
+    } catch (err) {
+      if (!(err instanceof StoppedByOwner) && thinkingConfig() && /thinking/i.test(errText(err)) && /400|invalid|not supported|unknown/i.test(errText(err))) {
+        thinkingSettingRejected = true;
+        console.warn('[DEV-AGENT] model rejected thinkingConfig; continuing without it');
+        return attempt(false, model);
+      }
+      throw err;
     }
-    throw err;
-  }
+  });
 }
 
 const TRANSCRIBE_PROMPT =
@@ -1261,14 +1342,16 @@ const TRANSCRIBE_PROMPT =
   'إذا كان جزء غير مسموع ضع […]. إذا كان التسجيل كله فارغاً أو غير مفهوم اكتب فقط: [تسجيل غير واضح]';
 
 async function transcribeAudio(s: AgentSession | null, mimeType: string, data: string): Promise<string> {
-  const res = await executeWithGeminiSequential(
-    (client) =>
-      client.models.generateContent({
-        model: modelId(),
-        contents: [{ role: 'user', parts: [{ inlineData: { mimeType, data } }, { text: TRANSCRIBE_PROMPT }] }],
-        config: { temperature: 0 },
-      }),
-    s ? { onSwitch: (info) => announceKeySwitch(s, info) } : {}
+  const res = await withBusyModelFallback(null, (model) =>
+    executeWithGeminiSequential(
+      (client) =>
+        client.models.generateContent({
+          model,
+          contents: [{ role: 'user', parts: [{ inlineData: { mimeType, data } }, { text: TRANSCRIBE_PROMPT }] }],
+          config: { temperature: 0 },
+        }),
+      { shouldAbortOnError: isModelBusy, ...(s ? { onSwitch: (info: GeminiKeySwitch) => announceKeySwitch(s, info) } : {}) }
+    )
   );
   return String(res.text || '').trim().slice(0, 8000);
 }
