@@ -46,6 +46,11 @@ export default defineConfig(() => {
       sourcemap: false,
       cssMinify: 'esbuild' as const,
       rollupOptions: {
+        // Two pages: the platform (index.html) and the isolated «برمجة الموقع» page on dev.menuplus.io (dev.html).
+        input: {
+          main: path.resolve(import.meta.dirname, 'index.html'),
+          dev: path.resolve(import.meta.dirname, 'dev.html'),
+        },
         output: {
           manualChunks(id) {
             const norm = id.replace(/\\/g, '/');

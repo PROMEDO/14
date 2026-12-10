@@ -66,6 +66,7 @@ export interface ResolvedSubdomainResult {
 export const SYSTEM_RESERVED_SUBDOMAINS = new Set([
   'www',
   'admin',
+  'dev',
   'api',
   'app',
   'mail',

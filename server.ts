@@ -301,6 +301,7 @@ const SENSITIVE_EXACT_FILES = new Set([
   '/tailwind.config.js',
   '/eslint.config.js',
   '/index.html',
+  '/dev.html',
   '/readme.md',
   '/dockerfile',
   '/docker-compose.yml',
@@ -391,7 +392,7 @@ app.use((req, res, next) => {
   const isHttpsReq = req.secure || fwdProto === 'https';
   const rawHost = String(req.headers.host || '').trim();
   const hostname = rawHost.split(':')[0].replace(/^\[|\]$/g, '').toLowerCase();
-  const isLoopback = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1';
+  const isLoopback = hostname === 'localhost' || hostname.endsWith('.localhost') || hostname === '127.0.0.1' || hostname === '::1';
 
   if (isProduction && !isHttpsReq && !isLoopback && rawHost && req.path !== '/api/health') {
     return res.redirect(301, `https://${rawHost}${req.originalUrl || '/'}`);
@@ -4901,6 +4902,18 @@ const ADMIN_HOST_TAB_SEGMENTS = new Set([
   'identity',
 ]);
 
+// «برمجة الموقع» lives on its own host with its own page (dist/dev.html), owner only.
+const DEV_HOST = `dev.${BASE_DOMAIN}`;
+const isDevConsoleHost = (host: string): boolean => host === DEV_HOST || host === 'dev.localhost';
+function findDevConsoleHtml(): string {
+  const candidates = [
+    path.resolve(__dirname, 'dist', 'dev.html'),
+    path.resolve(__dirname, 'dev.html'),
+    path.resolve(process.cwd(), 'dist', 'dev.html'),
+  ];
+  return candidates.find((p) => fs.existsSync(p)) || '';
+}
+
 /** Clean admin-host path for an old '/admin/<tab>' path: '/admin/home' -> '/', '/admin/partners' -> '/partners'. */
 function toAdminHostPath(adminPath: string): string {
   const tab = adminPath.replace(/^\/admin\/?/i, '').replace(/\/+$/, '');
@@ -4923,6 +4936,24 @@ app.use((req, res, next) => {
   const host = extractEffectiveHostname(req);
   const query = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '';
 
+  if (isDevConsoleHost(host)) {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    const ses = req.authSession;
+    const isOwner = Boolean(ses?.admin && !ses.staffId && ses.role !== 'staff' && !ses.impersonating);
+    if (!isOwner) {
+      const localPort = String(req.headers.host || '').split(':')[1];
+      return res.redirect(302, host === DEV_HOST ? `https://${ADMIN_HOST}/login` : `http://127.0.0.1${localPort ? `:${localPort}` : ''}/login`);
+    }
+    const htmlPath = isProduction ? findDevConsoleHtml() : '';
+    if (!htmlPath) {
+      req.url = '/dev.html';
+      return next();
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.sendFile(htmlPath);
+  }
+
   if (host === ADMIN_HOST) {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     const cleanPath = req.path.replace(/\/+$/, '') || '/';
@@ -4937,6 +4968,9 @@ app.use((req, res, next) => {
     }
 
     const seg = cleanPath === '/' ? 'home' : cleanPath.slice(1).toLowerCase();
+    if (seg === 'dev') {
+      return res.redirect(302, `https://${DEV_HOST}/`);
+    }
     if (!seg.includes('/') && ADMIN_HOST_TAB_SEGMENTS.has(seg)) {
       if (!isAdminSession) {
         return res.redirect(302, '/login');

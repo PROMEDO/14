@@ -180,6 +180,13 @@ interface PendingConfirm {
   danger: string;
 }
 
+interface SessionIndexItem {
+  id: string;
+  title: string;
+  updatedAt: number;
+  pinned?: boolean;
+}
+
 interface AgentSession {
   id: string;
   title: string;
@@ -1061,8 +1068,9 @@ async function saveSession(s: AgentSession): Promise<void> {
   s.contents = compactContents(s.contents);
   if (s.events.length > 400) s.events = s.events.slice(-400);
   await setInternalStoreItem(`${SESSION_PREFIX}${s.id}`, s);
-  const index = (await getInternalStoreItem<Array<{ id: string; title: string; updatedAt: number }>>(`${SESSION_PREFIX}index`, { force: true })) || [];
-  const next = [{ id: s.id, title: s.title, updatedAt: s.updatedAt }, ...index.filter((x) => x.id !== s.id)].slice(0, 60);
+  const index = (await getInternalStoreItem<SessionIndexItem[]>(`${SESSION_PREFIX}index`, { force: true })) || [];
+  const old = index.find((x) => x.id === s.id);
+  const next = [{ id: s.id, title: s.title, updatedAt: s.updatedAt, ...(old?.pinned ? { pinned: true } : {}) }, ...index.filter((x) => x.id !== s.id)].slice(0, 60);
   await setInternalStoreItem(`${SESSION_PREFIX}index`, next);
 }
 
@@ -1160,7 +1168,7 @@ const TRANSCRIBE_PROMPT =
   'اكتب المصطلحات التقنية والأسماء بحروفها الإنجليزية كما تُعرف (مثل GitHub ، Hostinger ، Gemini ، API ، database ، checkout). ' +
   'إذا كان جزء غير مسموع ضع […]. إذا كان التسجيل كله فارغاً أو غير مفهوم اكتب فقط: [تسجيل غير واضح]';
 
-async function transcribeAudio(s: AgentSession, mimeType: string, data: string): Promise<string> {
+async function transcribeAudio(s: AgentSession | null, mimeType: string, data: string): Promise<string> {
   const res = await executeWithGeminiSequential(
     (client) =>
       client.models.generateContent({
@@ -1168,7 +1176,7 @@ async function transcribeAudio(s: AgentSession, mimeType: string, data: string):
         contents: [{ role: 'user', parts: [{ inlineData: { mimeType, data } }, { text: TRANSCRIBE_PROMPT }] }],
         config: { temperature: 0 },
       }),
-    { onSwitch: (info) => announceKeySwitch(s, info) }
+    s ? { onSwitch: (info) => announceKeySwitch(s, info) } : {}
   );
   return String(res.text || '').trim().slice(0, 8000);
 }
@@ -1610,8 +1618,9 @@ export function createDevAgentRouter() {
   });
 
   router.get('/api/admin/dev-agent/sessions', async (_req, res) => {
-    const index = (await getInternalStoreItem<Array<{ id: string; title: string; updatedAt: number }>>(`${SESSION_PREFIX}index`, { force: true })) || [];
-    res.json({ ok: true, sessions: index });
+    const index = (await getInternalStoreItem<SessionIndexItem[]>(`${SESSION_PREFIX}index`, { force: true })) || [];
+    const sorted = [...index].sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned) || b.updatedAt - a.updatedAt);
+    res.json({ ok: true, sessions: sorted });
   });
 
   router.post('/api/admin/dev-agent/sessions', async (_req, res) => {
@@ -1632,6 +1641,48 @@ export function createDevAgentRouter() {
     const s = await loadSession(String(req.params.id));
     if (!s) return res.status(404).json({ ok: false, error: 'المحادثة غير موجودة' });
     return res.json({ ok: true, session: publicSession(s) });
+  });
+
+  // Rename or pin a chat.
+  router.patch('/api/admin/dev-agent/sessions/:id', async (req, res) => {
+    const id = String(req.params.id);
+    const body = (req.body || {}) as { title?: unknown; pinned?: unknown };
+    const index = (await getInternalStoreItem<SessionIndexItem[]>(`${SESSION_PREFIX}index`, { force: true })) || [];
+    const item = index.find((x) => x.id === id);
+    if (!item) return res.status(404).json({ ok: false, error: 'المحادثة غير موجودة' });
+    if (typeof body.title === 'string') {
+      const title = body.title.replace(/\s+/g, ' ').trim().slice(0, 120);
+      if (!title) return res.status(400).json({ ok: false, error: 'اكتب اسماً للمحادثة' });
+      item.title = title;
+      const s = await loadSession(id);
+      if (s) {
+        s.title = title;
+        await setInternalStoreItem(`${SESSION_PREFIX}${id}`, s);
+      }
+    }
+    if (typeof body.pinned === 'boolean') {
+      if (body.pinned) item.pinned = true;
+      else delete item.pinned;
+    }
+    await setInternalStoreItem(`${SESSION_PREFIX}index`, index);
+    return res.json({ ok: true, item });
+  });
+
+  // Voice → text only (the owner reviews the text before sending).
+  router.post('/api/admin/dev-agent/transcribe', async (req, res) => {
+    let audio: ParsedAudio | null;
+    try {
+      audio = parseAudio((req.body as { audio?: unknown } | undefined)?.audio);
+    } catch (err) {
+      return res.status(400).json({ ok: false, error: errText(err) });
+    }
+    if (!audio) return res.status(400).json({ ok: false, error: 'لا يوجد تسجيل' });
+    try {
+      const text = await transcribeAudio(null, audio.mimeType, audio.data);
+      return res.json({ ok: true, text });
+    } catch (err) {
+      return res.status(502).json({ ok: false, error: `تعذّر تحويل الصوت إلى نص: ${errText(err)}` });
+    }
   });
 
   router.delete('/api/admin/dev-agent/sessions/:id', async (req, res) => {

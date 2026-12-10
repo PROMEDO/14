@@ -54,9 +54,15 @@ const AdminMenuImporterSection = lazy(() =>
 const AdminDatabaseSection = lazy(() =>
   import('../components/admin/AdminDatabaseSection').then((m) => ({ default: m.AdminDatabaseSection }))
 );
-const AdminDevAgentSection = lazy(() =>
-  import('../components/admin/AdminDevAgentSection').then((m) => ({ default: m.AdminDevAgentSection }))
-);
+/** «برمجة الموقع» lives on its own isolated page (dev.<domain>), opened in a new tab. */
+function devConsoleUrl(): string {
+  if (typeof window === 'undefined') return 'https://dev.menuplus.io/';
+  const { protocol, hostname, port } = window.location;
+  if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname.endsWith('.localhost')) {
+    return `${protocol}//dev.localhost${port ? `:${port}` : ''}/`;
+  }
+  return `https://dev.${hostname.replace(/^(admin|www)\./, '')}/`;
+}
 import { cleanupUnusedImagesApi } from '../utils/adminApi';
 import {
   applyTheme,
@@ -827,14 +833,16 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
                 {adminTabs.map((tab) => {
                   const IconComp = tab.Icon;
                   const isActive = effectiveTab === tab.id;
-                  const tabHref = getAdminTabPath(tab.id);
+                  const isDev = tab.id === 'dev';
+                  const tabHref = isDev ? devConsoleUrl() : getAdminTabPath(tab.id);
                   return (
                     <a
                       key={tab.id}
                       href={tabHref}
                       className={isActive ? 'on' : ''}
+                      {...(isDev ? { target: '_blank', rel: 'noopener' } : {})}
                       onClick={(e) => {
-                        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+                        if (isDev || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
                           setMobileMenuOpen(false);
                           return;
                         }
@@ -919,14 +927,16 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
         <nav>
           {adminTabs.map((tab) => {
             const IconComp = tab.Icon;
-            const tabHref = getAdminTabPath(tab.id);
+            const isDev = tab.id === 'dev';
+            const tabHref = isDev ? devConsoleUrl() : getAdminTabPath(tab.id);
             return (
               <a
                 key={tab.id}
                 href={tabHref}
                 className={effectiveTab === tab.id ? 'on' : ''}
+                {...(isDev ? { target: '_blank', rel: 'noopener' } : {})}
                 onClick={(e) => {
-                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                  if (isDev || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
                   e.preventDefault();
                   setActiveTab(tab.id);
                 }}
@@ -1689,11 +1699,11 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
         )}
 
         {effectiveTab === 'dev' && isSuperAdmin && (
-          <AdminDevAgentSection
-            pageTitle={customAdminLabel('dev', 'برمجة الموقع')}
-            showToast={showToast}
-            onOpenAdminDrawer={() => setMobileMenuOpen(true)}
-          />
+          <div className="mp-admin-dev-moved">
+            <a href={devConsoleUrl()} target="_blank" rel="noopener">
+              افتح «برمجة الموقع» في تبويب جديد
+            </a>
+          </div>
         )}
 
         {/* ============================================================== */}
