@@ -33,6 +33,8 @@ type AnyRecord = Record<string, any>;
 
 const OWNER_ACCOUNT_ID = 'acc_admin_owner';
 const MIN_PASSWORD_LENGTH = 8;
+/** How long after a Google sign-in the password can be reset without the old one. */
+const GOOGLE_RESET_WINDOW_MS = 30 * 60_000;
 const MAX_NAME_LENGTH = 120;
 
 /** Wrong current-password attempts per session: 8 per 15 minutes. */
@@ -214,7 +216,11 @@ export function createAccountSelfRouter(): Router {
     try {
       const t = await loadSelf(ses);
       if (!t) return res.status(404).json({ ok: false, error: 'لم يتم العثور على حسابك.' });
-      return res.json({ ok: true, profile: publicProfile(t) });
+      const resetWithoutCurrent =
+        hasUsablePassword(t) &&
+        ses.signedInWith === 'google' &&
+        Date.now() - Number(ses.createdAt || 0) < GOOGLE_RESET_WINDOW_MS;
+      return res.json({ ok: true, profile: { ...publicProfile(t), resetWithoutCurrent } });
     } catch (err) {
       console.error('[GET /api/account/me]', formatStoreError(err));
       return res.status(500).json({ ok: false, error: 'تعذر جلب بيانات حسابك.' });
@@ -309,7 +315,10 @@ export function createAccountSelfRouter(): Router {
       }
 
       const creating = !hasUsablePassword(t);
-      if (!creating) {
+      // «نسيت كلمة المرور»: a fresh Google sign-in already proves who this is, so no current password is needed.
+      const recentGoogleSignIn =
+        ses.signedInWith === 'google' && Date.now() - Number(ses.createdAt || 0) < GOOGLE_RESET_WINDOW_MS;
+      if (!creating && !recentGoogleSignIn) {
         if (recentFailures(ses.sid).length >= PASSWORD_FAIL_LIMIT) {
           return res
             .status(429)
@@ -349,7 +358,11 @@ export function createAccountSelfRouter(): Router {
       const saved = await saveSelf(t, next);
       if (!saved.ok) return res.status(saved.status).json({ ok: false, error: saved.error });
       await recordChangeLog({
-        action: creating ? 'إنشاء كلمة مرور للحساب' : 'تغيير كلمة مرور الحساب',
+        action: creating
+          ? 'إنشاء كلمة مرور للحساب'
+          : recentGoogleSignIn
+          ? 'إعادة تعيين كلمة المرور بعد الدخول بـ Google'
+          : 'تغيير كلمة مرور الحساب',
         entityType: t.kind === 'staff' ? 'staff' : 'accounts',
         entityId: t.id,
         actor: actorOf(req),

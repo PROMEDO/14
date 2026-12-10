@@ -131,6 +131,9 @@ export const AuthView: React.FC<AuthViewProps> = ({
   const [countryCode, setCountryCode] = useState('+964');
   const [phoneInput, setPhoneInput] = useState(() => (mode === 'login' ? '07' : ''));
   const [password, setPassword] = useState('');
+  const [passwordConfirm, setPasswordConfirm] = useState('');
+  const [loginMethod, setLoginMethod] = useState<'email' | 'phone'>('email');
+  const [emailInput, setEmailInput] = useState('');
   const [ownerName, setOwnerName] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -214,7 +217,15 @@ export const AuthView: React.FC<AuthViewProps> = ({
     setError('');
     const cleanName = ownerName.trim();
     if (!cleanName) {
-      setError('يرجى إدخال الاسم الكامل.');
+      setError('يرجى إدخال اسمك الشخصي.');
+      return;
+    }
+    if (password.trim().length < 8) {
+      setError('كلمة المرور يجب أن تكون 8 خانات على الأقل.');
+      return;
+    }
+    if (password !== passwordConfirm) {
+      setError('كلمتا المرور غير متطابقتين، اكتبها مرة ثانية بنفس الشكل.');
       return;
     }
     setIsSubmitting(true);
@@ -223,6 +234,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
       const res = await googleRegisterWithServer({
         credential: googlePending.credential,
         name: cleanName,
+        password: password.trim(),
       });
       if (res.ok && res.session) {
         onLoginSuccess(res.session);
@@ -265,10 +277,15 @@ export const AuthView: React.FC<AuthViewProps> = ({
     e.preventDefault();
     setError('');
 
-    const rawId = phoneInput.trim();
+    const rawId = loginMethod === 'email' ? emailInput.trim().toLowerCase() : phoneInput.trim();
     const cleanPw = password.trim();
 
-    if (!rawId) {
+    if (loginMethod === 'email') {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawId)) {
+        setError('يرجى إدخال بريد إلكتروني صحيح.');
+        return;
+      }
+    } else if (!rawId || rawId === '07') {
       setError('يرجى إدخال رقم الهاتف المسجل.');
       return;
     }
@@ -451,12 +468,12 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
               <div style={{ marginBottom: '22px' }}>
                 <h2 style={{ fontSize: '20px', fontWeight: 800, margin: '0 0 6px', color: 'var(--ink)' }}>
-                  {googlePending ? 'تأكيد بيانات الحساب' : 'إنشاء الحساب'}
+                  {googlePending ? 'بيانات حسابك' : 'إنشاء الحساب'}
                 </h2>
                 <p className="muted" style={{ fontSize: '13.5px', margin: 0 }}>
                   {googlePending
-                    ? 'تأكد من اسمك، وبعدها نجهّز مشروعك خطوة بخطوة'
-                    : 'سجّل بحساب Google بضغطة واحدة، بدون رقم هاتف أو كلمة مرور'}
+                    ? 'اكتب اسمك واختر كلمة مرور، حتى تدخل بعدين بالإيميل أو بـ Google'
+                    : 'سجّل بحساب Google بضغطة واحدة، وبريدك يصير هو حسابك'}
                 </p>
               </div>
 
@@ -493,7 +510,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 <form onSubmit={handleGoogleSignup}>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
                     <div>
-                      <span style={fieldLabelStyle}>البريد الإلكتروني (Google)</span>
+                      <span style={fieldLabelStyle}>البريد الإلكتروني</span>
                       <input
                         type="email"
                         value={googlePending.email}
@@ -505,7 +522,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
                     <label>
                       <span style={fieldLabelStyle}>
-                        الاسم الكامل <span style={{ color: '#ef4444' }}>*</span>
+                        اسمك الشخصي <span style={{ color: '#ef4444' }}>*</span>
                       </span>
                       <input
                         type="text"
@@ -519,6 +536,51 @@ export const AuthView: React.FC<AuthViewProps> = ({
                         autoComplete="name"
                         required
                         autoFocus
+                        style={fieldInputStyle}
+                      />
+                    </label>
+
+                    <label>
+                      <span style={fieldLabelStyle}>
+                        كلمة المرور <span style={{ color: '#ef4444' }}>*</span>
+                      </span>
+                      <span className="pw">
+                        <input
+                          type={showPassword ? 'text' : 'password'}
+                          maxLength={128}
+                          value={password}
+                          onChange={(e) => {
+                            setPassword(e.target.value);
+                            setError('');
+                          }}
+                          dir="ltr"
+                          placeholder="ثمان خانات أو أكثر"
+                          autoComplete="new-password"
+                          required
+                          style={fieldInputStyle}
+                        />
+                        <button type="button" className="eye" onClick={() => setShowPassword(!showPassword)}>
+                          {showPassword ? 'إخفاء' : 'إظهار'}
+                        </button>
+                      </span>
+                    </label>
+
+                    <label>
+                      <span style={fieldLabelStyle}>
+                        أعد كتابة كلمة المرور <span style={{ color: '#ef4444' }}>*</span>
+                      </span>
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        maxLength={128}
+                        value={passwordConfirm}
+                        onChange={(e) => {
+                          setPasswordConfirm(e.target.value);
+                          setError('');
+                        }}
+                        dir="ltr"
+                        placeholder="نفس كلمة المرور"
+                        autoComplete="new-password"
+                        required
                         style={fieldInputStyle}
                       />
                     </label>
@@ -609,7 +671,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 <li>
                   <b>1</b>
                   <span>
-                    إذا حسابك مربوط بـ Google، ادخل بيه. راح تفتح صفحة «حسابي» وتقدر تحط كلمة مرور جديدة.
+                    ادخل بحساب Google بنفس بريدك الإلكتروني. راح تفتح صفحة «حسابي» وتقدر تحط كلمة مرور جديدة.
                   </span>
                 </li>
               </ol>
@@ -662,17 +724,39 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 تسجيل الدخول
               </h2>
               <p className="muted mp-auth-subtitle">
-                سجّل الدخول برقم الهاتف وكلمة المرور
+                {loginMethod === 'email'
+                  ? 'ادخل ببريدك الإلكتروني وكلمة المرور'
+                  : 'ادخل برقم الهاتف المسجّل وكلمة المرور'}
               </p>
             </div>
 
             <form onSubmit={handleLogin}>
-              <div className="f mp-auth-field">
-                <span className="mp-auth-field-label">
-                  رقم الهاتف
-                </span>
-                {renderPhoneInputGroup(true)}
-              </div>
+              {loginMethod === 'email' ? (
+                <label className="f mp-auth-field">
+                  <span className="mp-auth-field-label">البريد الإلكتروني</span>
+                  <input
+                    type="email"
+                    inputMode="email"
+                    dir="ltr"
+                    maxLength={120}
+                    value={emailInput}
+                    onChange={(e) => {
+                      setEmailInput(e.target.value);
+                      setError('');
+                    }}
+                    placeholder="name@gmail.com"
+                    autoComplete="email"
+                    required
+                    autoFocus
+                    className="mp-auth-email-input"
+                  />
+                </label>
+              ) : (
+                <div className="f mp-auth-field">
+                  <span className="mp-auth-field-label">رقم الهاتف</span>
+                  {renderPhoneInputGroup(true)}
+                </div>
+              )}
 
               <label className="f mp-auth-field">
                 <span className="mp-auth-field-label">كلمة المرور</span>
@@ -722,7 +806,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 إنشاء حساب جديد
               </button>
 
-              <div className="mp-auth-footer">
+              <div className="mp-auth-footer mp-auth-footer-split">
                 <a
                   href="/forgot"
                   className="muted mp-auth-footer-link"
@@ -733,6 +817,16 @@ export const AuthView: React.FC<AuthViewProps> = ({
                 >
                   نسيت كلمة المرور؟
                 </a>
+                <button
+                  type="button"
+                  className="muted mp-auth-footer-link mp-auth-method-switch"
+                  onClick={() => {
+                    setLoginMethod((m) => (m === 'email' ? 'phone' : 'email'));
+                    setError('');
+                  }}
+                >
+                  {loginMethod === 'email' ? 'الدخول برقم الهاتف' : 'الدخول بالبريد الإلكتروني'}
+                </button>
               </div>
             </form>
           </div>

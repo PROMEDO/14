@@ -53,6 +53,7 @@ import {
 import { ImageSuggestionPicker } from '../components/ImageSuggestionPicker';
 import { AjaxConfirmModal, AjaxDialogState, INITIAL_AJAX_DIALOG } from '../components/AjaxConfirmModal';
 import { AppLogo } from '../components/AppLogo';
+import '../styles/onboard-simple.css';
 import { UnifiedSetupProgressBar, UnifiedSetupStage } from '../components/UnifiedSetupProgressBar';
 import {
   DEFAULT_RESTAURANT_TAGLINE,
@@ -131,7 +132,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
   const [projectName, setProjectName] = useState<string>(
     initialRest.n && initialRest.n !== 'مشروعي الجديد' ? initialRest.n : ''
   );
-  const [projectPhone] = useState<string>(initialRest.ph || '');
+  const [projectPhone, setProjectPhone] = useState<string>(initialRest.ph || '');
   const [projectType, setProjectType] = useState<'restaurant' | 'store'>(
     (initialRest.projectType as 'restaurant' | 'store') || 'restaurant'
   );
@@ -166,6 +167,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
   const [itemImage, setItemImage] = useState<string>('');
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [savedBanner, setSavedBanner] = useState<string>('');
+  const [showItemDesc, setShowItemDesc] = useState(false);
 
   // Step 5: Complete Menu Customization (Description, Light/Dark mode, Accent color, Layout, Categories, Items)
   const [customizeTab, setCustomizeTab] = useState<'style' | 'cats' | 'items'>('style');
@@ -331,6 +333,12 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
           );
           return;
         }
+      }
+
+      const phoneDigits = projectPhone.replace(/\D/g, '');
+      if (phoneDigits && phoneDigits.length < 7) {
+        setError('رقم الهاتف قصير، اكتبه كاملاً أو اتركه فارغاً.');
+        return;
       }
 
       const defaults = getDefaultBusinessMedia(projectType);
@@ -798,1174 +806,554 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
           )}
 
           {/* ================================================================ */}
-          {/* STEP 0: اسم المشروع + نوع النشاط + الصور                        */}
+          {/* STEP 0: المشروع — الاسم، النوع، رقم الواتساب، الشعار               */}
           {/* ================================================================ */}
           {step === 0 && (
-            <div>
-          <div style={{ marginBottom: '22px' }}>
-            <h2 style={{ fontSize: '20px', fontWeight: 900, margin: '0 0 6px', color: 'var(--ink)' }}>
-              بيانات المشروع الأساسية
-            </h2>
-            <p className="muted" style={{ fontSize: '13.5px', margin: 0 }}>
-              أدخل اسم مشروعك واختر نوع النشاط للانطلاق
-            </p>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-            {/* 1. اسم المشروع */}
-            <div>
-              <label style={{ display: 'block', fontSize: '14px', fontWeight: 800, marginBottom: '7px', color: 'var(--ink)' }}>
-                اسم المشروع <span style={{ color: '#ef4444' }}>*</span>
-              </label>
-              <input
-                type="text"
-                value={projectName}
-                onChange={(e) => setProjectName(e.target.value)}
-                placeholder="مثال: مطعم الباشا أو متجر النخبة"
-                style={{
-                  width: '100%',
-                  padding: '12px 14px',
-                  borderRadius: '14px',
-                  border: '1px solid var(--mp-glass-border)',
-                  background: 'var(--mp-glass-control)',
-                  fontSize: '14.5px',
-                  fontWeight: 600,
-                }}
-                required
-                autoFocus
-              />
-            </div>
-
-            {/* 2. نوع المشروع: مطعم أو كافيه / متجر أو محل */}
-            <div>
-              <label style={{ display: 'block', fontSize: '14px', fontWeight: 800, marginBottom: '9px', color: 'var(--ink)' }}>
-                نوع المشروع
-              </label>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                  gap: '12px',
-                }}
-              >
-                <button
-                  type="button"
-                  className={`mp-onboard-step-card${projectType === 'restaurant' ? ' is-selected' : ''}`}
-                  onClick={() => setProjectType('restaurant')}
-                  style={{
-                    textAlign: 'start',
-                    padding: '16px',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '14px',
-                  }}
-                >
-                  <div
-                    style={{
-                      width: '46px',
-                      height: '46px',
-                      borderRadius: '14px',
-                      background: projectType === 'restaurant' ? 'var(--brand)' : 'var(--mp-glass-control)',
-                      color: projectType === 'restaurant' ? '#ffffff' : 'var(--ink)',
-                      border: '1px solid var(--mp-glass-border)',
-                      display: 'grid',
-                      placeItems: 'center',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <UtensilsCrossed size={22} />
-                  </div>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: '15px', fontWeight: 900, color: 'var(--ink)', marginBottom: '2px' }}>
-                      مطعم أو كافيه
-                    </div>
-                    <div className="muted" style={{ fontSize: '12px' }}>
-                      للمأكولات والمشروبات والحلويات
-                    </div>
-                  </div>
-                  {projectType === 'restaurant' && (
-                    <CheckCircle2 size={20} style={{ color: 'var(--brand)', flexShrink: 0 }} />
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  className={`mp-onboard-step-card${projectType === 'store' ? ' is-selected' : ''}`}
-                  onClick={() => {
-                    setProjectType('store');
-                    if (tagline.trim() === DEFAULT_RESTAURANT_TAGLINE) {
-                      setTagline('');
-                    }
-                  }}
-                  style={{
-                    textAlign: 'start',
-                    padding: '16px',
-                    cursor: 'pointer',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '14px',
-                  }}
-                >
-                  <div
-                    style={{
-                      width: '46px',
-                      height: '46px',
-                      borderRadius: '14px',
-                      background: projectType === 'store' ? 'var(--brand)' : 'var(--mp-glass-control)',
-                      color: projectType === 'store' ? '#ffffff' : 'var(--ink)',
-                      border: '1px solid var(--mp-glass-border)',
-                      display: 'grid',
-                      placeItems: 'center',
-                      flexShrink: 0,
-                    }}
-                  >
-                    <ShoppingBag size={22} />
-                  </div>
-                  <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: '15px', fontWeight: 900, color: 'var(--ink)', marginBottom: '2px' }}>
-                      متجر أو محل
-                    </div>
-                    <div className="muted" style={{ fontSize: '12px' }}>
-                      للمنتجات والبضائع والتسوق
-                    </div>
-                  </div>
-                  {projectType === 'store' && (
-                    <CheckCircle2 size={20} style={{ color: 'var(--brand)', flexShrink: 0 }} />
-                  )}
-                </button>
-              </div>
-            </div>
-
-            {/* 4. صورة المشروع */}
-            <div style={{ paddingTop: '16px', borderTop: '1px solid var(--mp-glass-divider)' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '6px', marginBottom: '12px' }}>
-                <span style={{ fontSize: '14px', fontWeight: 800, color: 'var(--ink)' }}>
-                  {isStore ? 'صورة المتجر والغلاف' : 'صورة المطعم'}{' '}
-                  <span className="muted" style={{ fontWeight: 700, fontSize: '13px' }}>
-                    (اختياري)
-                  </span>
-                </span>
-                <span className="muted" style={{ fontSize: '12px', fontWeight: 600 }}>
-                  يمكن تعديله لاحقاً
-                </span>
+            <div className="mp-ob">
+              <div className="mp-ob-head">
+                <h2>{isStore ? 'متجرك' : 'مشروعك'}</h2>
+                <p>معلومات بسيطة، وتقدر تغيّرها بعدين من لوحة التحكم.</p>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: isStore ? 'repeat(auto-fit, minmax(200px, 1fr))' : '1fr', gap: '12px' }}>
-                {/* Logo upload */}
-                <div
-                  className="mp-onboard-upload-card"
-                  style={{
-                    padding: '14px 12px',
-                    textAlign: 'center',
-                    position: 'relative',
-                  }}
-                >
-                  <label style={{ cursor: 'pointer', display: 'block' }}>
-                    <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={handleLogoUpload} />
+              <label className="mp-ob-field">
+                <span className="mp-ob-label">
+                  اسم المشروع <em>*</em>
+                </span>
+                <input
+                  className="mp-ob-input"
+                  type="text"
+                  maxLength={120}
+                  value={projectName}
+                  onChange={(e) => setProjectName(e.target.value)}
+                  placeholder="مثال: مطعم الباشا"
+                  required
+                  autoFocus
+                />
+              </label>
+
+              <div className="mp-ob-field">
+                <span className="mp-ob-label">نوع المشروع</span>
+                <div className="mp-ob-choice-row">
+                  <button
+                    type="button"
+                    className={`mp-ob-choice${projectType === 'restaurant' ? ' is-on' : ''}`}
+                    onClick={() => setProjectType('restaurant')}
+                    aria-pressed={projectType === 'restaurant'}
+                  >
+                    <UtensilsCrossed size={20} />
+                    <span>مطعم أو كافيه</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`mp-ob-choice${projectType === 'store' ? ' is-on' : ''}`}
+                    onClick={() => {
+                      setProjectType('store');
+                      if (tagline.trim() === DEFAULT_RESTAURANT_TAGLINE) setTagline('');
+                    }}
+                    aria-pressed={projectType === 'store'}
+                  >
+                    <ShoppingBag size={20} />
+                    <span>متجر أو محل</span>
+                  </button>
+                </div>
+              </div>
+
+              <label className="mp-ob-field">
+                <span className="mp-ob-label">
+                  رقم هاتف المشروع (واتساب) <small>اختياري</small>
+                </span>
+                <input
+                  className="mp-ob-input"
+                  type="tel"
+                  dir="ltr"
+                  inputMode="tel"
+                  maxLength={20}
+                  value={projectPhone}
+                  onChange={(e) => setProjectPhone(e.target.value.replace(/[^\d+\s]/g, ''))}
+                  placeholder="07XXXXXXXXX"
+                  autoComplete="tel"
+                />
+                <span className="mp-ob-hint">على هذا الرقم توصلك رسائل الطلبات بالواتساب.</span>
+              </label>
+
+              <div className="mp-ob-field">
+                <span className="mp-ob-label">
+                  {isStore ? 'شعار المتجر' : 'شعار المطعم'} <small>اختياري</small>
+                </span>
+                <div className="mp-ob-media-row">
+                  <div className="mp-ob-media">
                     {logoImg ? (
-                      <img
-                        src={logoImg}
-                        alt="شعار المشروع"
-                        decoding="async"
-                        style={{
-                          width: '64px',
-                          height: '64px',
-                          borderRadius: '14px',
-                          objectFit: 'cover',
-                          margin: '0 auto 8px',
-                          border: '1px solid var(--mp-glass-border)',
-                        }}
-                      />
+                      <img src={logoImg} alt="الشعار" decoding="async" />
                     ) : (
-                      <div
-                        style={{
-                          width: '48px',
-                          height: '48px',
-                          borderRadius: '14px',
-                          background: 'var(--soft)',
-                          color: 'var(--brand)',
-                          display: 'grid',
-                          placeItems: 'center',
-                          margin: '0 auto 8px',
-                        }}
-                      >
-                        <ImageIcon size={22} />
-                      </div>
+                      <ImageIcon size={22} />
                     )}
-                    <div style={{ fontSize: '13px', fontWeight: 800, color: 'var(--ink)' }}>
-                      {logoImg
-                        ? 'تغيير صورة الشعار'
-                        : isStore
-                        ? 'إضافة صورة المتجر'
-                        : 'إضافة صورة المطعم'}
-                    </div>
+                  </div>
+                  <label className="mp-ob-btn is-soft">
+                    <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={handleLogoUpload} />
+                    <span>{logoImg ? 'تغيير الشعار' : 'رفع شعار'}</span>
                   </label>
                   {logoImg && (
-                    <button
-                      type="button"
-                      onClick={() => setLogoImg('')}
-                      style={{
-                        position: 'absolute',
-                        top: '8px',
-                        insetInlineEnd: '8px',
-                        width: '26px',
-                        height: '26px',
-                        borderRadius: '999px',
-                        border: '1px solid var(--mp-glass-border)',
-                        background: 'var(--mp-glass-control)',
-                        color: 'var(--muted)',
-                        display: 'grid',
-                        placeItems: 'center',
-                        cursor: 'pointer',
-                      }}
-                      title="إزالة الصورة"
-                    >
-                      <X size={13} />
+                    <button type="button" className="mp-ob-btn is-ghost" onClick={() => setLogoImg('')}>
+                      إزالة
+                    </button>
+                  )}
+                </div>
+                {isStore && (
+                  <div className="mp-ob-media-row" style={{ marginTop: '10px' }}>
+                    <div className="mp-ob-media is-wide">
+                      {coverImg ? <img src={coverImg} alt="الغلاف" decoding="async" /> : <ImageIcon size={22} />}
+                    </div>
+                    <label className="mp-ob-btn is-soft">
+                      <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={handleCoverUpload} />
+                      <span>{coverImg ? 'تغيير الغلاف' : 'رفع صورة غلاف'}</span>
+                    </label>
+                    {coverImg && (
+                      <button type="button" className="mp-ob-btn is-ghost" onClick={() => setCoverImg('')}>
+                        إزالة
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {resolvedPlan.perms.customSlug && (
+                <div className="mp-ob-field">
+                  <span className="mp-ob-label">
+                    <Globe size={15} /> {subdomainEnabled ? 'الرابط الفرعي' : 'رابط المنيو'} <small>اختياري</small>
+                  </span>
+                  <div className="mp-ob-slug" dir="ltr">
+                    {!subdomainEnabled && <span>{baseDomain}/</span>}
+                    <input
+                      className="mp-ob-input"
+                      type="text"
+                      value={customSubdomain}
+                      onChange={(e) => setCustomSubdomain(sanitizeSlug(e.target.value))}
+                      placeholder="mystore"
+                    />
+                    {subdomainEnabled && <span>.{baseDomain}</span>}
+                  </div>
+                  {subdomainStatus !== 'idle' && (
+                    <span className={`mp-ob-hint${subdomainStatus === 'available' ? ' is-ok' : subdomainStatus === 'checking' ? '' : ' is-bad'}`}>
+                      {subdomainStatus === 'checking' && 'جاري فحص الرابط...'}
+                      {subdomainStatus === 'available' && '✓ الرابط متاح'}
+                      {subdomainStatus === 'taken' && '✕ الرابط محجوز'}
+                      {subdomainStatus === 'invalid' && '✕ 3 أحرف إنجليزية على الأقل'}
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ================================================================ */}
+          {/* STEP 1: الأوقات                                                    */}
+          {/* ================================================================ */}
+          {step === 1 && (
+            <div className="mp-ob">
+              <div className="mp-ob-head">
+                <h2>أوقات العمل</h2>
+                <p>حتى يعرف الزبون إذا مشروعك مفتوح أو مغلق.</p>
+              </div>
+
+              <div className="mp-ob-choice-col">
+                <button
+                  type="button"
+                  className={`mp-ob-choice is-wide${hoursMode === '24' ? ' is-on' : ''}`}
+                  onClick={() => setHoursMode('24')}
+                  aria-pressed={hoursMode === '24'}
+                >
+                  <Clock size={20} />
+                  <span>
+                    <b>مفتوح 24 ساعة</b>
+                    <small>يستقبل الطلبات طول اليوم</small>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={`mp-ob-choice is-wide${hoursMode === 'c' ? ' is-on' : ''}`}
+                  onClick={() => setHoursMode('c')}
+                  aria-pressed={hoursMode === 'c'}
+                >
+                  <Clock size={20} />
+                  <span>
+                    <b>أوقات محددة</b>
+                    <small>يفتح ويغلق بنفس الوقت كل يوم</small>
+                  </span>
+                </button>
+              </div>
+
+              {hoursMode === 'c' && (
+                <div className="mp-ob-two">
+                  <div className="mp-ob-field">
+                    <span className="mp-ob-label">يفتح الساعة</span>
+                    <TimePickerField value={hoursFrom} title="يفتح الساعة" onChange={(val) => setHoursFrom(val)} />
+                  </div>
+                  <div className="mp-ob-field">
+                    <span className="mp-ob-label">يغلق الساعة</span>
+                    <TimePickerField value={hoursTo} title="يغلق الساعة" onChange={(val) => setHoursTo(val)} />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ================================================================ */}
+          {/* STEP 2: الأقسام                                                    */}
+          {/* ================================================================ */}
+          {step === 2 && (
+            <div className="mp-ob">
+              <div className="mp-ob-head">
+                <h2>الأقسام</h2>
+                <p>
+                  {isStore
+                    ? 'مثل: الهواتف، الإكسسوارات. أضف قسم واحد على الأقل.'
+                    : 'مثل: البرجر، المشروبات. أضف قسم واحد على الأقل.'}
+                </p>
+              </div>
+
+              {savedBanner && <div className="mp-ob-saved">{savedBanner}</div>}
+
+              {isStore && (
+                <button
+                  type="button"
+                  className="mp-ob-btn is-soft is-block"
+                  onClick={() => {
+                    const added = seedStoreCatalogForAccount(restaurantId, latestRest.currency || 'د.ع', 'append_missing');
+                    onRefresh();
+                    setSavedBanner(added.catsAdded + added.itemsAdded > 0 ? '✓ أضفنا أقسام ومنتجات جاهزة' : '✓ الأقسام الجاهزة مضافة من قبل');
+                    setTimeout(() => setSavedBanner(''), 2500);
+                  }}
+                >
+                  <Sparkles size={15} />
+                  <span>أضف أقسام ومنتجات جاهزة</span>
+                </button>
+              )}
+
+              <div className="mp-ob-add-box">
+                <span className="mp-ob-label">اسم القسم الجديد</span>
+                <div className="mp-ob-add-row">
+                  <input
+                    className="mp-ob-input"
+                    type="text"
+                    maxLength={60}
+                    value={newCatName}
+                    onChange={(e) => setNewCatName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void handleAddCategory();
+                      }
+                    }}
+                    placeholder={isStore ? 'مثال: الهواتف الذكية' : 'مثال: البرجر'}
+                  />
+                  <button
+                    type="button"
+                    className="mp-ob-btn is-primary"
+                    onClick={() => void handleAddCategory()}
+                  >
+                    <Plus size={17} />
+                    <span>إضافة قسم</span>
+                  </button>
+                </div>
+                <div className="mp-ob-chips">
+                  <span className="mp-ob-hint">أو اختر بضغطة:</span>
+                  {(isStore ? storeCatSuggestions : restCatSuggestions)
+                    .filter((sug) => !allCategories.some((c) => c.n.toLowerCase() === sug.toLowerCase()))
+                    .map((sug) => (
+                      <button key={sug} type="button" className="mp-ob-chip" onClick={() => void handleAddCategory(sug)}>
+                        + {sug}
+                      </button>
+                    ))}
+                </div>
+              </div>
+
+              <div className="mp-ob-list-head">
+                <span>أقسامك</span>
+                <span className="mp-ob-count" dir="ltr">
+                  {allCategories.length}
+                  {resolvedPlan.maxCats !== -1 ? ` / ${resolvedPlan.maxCats}` : ''}
+                </span>
+              </div>
+              {allCategories.length === 0 ? (
+                <div className="mp-ob-empty">ما أضفت أقسام بعد.</div>
+              ) : (
+                <ul className="mp-ob-list">
+                  {allCategories.map((c, i) => (
+                    <li key={c.id} className="mp-ob-row">
+                      {editingCatId === c.id ? (
+                        <div className="mp-ob-add-row" style={{ flex: 1 }}>
+                          <input
+                            className="mp-ob-input"
+                            type="text"
+                            value={editingCatValue}
+                            onChange={(e) => setEditingCatValue(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.preventDefault();
+                                void handleSaveCategoryRename(c);
+                              }
+                            }}
+                            autoFocus
+                          />
+                          <button type="button" className="mp-ob-btn is-primary" onClick={() => void handleSaveCategoryRename(c)}>
+                            حفظ
+                          </button>
+                          <button type="button" className="mp-ob-btn is-ghost" onClick={() => setEditingCatId(null)}>
+                            إلغاء
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <span className="mp-ob-row-num">{i + 1}</span>
+                          <b className="mp-ob-row-name">{c.n}</b>
+                          <div className="mp-ob-row-actions">
+                            <button
+                              type="button"
+                              className="mp-ob-btn is-ghost is-sm"
+                              onClick={() => {
+                                setEditingCatId(c.id);
+                                setEditingCatValue(c.n);
+                              }}
+                            >
+                              <Pencil size={13} />
+                              <span>تعديل</span>
+                            </button>
+                            <button type="button" className="mp-ob-btn is-danger is-sm" onClick={() => handleDeleteCategory(c.id)}>
+                              <Trash2 size={13} />
+                              <span>حذف</span>
+                            </button>
+                          </div>
+                        </>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+          {/* ================================================================ */}
+          {/* STEP 3: العناصر                                                    */}
+          {/* ================================================================ */}
+          {step === 3 && (
+            <div className="mp-ob">
+              <div className="mp-ob-head">
+                <h2>{isStore ? 'المنتجات' : 'الأصناف'}</h2>
+                <p>
+                  {isStore
+                    ? 'اختر القسم، اكتب اسم المنتج وسعره، واضغط «إضافة».'
+                    : 'اختر القسم، اكتب اسم الصنف وسعره، واضغط «إضافة».'}
+                </p>
+              </div>
+
+              {isStore && (
+                <button
+                  type="button"
+                  className="mp-ob-btn is-soft is-block"
+                  onClick={() => {
+                    const added = seedStoreCatalogForAccount(restaurantId, latestRest.currency || 'د.ع', 'append_missing');
+                    onRefresh();
+                    setSavedBanner(added.catsAdded + added.itemsAdded > 0 ? '✓ أضفنا منتجات جاهزة' : '✓ المنتجات الجاهزة مضافة من قبل');
+                    setTimeout(() => setSavedBanner(''), 2500);
+                  }}
+                >
+                  <Sparkles size={15} />
+                  <span>أضف منتجات جاهزة بالصور والأسعار</span>
+                </button>
+              )}
+
+              <form ref={itemFormRef} onSubmit={handleSaveItem} className="mp-ob-add-box">
+                <span className="mp-ob-box-title">
+                  {editingItemId ? (isStore ? 'تعديل المنتج' : 'تعديل الصنف') : isStore ? 'منتج جديد' : 'صنف جديد'}
+                </span>
+
+                <div className="mp-ob-field">
+                  <span className="mp-ob-label">القسم</span>
+                  <div className="mp-ob-chips">
+                    {allCategories.map((c) => {
+                      const active = (itemCat || allCategories[0]?.id) === c.id;
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          className={`mp-ob-chip${active ? ' is-on' : ''}`}
+                          onClick={() => setItemCat(c.id)}
+                          aria-pressed={active}
+                        >
+                          {c.n}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="mp-ob-two">
+                  <label className="mp-ob-field">
+                    <span className="mp-ob-label">
+                      الاسم <em>*</em>
+                    </span>
+                    <input
+                      className="mp-ob-input"
+                      type="text"
+                      maxLength={120}
+                      value={itemName}
+                      onChange={(e) => setItemName(e.target.value)}
+                      placeholder={isStore ? 'مثال: iPhone 16' : 'مثال: برجر كلاسيك'}
+                      required
+                    />
+                  </label>
+                  <label className="mp-ob-field">
+                    <span className="mp-ob-label">
+                      السعر ({latestRest.currency || 'د.ع'}) <em>*</em>
+                    </span>
+                    <input
+                      className="mp-ob-input"
+                      type="number"
+                      min="0"
+                      step="250"
+                      dir="ltr"
+                      value={itemPrice}
+                      onChange={(e) => setItemPrice(e.target.value ? Number(e.target.value) : '')}
+                      placeholder="7000"
+                      required
+                    />
+                  </label>
+                </div>
+
+                <div className="mp-ob-media-row">
+                  <div className="mp-ob-media is-sm">
+                    {itemImage ? <img src={itemImage} alt="صورة الصنف" decoding="async" /> : <ImageIcon size={18} />}
+                  </div>
+                  <label className="mp-ob-btn is-soft is-sm">
+                    <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={handleImageUpload} />
+                    <span>{itemImage ? 'تغيير الصورة' : 'صورة (اختياري)'}</span>
+                  </label>
+                  {!showItemDesc && !itemDesc && (
+                    <button type="button" className="mp-ob-btn is-ghost is-sm" onClick={() => setShowItemDesc(true)}>
+                      + وصف (اختياري)
                     </button>
                   )}
                 </div>
 
-                {/* Cover upload (Stores only) */}
-                {isStore && (
-                  <div
-                    className="mp-onboard-upload-card"
-                    style={{
-                      padding: '14px 12px',
-                      textAlign: 'center',
-                      position: 'relative',
-                    }}
-                  >
-                    <label style={{ cursor: 'pointer', display: 'block' }}>
-                      <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={handleCoverUpload} />
-                      {coverImg ? (
-                        <img
-                          src={coverImg}
-                          alt="غلاف المتجر"
-                          decoding="async"
-                          style={{
-                            width: '100%',
-                            maxWidth: '140px',
-                            height: '64px',
-                            borderRadius: '14px',
-                            objectFit: 'cover',
-                            margin: '0 auto 8px',
-                            border: '1px solid var(--mp-glass-border)',
-                          }}
-                        />
-                      ) : (
-                        <div
-                          style={{
-                            width: '48px',
-                            height: '48px',
-                            borderRadius: '14px',
-                            background: 'var(--soft)',
-                            color: 'var(--brand)',
-                            display: 'grid',
-                            placeItems: 'center',
-                            margin: '0 auto 8px',
-                          }}
-                        >
-                          <ImageIcon size={22} />
-                        </div>
-                      )}
-                      <div style={{ fontSize: '13px', fontWeight: 800, color: 'var(--ink)' }}>
-                        {coverImg ? 'تغيير صورة الغلاف' : 'إضافة صورة الغلاف'}
-                      </div>
-                    </label>
-                    {coverImg && (
-                      <button
-                        type="button"
-                        onClick={() => setCoverImg('')}
-                        style={{
-                          position: 'absolute',
-                          top: '8px',
-                          insetInlineEnd: '8px',
-                          width: '26px',
-                          height: '26px',
-                          borderRadius: '999px',
-                          border: '1px solid var(--mp-glass-border)',
-                          background: 'var(--mp-glass-control)',
-                          color: 'var(--muted)',
-                          display: 'grid',
-                          placeItems: 'center',
-                          cursor: 'pointer',
-                        }}
-                        title="إزالة الصورة"
-                      >
-                        <X size={13} />
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Custom Handle / Subdomain only if unlocked on plan */}
-            {resolvedPlan.perms.customSlug && (
-              <div style={{ paddingTop: '16px', borderTop: '1px solid var(--mp-glass-divider)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-                  <Globe size={17} style={{ color: 'var(--brand)' }} />
-                  <b style={{ fontSize: '13.5px' }}>
-                    {subdomainEnabled
-                      ? 'الرابط الفرعي المخصص (اختياري)'
-                      : isStore
-                      ? 'رابط المتجر باسم حسابك (اختياري)'
-                      : 'رابط المنيو باسم حسابك (اختياري)'}
-                  </b>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }} dir="ltr">
-                  {!subdomainEnabled && (
-                    <span className="muted" style={{ fontWeight: 700, fontSize: '13px', whiteSpace: 'nowrap' }}>
-                      {baseDomain}/
-                    </span>
-                  )}
-                  <input
-                    type="text"
-                    value={customSubdomain}
-                    onChange={(e) => setCustomSubdomain(sanitizeSlug(e.target.value))}
-                    placeholder="mystore"
-                    style={{
-                      flex: 1,
-                      padding: '10px 12px',
-                      borderRadius: '14px',
-                      border: '1px solid var(--mp-glass-border)',
-                      background: 'var(--mp-glass-control)',
-                    }}
-                  />
-                  {subdomainEnabled && (
-                    <span className="muted" style={{ fontWeight: 700, fontSize: '13px', whiteSpace: 'nowrap' }}>
-                      .{baseDomain}
-                    </span>
-                  )}
-                </div>
-                {subdomainStatus !== 'idle' && (
-                  <div
-                    style={{
-                      marginTop: '6px',
-                      fontSize: '12px',
-                      fontWeight: 800,
-                      color:
-                        subdomainStatus === 'available'
-                          ? 'var(--brand)'
-                          : subdomainStatus === 'checking'
-                          ? 'var(--muted)'
-                          : '#ef4444',
-                    }}
-                  >
-                    {subdomainStatus === 'checking' && 'جاري فحص توفر الرابط...'}
-                    {subdomainStatus === 'available' && '✓ هذا الرابط متاح'}
-                    {subdomainStatus === 'taken' && '✕ هذا الرابط محجوز مسبقاً'}
-                    {subdomainStatus === 'invalid' && '✕ يجب أن يتكون من 3 أحرف إنجليزية على الأقل'}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* ================================================================ */}
-      {/* STEP 1: ساعات التواجد                                              */}
-      {/* ================================================================ */}
-      {step === 1 && (
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
-            <Clock size={22} style={{ color: 'var(--brand)' }} />
-            <h2 style={{ fontSize: '20px', fontWeight: 900, margin: 0 }}>
-              ساعات التواجد والعمل
-            </h2>
-          </div>
-          <p className="muted" style={{ fontSize: '13.5px', marginBottom: '20px' }}>
-            حدد أوقات العمل ليظهر للزبون حالة مشروعك (مفتوح / مغلق):
-          </p>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '18px' }}>
-            <label
-              className={`mp-onboard-step-card${hoursMode === '24' ? ' is-selected' : ''}`}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                padding: '16px',
-                cursor: 'pointer',
-              }}
-            >
-              <input
-                type="radio"
-                name="hoursMode"
-                checked={hoursMode === '24'}
-                onChange={() => setHoursMode('24')}
-                style={{ width: '18px', height: '18px' }}
-              />
-              <div>
-                <b style={{ fontSize: '15px', display: 'block' }}>مفتوح على مدار 24 ساعة</b>
-                <span className="muted" style={{ fontSize: '12.5px' }}>
-                  يستقبل الطلبات طوال اليوم دون توقف
-                </span>
-              </div>
-            </label>
-
-            <label
-              className={`mp-onboard-step-card${hoursMode === 'c' ? ' is-selected' : ''}`}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '12px',
-                padding: '16px',
-                cursor: 'pointer',
-              }}
-            >
-              <input
-                type="radio"
-                name="hoursMode"
-                checked={hoursMode === 'c'}
-                onChange={() => setHoursMode('c')}
-                style={{ width: '18px', height: '18px' }}
-              />
-              <div>
-                <b style={{ fontSize: '15px', display: 'block' }}>ساعات عمل محددة يومياً</b>
-                <span className="muted" style={{ fontSize: '12.5px' }}>
-                  يفتح ويغلق في أوقات محددة كل يوم
-                </span>
-              </div>
-            </label>
-          </div>
-
-          {hoursMode === '24' && (
-            <div role="alert" className="mp-warn-note">
-              <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: '2px' }} />
-              <div>
-                <b className="mp-warn-note-title">
-                  تنبيه مهم بخصوص أوقات العمل (24 ساعة):
-                </b>
-                <span>
-                  عند اختيار «مفتوح على مدار 24 ساعة»، سيظهر مشروعك مفتوحاً للزبائن وستستقبل الطلبات على مدار الوقت طوال اليوم دون توقف.
-                </span>
-              </div>
-            </div>
-          )}
-
-          {hoursMode === 'c' && (
-            <div
-              style={{
-                paddingTop: '14px',
-                borderTop: '1px solid var(--mp-glass-divider)',
-                display: 'grid',
-                gridTemplateColumns: '1fr 1fr',
-                gap: '12px',
-              }}
-            >
-              <div>
-                <label style={{ fontSize: '13px', fontWeight: 700, display: 'block', marginBottom: '6px' }}>
-                  يفتح من الساعة:
-                </label>
-                <TimePickerField
-                  value={hoursFrom}
-                  title="يفتح من الساعة"
-                  onChange={(val) => setHoursFrom(val)}
-                />
-              </div>
-
-              <div>
-                <label style={{ fontSize: '13px', fontWeight: 700, display: 'block', marginBottom: '6px' }}>
-                  يغلق في الساعة:
-                </label>
-                <TimePickerField
-                  value={hoursTo}
-                  title="يغلق في الساعة"
-                  onChange={(val) => setHoursTo(val)}
-                />
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ================================================================ */}
-      {/* STEP 2: تحديد الأقسام (بسيط ومرتب)                                */}
-      {/* ================================================================ */}
-      {step === 2 && (
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <Layers size={21} style={{ color: 'var(--brand)' }} />
-              <h2 style={{ fontSize: '20px', fontWeight: 900, margin: 0 }}>
-                تحديد الأقسام
-              </h2>
-            </div>
-            <span
-              style={{
-                fontSize: '12px',
-                fontWeight: 800,
-                padding: '4px 11px',
-                borderRadius: '999px',
-                background: 'var(--soft)',
-                color: 'var(--brand-ink, var(--brand))',
-                border: '1px solid var(--mp-glass-border)',
-              }}
-            >
-              {allCategories.length} {resolvedPlan.maxCats !== -1 ? `/ ${resolvedPlan.maxCats}` : 'قسم'}
-            </span>
-          </div>
-          <p className="muted" style={{ fontSize: '13.5px', marginBottom: '18px' }}>
-            {isStore
-              ? 'أضف أقسام متجرك بكتابة الاسم أو اختيار قسم جاهز، أو استورد الكتالوج المتكامل بنقرة واحدة:'
-              : 'أضف أقسام قائمة طعامك بكتابة الاسم أو اختيار قسم جاهز:'}
-          </p>
-
-          {savedBanner && (
-            <div
-              style={{
-                marginBottom: '12px',
-                padding: '9px 14px',
-                borderRadius: '14px',
-                background: 'var(--soft)',
-                border: '1px solid var(--mp-glass-border)',
-                color: 'var(--brand-ink, var(--brand))',
-                fontSize: '13px',
-                fontWeight: 800,
-                textAlign: 'center',
-              }}
-            >
-              {savedBanner}
-            </div>
-          )}
-
-          {isStore && (
-            <div style={{ marginBottom: '14px' }}>
-              <button
-                type="button"
-                className="btn s"
-                onClick={() => {
-                  const added = seedStoreCatalogForAccount(restaurantId, latestRest.currency || 'د.ع', 'append_missing');
-                  onRefresh();
-                  setSavedBanner(added.catsAdded + added.itemsAdded > 0 ? '✓ تم إضافة أقسام ومنتجات المتجر الجاهزة بنجاح' : '✓ جميع أقسام ومنتجات المتجر مضافة بالفعل');
-                  setTimeout(() => setSavedBanner(''), 2500);
-                }}
-                style={{
-                  width: '100%',
-                  justifyContent: 'center',
-                  gap: '8px',
-                  fontWeight: 800,
-                  borderRadius: '999px',
-                  padding: '10px 14px',
-                  border: '1px solid var(--brand)',
-                  color: 'var(--brand-ink, var(--brand))',
-                }}
-              >
-                <Sparkles size={15} />
-                <span>تعبئة أقسام ومنتجات المتجر الجاهزة بنقرة واحدة</span>
-              </button>
-            </div>
-          )}
-
-          {/* Add Input */}
-          <div style={{ display: 'flex', gap: '10px', marginBottom: '16px' }}>
-            <input
-              type="text"
-              value={newCatName}
-              onChange={(e) => setNewCatName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  handleAddCategory();
-                }
-              }}
-              placeholder={isStore ? 'اكتب اسم القسم (مثال: الهواتف الذكية)' : 'اكتب اسم القسم (مثال: البرجر)'}
-              style={{
-                flex: 1,
-                padding: '12px 14px',
-                borderRadius: '14px',
-                border: '1px solid var(--mp-glass-border)',
-                background: 'var(--mp-glass-control)',
-                fontSize: '14px',
-              }}
-            />
-            <button
-              type="button"
-              className="btn p"
-              onClick={() => handleAddCategory()}
-              style={{ padding: '12px 18px', fontWeight: 800, borderRadius: '999px', whiteSpace: 'nowrap' }}
-            >
-              <Plus size={16} />
-              <span>إضافة</span>
-            </button>
-          </div>
-
-          {/* Quick Suggestions */}
-          <div style={{ marginBottom: '20px' }}>
-            <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--muted)', display: 'block', marginBottom: '8px' }}>
-              اقتراحات سريعة:
-            </span>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-              {(isStore ? storeCatSuggestions : restCatSuggestions).map((sug) => {
-                const alreadyAdded = allCategories.some((c) => c.n.toLowerCase() === sug.toLowerCase());
-                return (
-                  <button
-                    key={sug}
-                    type="button"
-                    disabled={alreadyAdded}
-                    onClick={() => handleAddCategory(sug)}
-                    style={{
-                      background: alreadyAdded ? 'var(--soft)' : 'var(--mp-glass-control)',
-                      border: alreadyAdded ? '1px solid var(--brand)' : '1px solid var(--mp-glass-border)',
-                      color: alreadyAdded ? 'var(--brand-ink, var(--brand))' : 'var(--ink)',
-                      borderRadius: '999px',
-                      padding: '6px 12px',
-                      fontSize: '12.5px',
-                      fontWeight: 700,
-                      cursor: alreadyAdded ? 'default' : 'pointer',
-                      opacity: alreadyAdded ? 0.8 : 1,
-                    }}
-                  >
-                    {alreadyAdded ? `✓ ${sug}` : `+ ${sug}`}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Categories List */}
-          {allCategories.length === 0 ? (
-            <div
-              style={{
-                borderRadius: '18px',
-                padding: '20px',
-                background: 'var(--mp-glass-control)',
-                border: '1px solid var(--mp-glass-border)',
-                textAlign: 'center',
-                color: 'var(--muted)',
-                fontSize: '13.5px',
-              }}
-            >
-              لم تضف أي قسم بعد. اكتب اسم القسم أو اختر من الاقتراحات أعلاه.
-            </div>
-          ) : (
-            <div style={{ borderTop: '1px solid var(--mp-glass-divider)' }}>
-              {allCategories.map((c, i) => (
-                <div
-                  key={c.id}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: '10px',
-                    padding: '10px 4px',
-                    borderBottom: '1px solid var(--mp-glass-divider)',
-                  }}
-                >
-                  {editingCatId === c.id ? (
-                    <div style={{ display: 'flex', gap: '8px', flex: 1 }}>
-                      <input
-                        type="text"
-                        value={editingCatValue}
-                        onChange={(e) => setEditingCatValue(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') {
-                            e.preventDefault();
-                            handleSaveCategoryRename(c);
-                          }
-                        }}
-                        style={{
-                          flex: 1,
-                          padding: '6px 10px',
-                          borderRadius: '12px',
-                          border: '1px solid var(--brand)',
-                          background: 'var(--mp-glass-control)',
-                          fontSize: '14px',
-                        }}
-                        autoFocus
-                      />
-                      <button
-                        type="button"
-                        className="btn p s"
-                        onClick={() => handleSaveCategoryRename(c)}
-                      >
-                        حفظ
-                      </button>
-                      <button
-                        type="button"
-                        className="btn s"
-                        onClick={() => setEditingCatId(null)}
-                      >
-                        إلغاء
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-                        <span
-                          style={{
-                            width: '26px',
-                            height: '26px',
-                            borderRadius: '999px',
-                            background: 'var(--mp-glass-control)',
-                            border: '1px solid var(--mp-glass-border)',
-                            display: 'grid',
-                            placeItems: 'center',
-                            fontSize: '12px',
-                            fontWeight: 800,
-                            color: 'var(--brand)',
-                            flexShrink: 0,
-                          }}
-                        >
-                          {i + 1}
-                        </span>
-                        <b style={{ fontSize: '14.5px', color: 'var(--ink)' }}>{c.n}</b>
-                      </div>
-
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingCatId(c.id);
-                            setEditingCatValue(c.n);
-                          }}
-                          style={{
-                            background: 'var(--mp-glass-control)',
-                            border: '1px solid var(--mp-glass-border)',
-                            color: 'var(--ink)',
-                            padding: '6px 11px',
-                            borderRadius: '999px',
-                            fontSize: '12px',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                          }}
-                        >
-                          <Pencil size={12} />
-                          <span>تعديل</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteCategory(c.id)}
-                          style={{
-                            background: 'rgba(239, 68, 68, 0.08)',
-                            border: '1px solid rgba(239, 68, 68, 0.25)',
-                            color: '#dc2626',
-                            padding: '6px 11px',
-                            borderRadius: '999px',
-                            fontSize: '12px',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '4px',
-                          }}
-                        >
-                          <Trash2 size={12} />
-                          <span>حذف</span>
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* ================================================================ */}
-      {/* STEP 3: تحديد العناصر (بسيط ومرتب)                                */}
-      {/* ================================================================ */}
-      {step === 3 && (
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', marginBottom: '8px' }}>
-            <h2 style={{ fontSize: '20px', fontWeight: 900, margin: 0 }}>
-              {isStore ? 'تحديد المنتجات' : 'تحديد العناصر والأصناف'}
-            </h2>
-            <span
-              style={{
-                fontSize: '12px',
-                fontWeight: 800,
-                padding: '4px 11px',
-                borderRadius: '999px',
-                background: 'var(--soft)',
-                color: 'var(--brand-ink, var(--brand))',
-                border: '1px solid var(--mp-glass-border)',
-              }}
-            >
-              {allItems.length} {resolvedPlan.maxItems !== -1 ? `/ ${resolvedPlan.maxItems}` : isStore ? 'منتج' : 'عنصر'}
-            </span>
-          </div>
-          <p className="muted" style={{ fontSize: '13.5px', marginBottom: '12px' }}>
-            {isStore
-              ? 'اختر القسم ثم أضف اسم المنتج وسعره، أو استورد منتجات المتجر الجاهزة بنقرة واحدة:'
-              : 'اختر القسم ثم أضف الاسم والسعر، ويمكنك تعديل أي عنصر في أي وقت:'}
-          </p>
-          {isStore && (
-            <div style={{ marginBottom: '14px' }}>
-              <button
-                type="button"
-                className="btn s"
-                onClick={() => {
-                  const added = seedStoreCatalogForAccount(restaurantId, latestRest.currency || 'د.ع', 'append_missing');
-                  onRefresh();
-                  setSavedBanner(added.catsAdded + added.itemsAdded > 0 ? '✓ تم استيراد منتجات المتجر الجاهزة بنجاح' : '✓ منتجات المتجر مضافة بالفعل');
-                  setTimeout(() => setSavedBanner(''), 2500);
-                }}
-                style={{
-                  width: '100%',
-                  justifyContent: 'center',
-                  gap: '8px',
-                  fontWeight: 800,
-                  borderRadius: '999px',
-                  padding: '9px 14px',
-                  border: '1px solid var(--brand)',
-                  color: 'var(--brand-ink, var(--brand))',
-                }}
-              >
-                <Sparkles size={15} />
-                <span>تعبئة منتجات متجر جاهزة بالصور والأسعار</span>
-              </button>
-            </div>
-          )}
-
-          {/* Quick Category Pills */}
-          {allCategories.length > 0 && (
-            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '14px' }}>
-              {allCategories.map((c) => {
-                const active = (itemCat || allCategories[0]?.id) === c.id;
-                return (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => setItemCat(c.id)}
-                    style={{
-                      padding: '6px 13px',
-                      borderRadius: '999px',
-                      fontSize: '12.5px',
-                      fontWeight: 800,
-                      cursor: 'pointer',
-                      border: active ? '1px solid var(--mp-gel-border)' : '1px solid var(--mp-glass-border)',
-                      background: active ? 'var(--mp-gel-bg)' : 'var(--mp-glass-control)',
-                      boxShadow: active ? 'var(--mp-gel-shadow)' : 'var(--mp-glass-control-shadow)',
-                      color: active ? '#ffffff' : 'var(--ink)',
-                    }}
-                  >
-                    {c.n}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          <form ref={itemFormRef} onSubmit={handleSaveItem} style={{ marginBottom: '20px' }}>
-            {savedBanner && (
-              <div
-                style={{
-                  marginBottom: '12px',
-                  padding: '9px 14px',
-                  borderRadius: '14px',
-                  background: 'var(--soft)',
-                  border: '1px solid var(--mp-glass-border)',
-                  color: 'var(--brand-ink, var(--brand))',
-                  fontSize: '13px',
-                  fontWeight: 800,
-                  textAlign: 'center',
-                }}
-              >
-                {savedBanner}
-              </div>
-            )}
-
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '12px',
-              }}
-            >
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px' }}>
-                <div>
-                  <label style={{ fontSize: '12.5px', fontWeight: 800, display: 'block', marginBottom: '5px' }}>
-                    {isStore ? 'اسم المنتج' : 'اسم العنصر'} <span style={{ color: '#ef4444' }}>*</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={itemName}
-                    onChange={(e) => setItemName(e.target.value)}
-                    placeholder={isStore ? 'مثال: iPhone 16 Pro Max' : 'مثال: برجر كلاسيك'}
-                    style={{
-                      width: '100%',
-                      padding: '10px 12px',
-                      borderRadius: '14px',
-                      border: '1px solid var(--mp-glass-border)',
-                      background: 'var(--mp-glass-control)',
-                      fontSize: '13.5px',
-                    }}
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label style={{ fontSize: '12.5px', fontWeight: 800, display: 'block', marginBottom: '5px' }}>
-                    السعر ({latestRest.currency || 'د.ع'}) <span style={{ color: '#ef4444' }}>*</span>
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="250"
-                    value={itemPrice}
-                    onChange={(e) => setItemPrice(e.target.value ? Number(e.target.value) : '')}
-                    placeholder="7000"
-                    dir="ltr"
-                    style={{
-                      width: '100%',
-                      padding: '10px 12px',
-                      borderRadius: '14px',
-                      border: '1px solid var(--mp-glass-border)',
-                      background: 'var(--mp-glass-control)',
-                      fontSize: '13.5px',
-                    }}
-                    required
-                  />
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '10px', alignItems: 'end' }}>
-                <div>
-                  <label style={{ fontSize: '12.5px', fontWeight: 700, display: 'block', marginBottom: '5px' }}>
-                    وصف مختصر
-                  </label>
-                  <input
-                    type="text"
-                    value={itemDesc}
-                    onChange={(e) => setItemDesc(e.target.value)}
-                    placeholder={isStore ? 'مواصفات المنتج...' : 'مكونات الوجبة أو الإضافات...'}
-                    style={{
-                      width: '100%',
-                      padding: '10px 12px',
-                      borderRadius: '14px',
-                      border: '1px solid var(--mp-glass-border)',
-                      background: 'var(--mp-glass-control)',
-                      fontSize: '13px',
-                    }}
-                  />
-                </div>
-
-                <label
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '10px 14px',
-                    borderRadius: '14px',
-                    border: '1px solid var(--mp-glass-border)',
-                    background: 'var(--mp-glass-control)',
-                    cursor: 'pointer',
-                    fontSize: '12.5px',
-                    fontWeight: 700,
-                    whiteSpace: 'nowrap',
-                  }}
-                >
-                  <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden onChange={handleImageUpload} />
-                  {itemImage ? (
-                    <img
-                      src={itemImage}
-                      alt="معاينة"
-                      decoding="async"
-                      style={{ width: '22px', height: '22px', borderRadius: '6px', objectFit: 'cover' }}
+                {(showItemDesc || itemDesc) && (
+                  <label className="mp-ob-field">
+                    <span className="mp-ob-label">الوصف</span>
+                    <input
+                      className="mp-ob-input"
+                      type="text"
+                      maxLength={300}
+                      value={itemDesc}
+                      onChange={(e) => setItemDesc(e.target.value)}
+                      placeholder={isStore ? 'مواصفات المنتج' : 'المكونات أو الإضافات'}
                     />
-                  ) : (
-                    <ImageIcon size={16} />
-                  )}
-                  <span>{itemImage ? 'تغيير الصورة' : 'صورة'}</span>
-                </label>
-              </div>
+                  </label>
+                )}
 
-              {itemName.trim() && (
-                <div>
+                {itemName.trim() && (
                   <ImageSuggestionPicker
                     productName={itemName}
                     categoryName={allCategories.find((c) => c.id === (itemCat || allCategories[0]?.id))?.n}
                     currentImage={itemImage}
                     onSelect={(imgUrl) => setItemImage(imgUrl)}
                   />
-                </div>
-              )}
-
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button
-                  type="submit"
-                  className="btn p b"
-                  style={{ flex: 1, padding: '11px', fontSize: '14px', fontWeight: 800 }}
-                >
-                  {editingItemId
-                    ? isStore
-                      ? '✓ حفظ تعديلات المنتج'
-                      : '✓ حفظ تعديلات العنصر'
-                    : isStore
-                    ? '+ إضافة المنتج'
-                    : '+ إضافة العنصر'}
-                </button>
-                {editingItemId && (
-                  <button
-                    type="button"
-                    className="btn"
-                    onClick={() => {
-                      setEditingItemId(null);
-                      setItemName('');
-                      setItemPrice('');
-                      setItemDesc('');
-                      setItemImage('');
-                    }}
-                  >
-                    إلغاء
-                  </button>
                 )}
-              </div>
-            </div>
-          </form>
 
-          {/* Added Items List */}
-          <div style={{ paddingTop: '16px', borderTop: '1px solid var(--mp-glass-divider)' }}>
-            <h4 style={{ fontSize: '14px', fontWeight: 800, marginBottom: '10px' }}>
-              {isStore ? 'المنتجات المضافة' : 'العناصر المضافة'} ({allItems.length}):
-            </h4>
-            {allItems.length === 0 ? (
-              <div
-                style={{
-                  borderRadius: '18px',
-                  padding: '20px',
-                  background: 'var(--mp-glass-control)',
-                  border: '1px solid var(--mp-glass-border)',
-                  textAlign: 'center',
-                  color: 'var(--muted)',
-                  fontSize: '13.5px',
-                }}
-              >
-                {isStore
-                  ? 'لم تضف منتجات بعد. يرجى إضافة منتج واحد على الأقل أعلاه للمتابعة.'
-                  : 'لم تضف عناصر بعد. يرجى إضافة عنصر واحد على الأقل أعلاه للمتابعة.'}
-              </div>
-            ) : (
-              <div style={{ borderTop: '1px solid var(--mp-glass-divider)' }}>
-                {allItems.map((it) => {
-                  const catName = allCategories.find((c) => c.id === it.cat)?.n || '';
-                  return (
-                    <div
-                      key={it.id}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: '10px',
-                        padding: '10px 4px',
-                        borderBottom: '1px solid var(--mp-glass-divider)',
+                {savedBanner && <div className="mp-ob-saved">{savedBanner}</div>}
+
+                <div className="mp-ob-add-row">
+                  <button type="submit" className="mp-ob-btn is-primary is-grow">
+                    {editingItemId ? <CheckCircle2 size={17} /> : <Plus size={17} />}
+                    <span>{editingItemId ? 'حفظ التعديل' : isStore ? 'إضافة المنتج' : 'إضافة الصنف'}</span>
+                  </button>
+                  {editingItemId && (
+                    <button
+                      type="button"
+                      className="mp-ob-btn is-ghost"
+                      onClick={() => {
+                        setEditingItemId(null);
+                        setItemName('');
+                        setItemPrice('');
+                        setItemDesc('');
+                        setItemImage('');
                       }}
                     >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-                        {it.img ? (
-                          <img
-                            src={it.img}
-                            alt={it.n}
-                            loading="lazy"
-                            decoding="async"
-                            onError={(e) => applyNoImagePlaceholderOnError(e, isLightOnboard)}
-                            style={{ width: '44px', height: '44px', borderRadius: '12px', objectFit: 'cover', flexShrink: 0 }}
-                          />
-                        ) : (
-                          <img
-                            src={getNoImagePlaceholderUrl(isLightOnboard)}
-                            alt={it.n}
-                            loading="lazy"
-                            decoding="async"
-                            className="mp-noimg-fallback"
-                            style={{
-                              width: '44px',
-                              height: '44px',
-                              borderRadius: '12px',
-                              objectFit: 'contain',
-                              flexShrink: 0,
-                              border: '1px solid var(--mp-glass-border)',
-                              background: getNoImageBgColor(isLightOnboard),
-                            }}
-                          />
-                        )}
-                        <div style={{ minWidth: 0 }}>
-                          <b style={{ fontSize: '14.5px', display: 'block', color: 'var(--ink)' }}>{it.n}</b>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '2px' }}>
-                            <span style={{ fontSize: '12.5px', fontWeight: 800, color: 'var(--brand)' }}>
-                              {formatNumber(it.pr)} {latestRest.currency || 'د.ع'}
-                            </span>
-                            {catName && (
-                              <span
-                                style={{
-                                  fontSize: '11px',
-                                  fontWeight: 700,
-                                  padding: '2px 8px',
-                                  borderRadius: '999px',
-                                  background: 'var(--mp-glass-control)',
-                                  border: '1px solid var(--mp-glass-border)',
-                                  color: 'var(--muted)',
-                                }}
-                              >
-                                {catName}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
+                      إلغاء
+                    </button>
+                  )}
+                </div>
+              </form>
 
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
-                        <button
-                          type="button"
-                          onClick={() => handleStartEditItem(it)}
-                          style={{
-                            background: 'var(--mp-glass-control)',
-                            border: '1px solid var(--mp-glass-border)',
-                            color: 'var(--ink)',
-                            padding: '6px 11px',
-                            borderRadius: '999px',
-                            fontSize: '12px',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          تعديل
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            triggerAjaxConfirm(
-                              'تأكيد حذف العنصر',
-                              `هل أنت متأكد من حذف "${it.n}"؟`,
-                              'danger',
-                              'حذف',
-                              async () => {
-                                await deleteItemAndSync(`items/${it.id}`);
-                                onRefresh();
-                              },
-                              'تم الحذف بنجاح'
-                            );
-                          }}
-                          style={{
-                            background: 'rgba(239, 68, 68, 0.08)',
-                            border: '1px solid rgba(239, 68, 68, 0.25)',
-                            color: '#dc2626',
-                            padding: '6px 11px',
-                            borderRadius: '999px',
-                            fontSize: '12px',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                          }}
-                        >
-                          حذف
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
+              <div className="mp-ob-list-head">
+                <span>{isStore ? 'منتجاتك' : 'أصنافك'}</span>
+                <span className="mp-ob-count" dir="ltr">
+                  {allItems.length}
+                  {resolvedPlan.maxItems !== -1 ? ` / ${resolvedPlan.maxItems}` : ''}
+                </span>
               </div>
-            )}
-          </div>
-        </div>
-      )}
+              {allItems.length === 0 ? (
+                <div className="mp-ob-empty">
+                  {isStore ? 'أضف منتج واحد على الأقل حتى تكمل.' : 'أضف صنف واحد على الأقل حتى تكمل.'}
+                </div>
+              ) : (
+                allCategories
+                  .filter((c) => allItems.some((it) => it.cat === c.id))
+                  .map((c) => (
+                    <div key={c.id} className="mp-ob-group">
+                      <span className="mp-ob-group-title">{c.n}</span>
+                      <ul className="mp-ob-list">
+                        {allItems
+                          .filter((it) => it.cat === c.id)
+                          .map((it) => (
+                            <li key={it.id} className="mp-ob-row">
+                              <img
+                                className="mp-ob-row-img"
+                                src={it.img || getNoImagePlaceholderUrl(isLightOnboard)}
+                                alt={it.n}
+                                loading="lazy"
+                                decoding="async"
+                                onError={(e) => applyNoImagePlaceholderOnError(e, isLightOnboard)}
+                                style={it.img ? undefined : { objectFit: 'contain', background: getNoImageBgColor(isLightOnboard) }}
+                              />
+                              <span className="mp-ob-row-text">
+                                <b className="mp-ob-row-name">{it.n}</b>
+                                <span className="mp-ob-row-price">
+                                  {formatNumber(it.pr)} {latestRest.currency || 'د.ع'}
+                                </span>
+                              </span>
+                              <div className="mp-ob-row-actions">
+                                <button type="button" className="mp-ob-btn is-ghost is-sm" onClick={() => handleStartEditItem(it)}>
+                                  <Pencil size={13} />
+                                  <span>تعديل</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="mp-ob-btn is-danger is-sm"
+                                  onClick={() => {
+                                    triggerAjaxConfirm(
+                                      'حذف الصنف',
+                                      `متأكد تريد تحذف "${it.n}"؟`,
+                                      'danger',
+                                      'حذف',
+                                      async () => {
+                                        await deleteItemAndSync(`items/${it.id}`);
+                                        onRefresh();
+                                      },
+                                      'تم الحذف'
+                                    );
+                                  }}
+                                >
+                                  <Trash2 size={13} />
+                                  <span>حذف</span>
+                                </button>
+                              </div>
+                            </li>
+                          ))}
+                      </ul>
+                    </div>
+                  ))
+              )}
+            </div>
+          )}
 
       {/* ================================================================ */}
       {/* STEP 4: مبروك! المنيو جاهز مع 3 أزرار رئيسية                      */}
@@ -2606,50 +1994,18 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
 
       {/* Navigation Buttons (السابق والتالي) inside the unified card for steps 0 to 3 */}
       {step < 4 && (
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: step > 0 ? 'space-between' : 'flex-end',
-            gap: '10px',
-            marginTop: '22px',
-            paddingTop: '16px',
-            borderTop: '1px solid var(--line)',
-          }}
-        >
+        <div className="mp-ob-nav">
           {step > 0 && (
-            <button
-              type="button"
-              onClick={handleBack}
-              className="btn"
-              style={{
-                padding: '11px 20px',
-                fontSize: '14px',
-                fontWeight: 700,
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '7px',
-              }}
-            >
+            <button type="button" onClick={handleBack} className="mp-ob-btn is-ghost is-nav">
+              <ArrowRight size={17} />
               <span>السابق</span>
-              <ArrowRight size={16} />
             </button>
           )}
-
           <button
             type="button"
             disabled={isSavingStep}
             onClick={() => void handleNext()}
-            className="btn p"
-            style={{
-              padding: '11px 26px',
-              fontSize: '14.5px',
-              fontWeight: 800,
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '7px',
-            }}
+            className="mp-ob-btn is-primary is-nav is-grow"
           >
             <span>
               {isSavingStep
@@ -2660,7 +2016,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
                   : 'إنهاء وتجهيز المنيو'
                 : 'التالي'}
             </span>
-            {!isSavingStep && <ArrowLeft size={16} />}
+            {!isSavingStep && <ArrowLeft size={17} />}
           </button>
         </div>
       )}

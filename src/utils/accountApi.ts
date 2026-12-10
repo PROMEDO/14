@@ -14,6 +14,8 @@ export interface SelfProfile {
   googleLinked: boolean;
   googleAllowed: boolean;
   googleLocked: boolean;
+  /** Just signed in with Google («نسيت كلمة المرور»): a new password needs no current one. */
+  resetWithoutCurrent?: boolean;
   hasPassword: boolean;
   avatar: string;
   roleTitle: string;

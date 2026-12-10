@@ -1,0 +1,464 @@
+/* Onboarding (/onboard) steps 1–4: one simple, consistent set of fields and buttons. */
+.mp-ob {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.mp-ob-head h2 {
+  font-size: 21px;
+  font-weight: 800;
+  margin: 0 0 4px;
+  color: var(--ink);
+}
+
+.mp-ob-head p {
+  font-size: 14px;
+  margin: 0;
+  color: var(--muted);
+}
+
+.mp-ob-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.mp-ob-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.mp-ob-label em {
+  color: #ef4444;
+  font-style: normal;
+}
+
+.mp-ob-label small {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.mp-ob-hint {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.mp-ob-hint.is-ok {
+  color: var(--brand-ink, var(--brand));
+  font-weight: 700;
+}
+
+.mp-ob-hint.is-bad {
+  color: #ef4444;
+  font-weight: 700;
+}
+
+.mp-ob-input {
+  width: 100%;
+  min-width: 0;
+  height: 48px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 1px solid var(--mp-glass-border, var(--line));
+  background: var(--mp-glass-control, transparent);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  font-family: inherit;
+}
+
+.mp-ob-input:focus {
+  outline: none;
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 18%, transparent);
+}
+
+.mp-ob-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+/* Big choice buttons (project type, hours) */
+.mp-ob-choice-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.mp-ob-choice-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mp-ob-choice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  border: 1.5px solid var(--mp-glass-border, var(--line));
+  background: var(--mp-glass-control, transparent);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 800;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: start;
+}
+
+.mp-ob-choice.is-wide {
+  justify-content: flex-start;
+}
+
+.mp-ob-choice span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mp-ob-choice small {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.mp-ob-choice.is-on {
+  border-color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
+  color: var(--brand-ink, var(--brand));
+}
+
+.mp-ob-choice.is-on small {
+  color: inherit;
+  opacity: 0.85;
+}
+
+/* Buttons */
+.mp-ob-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 46px;
+  padding: 0 18px;
+  border-radius: 14px;
+  border: 1px solid transparent;
+  font-size: 14.5px;
+  font-weight: 800;
+  font-family: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.mp-ob-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.mp-ob-btn.is-primary {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+
+.mp-ob-btn.is-soft {
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
+  border-color: color-mix(in srgb, var(--brand) 35%, transparent);
+  color: var(--brand-ink, var(--brand));
+}
+
+.mp-ob-btn.is-ghost {
+  background: var(--mp-glass-control, transparent);
+  border-color: var(--mp-glass-border, var(--line));
+  color: var(--ink);
+}
+
+.mp-ob-btn.is-danger {
+  background: rgba(239, 68, 68, 0.08);
+  border-color: rgba(239, 68, 68, 0.3);
+  color: #dc2626;
+}
+
+.mp-ob-btn.is-sm {
+  min-height: 34px;
+  padding: 0 11px;
+  font-size: 12.5px;
+  border-radius: 10px;
+}
+
+.mp-ob-btn.is-block {
+  width: 100%;
+}
+
+.mp-ob-btn.is-grow {
+  flex: 1;
+}
+
+.mp-ob-btn.is-nav {
+  min-height: 50px;
+  font-size: 15.5px;
+  padding: 0 22px;
+}
+
+.mp-ob-nav {
+  display: flex;
+  gap: 10px;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+/* Media (logo, cover, item picture) */
+.mp-ob-media-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.mp-ob-media {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  border: 1px dashed var(--mp-glass-border, var(--line));
+  background: var(--mp-glass-control, transparent);
+  color: var(--muted);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.mp-ob-media.is-wide {
+  width: 96px;
+}
+
+.mp-ob-media.is-sm {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+}
+
+.mp-ob-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mp-ob-slug {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+/* Add box (new section / new item) */
+.mp-ob-add-box {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 18px;
+  border: 1px solid var(--mp-glass-border, var(--line));
+  background: color-mix(in srgb, var(--brand) 4%, transparent);
+}
+
+.mp-ob-box-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.mp-ob-add-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.mp-ob-add-row .mp-ob-input {
+  flex: 1;
+}
+
+.mp-ob-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.mp-ob-chip {
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--mp-glass-border, var(--line));
+  background: var(--mp-glass-control, transparent);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.mp-ob-chip.is-on {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+
+.mp-ob-saved {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
+  color: var(--brand-ink, var(--brand));
+  font-size: 13.5px;
+  font-weight: 800;
+  text-align: center;
+}
+
+/* Lists */
+.mp-ob-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink);
+  margin-bottom: -6px;
+}
+
+.mp-ob-count {
+  font-size: 12.5px;
+  padding: 3px 11px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
+  color: var(--brand-ink, var(--brand));
+}
+
+.mp-ob-empty {
+  padding: 18px;
+  border-radius: 14px;
+  border: 1px dashed var(--mp-glass-border, var(--line));
+  text-align: center;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.mp-ob-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mp-ob-group-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--muted);
+}
+
+.mp-ob-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-radius: 14px;
+  border: 1px solid var(--mp-glass-border, var(--line));
+  overflow: hidden;
+}
+
+.mp-ob-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  min-height: 56px;
+}
+
+.mp-ob-row + .mp-ob-row {
+  border-top: 1px solid var(--line);
+}
+
+.mp-ob-row-num {
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 800;
+  background: color-mix(in srgb, var(--brand) 12%, transparent);
+  color: var(--brand-ink, var(--brand));
+  flex-shrink: 0;
+}
+
+.mp-ob-row-img {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.mp-ob-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.mp-ob-row-name {
+  font-size: 14.5px;
+  color: var(--ink);
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-ob-row-price {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--brand-ink, var(--brand));
+}
+
+.mp-ob-row-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 480px) {
+  .mp-ob-two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mp-ob-add-row {
+    flex-wrap: wrap;
+  }
+
+  .mp-ob-add-row .mp-ob-input {
+    flex-basis: 100%;
+  }
+
+  .mp-ob-add-row .mp-ob-btn {
+    flex: 1;
+  }
+
+  .mp-ob-row-actions .mp-ob-btn span {
+    display: none;
+  }
+}

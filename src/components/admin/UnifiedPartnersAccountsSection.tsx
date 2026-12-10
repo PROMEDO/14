@@ -28,6 +28,7 @@ import {
   RefreshCw,
   Search,
   Send,
+  Settings,
   Shield,
   Trash2,
   Users,
@@ -112,6 +113,37 @@ const CURRENCY_OPTIONS = [
   { value: 'JOD', label: 'دينار أردني (JOD)' },
   { value: 'KWD', label: 'دينار كويتي (KWD)' },
 ];
+
+function arabicCount(n: number, one: string, two: string, few: string, many: string): string {
+  if (n === 1) return one;
+  if (n === 2) return two;
+  if (n >= 3 && n <= 10) return `${n} ${few}`;
+  return `${n} ${many}`;
+}
+
+/** "باقي 6 أشهر و3 أسابيع و4 أيام" — years of 365 days, months of 30, then weeks, then days. */
+function describeTimeLeft(expiresAt: string, todayIso: string): { text: string; bad: boolean } {
+  const target = new Date(`${expiresAt.slice(0, 10)}T00:00:00`).getTime();
+  const now = new Date(`${todayIso.slice(0, 10)}T00:00:00`).getTime();
+  if (!Number.isFinite(target) || !Number.isFinite(now)) return { text: 'غير محدد المدة', bad: false };
+  const diff = Math.round((target - now) / 86400000);
+  if (diff < 0) {
+    const ago = Math.abs(diff);
+    return { text: `انتهى منذ ${arabicCount(ago, 'يوم', 'يومين', 'أيام', 'يوماً')}`, bad: true };
+  }
+  if (diff === 0) return { text: 'ينتهي اليوم', bad: true };
+  const years = Math.floor(diff / 365);
+  const restOfYear = diff % 365;
+  const months = Math.floor(restOfYear / 30);
+  const weeks = Math.floor((restOfYear % 30) / 7);
+  const days = (restOfYear % 30) % 7;
+  const parts: string[] = [];
+  if (years) parts.push(arabicCount(years, 'سنة', 'سنتين', 'سنوات', 'سنة'));
+  if (months) parts.push(arabicCount(months, 'شهر', 'شهرين', 'أشهر', 'شهراً'));
+  if (weeks) parts.push(arabicCount(weeks, 'أسبوع', 'أسبوعين', 'أسابيع', 'أسبوعاً'));
+  if (days) parts.push(arabicCount(days, 'يوم', 'يومين', 'أيام', 'يوماً'));
+  return { text: `باقي ${parts.join(' و')}`, bad: diff <= 7 };
+}
 
 function normalizePhoneDigitsForCheck(raw: string): string {
   let d = String(raw || '').replace(/\D/g, '');
@@ -738,6 +770,8 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
         if (!q) return true;
         return (
           item.phone.toLowerCase().includes(q) ||
+          (item.email || '').toLowerCase().includes(q) ||
+          (item.projectPhone || '').toLowerCase().includes(q) ||
           item.name.toLowerCase().includes(q) ||
           (item.projectName || '').toLowerCase().includes(q) ||
           (item.restaurantName || '').toLowerCase().includes(q) ||
@@ -799,93 +833,108 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
     return () => io.disconnect();
   }, [visibleLimit, filteredRecords.length]);
 
+  /** Plan name on top, time left below — plain text, no tags. */
   const renderSubscriptionCell = (item: ManagedAccountRecord) => {
-    if (item.role === 'admin') {
-      return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
-          <span
-            className="tag"
-            style={{
-              background: 'rgba(245, 158, 11, 0.16)',
-              color: '#f59e0b',
-              border: '1px solid rgba(245, 158, 11, 0.3)',
-              fontSize: '11px',
-              fontWeight: 700,
-              width: 'fit-content',
-            }}
-          >
-            {item.roleLabel || (item.isProtected ? 'مالك المنصة' : 'مدير النظام')}
-          </span>
-          <span className="muted" style={{ fontSize: '11px' }}>صلاحية دائمة</span>
-        </div>
-      );
-    }
-
     if (item.role === 'telegram_only') {
       return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
-          <span
-            className="tag"
-            style={{
-              background: 'rgba(14, 165, 233, 0.14)',
-              color: '#38bdf8',
-              fontSize: '11px',
-              fontWeight: 700,
-              width: 'fit-content',
-            }}
-          >
-            غير مكتمل (تيليجرام فقط)
-          </span>
-          <span className="muted" style={{ fontSize: '11px' }}>بانتظار إكمال التسجيل</span>
+        <div className="mp-acc-sub">
+          <b className="mp-acc-sub-plan">لم يكمل التسجيل</b>
+          <span className="mp-acc-sub-left">بانتظار إنشاء المنيو</span>
         </div>
       );
     }
 
-    const exp = getExpiryDetails(item.expiresAt);
-    const isStopped = !item.active;
+    const isStopped = item.role !== 'admin' && !item.active;
+    const planLabel =
+      item.planName ||
+      (item.role === 'admin' && !item.rid ? item.roleLabel || 'مالك المنصة' : 'مجاني');
+    const left = isStopped
+      ? { text: 'الحساب موقوف', bad: true }
+      : item.expiresAt
+      ? describeTimeLeft(item.expiresAt, todayStr)
+      : { text: item.role === 'admin' ? 'بدون تاريخ انتهاء' : 'غير محدد المدة', bad: false };
 
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
-          <b style={{ fontSize: '12.5px', color: 'var(--ink)' }}>
-            {item.planName || 'الباقة الاقتصادية'}
-          </b>
-          <span
-            className="tag"
-            style={{
-              fontSize: '10px',
-              padding: '1px 6px',
-              background: item.isPaid ? 'rgba(245, 158, 11, 0.16)' : 'var(--soft)',
-              color: item.isPaid ? '#fbbf24' : 'var(--brand-ink, #34D399)',
-              fontWeight: 700,
-            }}
-          >
-            {item.isPaid ? 'مدفوع' : 'قيد التفعيل'}
-          </span>
-          {item.done !== 1 && (
-            <span className="tag" style={{ fontSize: '10px', padding: '1px 6px', background: 'rgba(14,165,233,0.14)', color: '#38bdf8' }}>
-              غير مكتمل
-            </span>
-          )}
-          {isStopped ? (
-            <span className="tag" style={{ fontSize: '10px', padding: '1px 6px', background: 'rgba(239, 68, 68, 0.15)', color: '#f87171' }}>
-              موقوف
-            </span>
-          ) : exp.isExp ? (
-            <span className="tag" style={{ fontSize: '10px', padding: '1px 6px', background: 'rgba(239, 68, 68, 0.15)', color: '#f87171' }}>
-              منتهي
-            </span>
-          ) : null}
-        </div>
-        <span
-          className="muted"
-          style={{ fontSize: '11px', color: exp.isExp || isStopped ? '#f87171' : 'var(--muted)' }}
-        >
-          {item.expiresAt ? exp.text : 'غير محدد المدة'}
-        </span>
+      <div className="mp-acc-sub">
+        <b className="mp-acc-sub-plan">{planLabel}</b>
+        <span className={`mp-acc-sub-left${left.bad ? ' is-bad' : ''}`}>{left.text}</span>
       </div>
     );
   };
+
+  /** Email on top (or a clear "no email" line), project name below. */
+  const renderEmailCell = (item: ManagedAccountRecord) => (
+    <div className="mp-acc-email-cell">
+      <div className="mp-acc-email-line">
+        {item.isProtected && <Crown size={14} style={{ color: '#f59e0b', flexShrink: 0 }} />}
+        {item.email ? (
+          <b dir="ltr" className="mp-acc-email" title={item.email}>
+            {item.email}
+          </b>
+        ) : (
+          <span className="mp-acc-no-email">بدون بريد إلكتروني</span>
+        )}
+      </div>
+      <div className="muted mp-acc-project-line">
+        <VerifiedPartnerName
+          name={
+            item.projectName ||
+            item.restaurantName ||
+            (item.role === 'admin' ? 'إدارة المنصة' : item.name || 'بدون مشروع')
+          }
+          verified={Boolean(item.verifiedPartner)}
+          badgeSize={13}
+        />
+      </div>
+    </div>
+  );
+
+  const phoneOf = (item: ManagedAccountRecord): string => {
+    const candidates = [item.projectPhone, item.phone];
+    const hit = candidates.find((x) => x && x !== '-' && !x.includes('@'));
+    return hit || '';
+  };
+
+  const renderRowActions = (item: ManagedAccountRecord, mobile = false) => (
+    <>
+      {item.rid && canImpersonatePartner && (
+        <button
+          type="button"
+          className="btn s mp-acc-eye-btn mp-acc-login-icon"
+          disabled={Boolean(impersonatingRid)}
+          onClick={() => handleImpersonate(item.rid!)}
+          title="دخول للوحة التحكم"
+          aria-label="دخول للوحة التحكم"
+        >
+          {impersonatingRid === item.rid ? (
+            <Loader2 size={mobile ? 15 : 14} className="animate-spin" />
+          ) : (
+            <Settings size={mobile ? 15 : 14} />
+          )}
+        </button>
+      )}
+      {item.rid && (
+        <button
+          type="button"
+          className="btn s mp-acc-eye-btn"
+          onClick={() =>
+            onNavigate(
+              item.rid === 'demo' && (!item.slug || item.slug === 'cap-burger')
+                ? '/cap'
+                : `/${item.slug || item.rid}`
+            )
+          }
+          title="فتح المنيو"
+          aria-label="فتح المنيو"
+        >
+          <Eye size={mobile ? 15 : 14} />
+        </button>
+      )}
+      <button type="button" className="btn s p mp-acc-do-btn" onClick={() => openActionModal(item)}>
+        اتخذ إجراء
+      </button>
+    </>
+  );
 
   const actionModalContent =
     actionTarget && typeof document !== 'undefined'
@@ -2083,35 +2132,6 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
         </div>
       </div>
 
-      {/* Symmetrical 4-KPI Summary Grid */}
-      <div className="mp-acc-kpi-grid">
-        <div className="card mp-acc-kpi-card">
-          <span className="mp-acc-kpi-label">إجمالي الحسابات</span>
-          <strong className="mp-acc-kpi-val tabular-nums">{stats.total || records.length}</strong>
-        </div>
-        <div className="card mp-acc-kpi-card">
-          <span className="mp-acc-kpi-label">الاشتراكات المدفوعة</span>
-          <strong className="mp-acc-kpi-val tabular-nums" style={{ color: '#f59e0b' }}>
-            {paidCount}
-          </strong>
-        </div>
-        <div className="card mp-acc-kpi-card">
-          <span className="mp-acc-kpi-label">حسابات غير مكتملة</span>
-          <strong className="mp-acc-kpi-val tabular-nums" style={{ color: 'var(--brand-ink, #34D399)' }}>
-            {incompleteCount}
-          </strong>
-        </div>
-        <div className="card mp-acc-kpi-card">
-          <span className="mp-acc-kpi-label">اشتراكات منتهية</span>
-          <strong
-            className="mp-acc-kpi-val tabular-nums"
-            style={{ color: expiredCount > 0 ? 'var(--bad)' : 'var(--muted)' }}
-          >
-            {expiredCount}
-          </strong>
-        </div>
-      </div>
-
       {/* Unified Search & Filter Toolbar */}
       <div className="card mp-acc-toolbar">
         <div className="mp-acc-search-wrap">
@@ -2120,7 +2140,7 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
             type="search"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="ابحث برقم الهاتف، اسم المشروع، أو الرابط..."
+            placeholder="ابحث بالبريد الإلكتروني، رقم الهاتف، أو اسم المشروع..."
           />
         </div>
 
@@ -2173,10 +2193,10 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
           <table className="mp-acc-table">
             <thead>
               <tr>
-                <th style={{ width: '21%' }}>رقم الهاتف</th>
-                <th style={{ width: '25%' }}>اسم المشروع</th>
-                <th style={{ width: '28%' }}>الاشتراك والحالة</th>
-                <th style={{ width: '26%', textAlign: 'end' }}>الإجراءات</th>
+                <th style={{ width: '34%' }}>البريد الإلكتروني</th>
+                <th style={{ width: '20%' }}>رقم الهاتف</th>
+                <th style={{ width: '26%' }}>نوع الاشتراك</th>
+                <th style={{ width: '20%', textAlign: 'end' }}>الإجراءات</th>
               </tr>
             </thead>
             <tbody>
@@ -2187,92 +2207,27 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
                   </td>
                 </tr>
               ) : (
-                visibleRecords.map((item) => (
-                  <tr key={item.id}>
-                    <td>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        {item.isProtected && <Crown size={14} style={{ color: '#f59e0b', flexShrink: 0 }} />}
-                        <b className="tabular-nums" dir="ltr" style={{ fontSize: '13px' }}>
-                          {item.phone}
-                        </b>
-                      </div>
-                      <div className="muted mp-acc-owner-meta">
-                        <span>{item.name}</span>
-                        {item.telegramLinked && (
-                          <span className="mp-acc-tg-tag">
-                            <Send size={10} />
-                            تيليجرام
-                          </span>
+                visibleRecords.map((item) => {
+                  const phone = phoneOf(item);
+                  return (
+                    <tr key={item.id}>
+                      <td>{renderEmailCell(item)}</td>
+                      <td>
+                        {phone ? (
+                          <b className="tabular-nums mp-acc-phone" dir="ltr">
+                            {phone}
+                          </b>
+                        ) : (
+                          <span className="muted">—</span>
                         )}
-                      </div>
-                    </td>
-
-                    <td>
-                      <b style={{ fontSize: '13.5px', display: 'block' }}>
-                        <VerifiedPartnerName
-                          name={
-                            item.projectName ||
-                            item.restaurantName ||
-                            (item.role === 'admin' ? 'إدارة المنصة' : 'بدون مشروع')
-                          }
-                          verified={Boolean(item.verifiedPartner)}
-                          badgeSize={15}
-                        />
-                      </b>
-                      <div className="muted tabular-nums" style={{ fontSize: '11.5px', marginTop: '3px' }}>
-                        {item.registrationDate ? `مسجل: ${item.registrationDate}` : ''}
-                        {item.slug ? ` · /${item.slug}` : ''}
-                      </div>
-                    </td>
-
-                    <td>{renderSubscriptionCell(item)}</td>
-
-                    <td>
-                      <div className="mp-acc-actions-cell">
-                        {item.rid && canImpersonatePartner && (
-                          <button
-                            type="button"
-                            className="btn s mp-acc-login-btn"
-                            disabled={Boolean(impersonatingRid)}
-                            onClick={() => handleImpersonate(item.rid!)}
-                            title="دخول سريع للوحة التحكم"
-                          >
-                            {impersonatingRid === item.rid ? (
-                              <Loader2 size={13} className="animate-spin" />
-                            ) : (
-                              <KeyRound size={13} />
-                            )}
-                            <span>دخول للوحة</span>
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="btn s p mp-acc-do-btn"
-                          onClick={() => openActionModal(item)}
-                        >
-                          اتخذ إجراء
-                        </button>
-                        {item.rid && (
-                          <button
-                            type="button"
-                            className="btn s mp-acc-eye-btn"
-                            onClick={() =>
-                              onNavigate(
-                                item.rid === 'demo' && (!item.slug || item.slug === 'cap-burger')
-                                  ? '/cap'
-                                  : `/${item.slug || item.rid}`
-                              )
-                            }
-                            title="فتح المنيو"
-                            aria-label="فتح المنيو"
-                          >
-                            <Eye size={14} />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))
+                      </td>
+                      <td>{renderSubscriptionCell(item)}</td>
+                      <td>
+                        <div className="mp-acc-actions-cell">{renderRowActions(item)}</div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -2298,88 +2253,23 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
             لا توجد حسابات مطابقة.
           </div>
         ) : (
-          visibleRecords.map((item) => (
-            <div key={item.id} className="card mp-acc-mobile-card">
-              <div className="mp-acc-mobile-top">
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div className="mp-acc-mobile-project">
-                    {item.isProtected && <Crown size={14} style={{ color: '#f59e0b', flexShrink: 0 }} />}
-                    <b>
-                      <VerifiedPartnerName
-                        name={
-                          item.projectName ||
-                          item.restaurantName ||
-                          (item.role === 'admin' ? 'إدارة المنصة' : item.name)
-                        }
-                        verified={Boolean(item.verifiedPartner)}
-                        badgeSize={15}
-                      />
-                    </b>
-                  </div>
-                  <div className="mp-acc-owner-meta muted">
-                    <span className="tabular-nums" dir="ltr">
-                      {item.phone}
+          visibleRecords.map((item) => {
+            const phone = phoneOf(item);
+            return (
+              <div key={item.id} className="card mp-acc-mobile-card">
+                <div className="mp-acc-mobile-top">
+                  <div style={{ minWidth: 0, flex: 1 }}>{renderEmailCell(item)}</div>
+                  {phone && (
+                    <span className="tabular-nums mp-acc-phone" dir="ltr">
+                      {phone}
                     </span>
-                    {item.telegramLinked && (
-                      <span className="mp-acc-tg-tag">
-                        <Send size={10} />
-                        تيليجرام
-                      </span>
-                    )}
-                  </div>
+                  )}
                 </div>
-                {item.registrationDate && (
-                  <span className="muted tabular-nums mp-acc-mobile-date" dir="ltr">
-                    {item.registrationDate}
-                  </span>
-                )}
+                <div className="mp-acc-mobile-status">{renderSubscriptionCell(item)}</div>
+                <div className="mp-acc-mobile-actions">{renderRowActions(item, true)}</div>
               </div>
-
-              <div className="mp-acc-mobile-status">{renderSubscriptionCell(item)}</div>
-
-              <div className="mp-acc-mobile-actions">
-                {item.rid && canImpersonatePartner && (
-                  <button
-                    type="button"
-                    className="btn s mp-acc-login-btn"
-                    disabled={Boolean(impersonatingRid)}
-                    onClick={() => handleImpersonate(item.rid!)}
-                  >
-                    {impersonatingRid === item.rid ? (
-                      <Loader2 size={13} className="animate-spin" />
-                    ) : (
-                      <KeyRound size={13} />
-                    )}
-                    <span>دخول للوحة</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="btn s p mp-acc-do-btn"
-                  onClick={() => openActionModal(item)}
-                >
-                  اتخذ إجراء
-                </button>
-                {item.rid && (
-                  <button
-                    type="button"
-                    className="btn s mp-acc-eye-btn"
-                    onClick={() =>
-                      onNavigate(
-                        item.rid === 'demo' && (!item.slug || item.slug === 'cap-burger')
-                          ? '/cap'
-                          : `/${item.slug || item.rid}`
-                      )
-                    }
-                    title="فتح المنيو"
-                    aria-label="فتح المنيو"
-                  >
-                    <Eye size={15} />
-                  </button>
-                )}
-              </div>
-            </div>
-          ))
+            );
+          })
         )}
         {visibleLimit < filteredRecords.length && (
           <div

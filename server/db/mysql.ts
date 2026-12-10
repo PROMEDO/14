@@ -2443,7 +2443,27 @@ async function resolveMysqlHostCandidates(cfg: MysqlResolvedConfig): Promise<Mys
     }
   }
 
+  // On Hostinger the database runs on the same server as the app: Hostinger says to connect to 127.0.0.1.
+  // The *.hstgr.io name is the remote-access address; going through it, idle connections kept being
+  // reset (hundreds of "read ECONNRESET" a day in the runtime log, listed at the bottom of «قاعدة البيانات»).
+  // Try loopback first there; the configured host stays as the fallback. MYSQL_PREFER_LOOPBACK=0 turns it off.
+  if (shouldPreferLoopback(cfg.host)) {
+    const loopIdx = candidates.findIndex((c) => c.strategy === 'loopback_127');
+    if (loopIdx > 0) {
+      const [loop] = candidates.splice(loopIdx, 1);
+      candidates.unshift(loop);
+    }
+  }
+
   return candidates;
+}
+
+function shouldPreferLoopback(host: string): boolean {
+  const flag = String(process.env.MYSQL_PREFER_LOOPBACK || '').trim().toLowerCase();
+  if (flag === '0' || flag === 'false' || flag === 'off') return false;
+  const onHostingerDbHost = /\.hstgr\.io$/i.test(host.trim());
+  const onHostingerServer = /^\/home\/u\d+\//.test(process.cwd().replace(/\\/g, '/'));
+  return onHostingerDbHost && (onHostingerServer || flag === '1' || flag === 'true' || flag === 'on');
 }
 
 /** Idle pooled connections older than this are closed by the pool itself. */
@@ -2562,7 +2582,7 @@ export async function initMysqlPersistence(): Promise<{
       host: candidate.host,
       port: candidate.port,
     };
-    const timeoutMs = i === 0 ? 8_000 : 4_000;
+    const timeoutMs = candidate.strategy === 'loopback_127' ? 4_000 : i === 0 ? 8_000 : 4_000;
     const pool = buildPoolForConfig(candidateCfg, timeoutMs);
 
     try {
@@ -2572,7 +2592,7 @@ export async function initMysqlPersistence(): Promise<{
       sharedConfig = candidateCfg;
       activeMysqlStrategy = candidate.strategy;
 
-      if (i > 0) {
+      if (i > 0 && candidates[0].strategy !== 'loopback_127') {
         console.warn(
           `[MySQL] Connected via fallback strategy "${candidate.strategy}" (${candidate.host}:${candidate.port}) after primary DB_HOST="${baseCfg.host}" failed: ${primaryErrorMsg}`
         );

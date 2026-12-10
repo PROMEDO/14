@@ -59,6 +59,8 @@ export interface ServerAuthSession {
   permissions?: Partial<HierarchicalStaffPermissions>;
   impersonating?: boolean;
   menuLoggedOut?: boolean;
+  /** Set when the session was opened by a verified Google sign-in (lets «نسيت كلمة المرور» set a new one). */
+  signedInWith?: 'google';
   createdAt: number;
   expiresAt: number;
 }
@@ -207,6 +209,23 @@ export function verifySignedSid(cookieVal: string): string | null {
     .update(sid)
     .digest('base64url');
   return safeTimingEqual(sig, expected) ? sid : null;
+}
+
+/** Every value sent for one cookie name (the header can carry the same name more than once). */
+function readAllCookieValues(cookieHeader: string | undefined, name: string): string[] {
+  const out: string[] = [];
+  if (!cookieHeader) return out;
+  for (const part of cookieHeader.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0 || part.slice(0, idx).trim() !== name) continue;
+    const raw = part.slice(idx + 1).trim();
+    try {
+      out.push(decodeURIComponent(raw));
+    } catch {
+      out.push(raw);
+    }
+  }
+  return out;
 }
 
 export function parseRequestCookies(cookieHeader: string | undefined): Record<string, string> {
@@ -470,13 +489,24 @@ export async function updateServerAuthSession(
 
 export async function destroyServerAuthSession(req: Request, res: Response): Promise<void> {
   const sidFromAuth = extractRequestSid(req);
-  const cookies = parseRequestCookies(req.headers.cookie);
-  const sidFromCookie = verifySignedSid(cookies[AUTH_COOKIE_NAME] || '');
-  const sidsToDestroy = Array.from(new Set([sidFromAuth, sidFromCookie].filter((x): x is string => Boolean(x))));
+  // The browser can hold more than one mp_sid (one for admin.<domain> only and one for .<domain>).
+  // Ending only one of them left the other signed in, so «تسجيل الخروج» needed a second click.
+  const sidsFromCookies = readAllCookieValues(req.headers.cookie, AUTH_COOKIE_NAME).map((v) => verifySignedSid(v));
+  const sidsToDestroy = Array.from(
+    new Set([sidFromAuth, ...sidsFromCookies].filter((x): x is string => Boolean(x)))
+  );
   for (const sid of sidsToDestroy) {
     await deleteInternalStoreItem(`user_sessions/${sid}`).catch(() => {});
   }
   setAuthCookie(res, req, null);
+  // Also expire a copy set without a Domain attribute (host-only), if the request host had one.
+  if (buildCookieDomainAttr(req)) {
+    const isHttps = isRequestHttps(req);
+    res.append(
+      'Set-Cookie',
+      [`${AUTH_COOKIE_NAME}=`, 'Path=/', 'HttpOnly', 'SameSite=Lax', ...(isHttps ? ['Secure'] : []), 'Max-Age=0'].join('; ')
+    );
+  }
   req.authSession = null;
 }
 

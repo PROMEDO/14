@@ -903,6 +903,87 @@ html[data-theme] .home-root .btn.p.mp-auth-wa-btn {
   background: transparent;
 }
 
+.mp-setup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.mp-setup-pct {
+  white-space: nowrap;
+}
+
+/* Stepper: one line behind the circles, from the first circle's centre to the last one's. */
+.mp-setup-steps {
+  position: relative;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--mp-setup-cols, 6), minmax(0, 1fr));
+}
+
+.mp-setup-line {
+  position: absolute;
+  top: 12px;
+  inset-inline: calc(100% / var(--mp-setup-cols, 6) / 2);
+  height: 3px;
+  margin-top: -1px;
+  border-radius: var(--mp-r-full);
+  background: var(--mp-color-line);
+  overflow: hidden;
+}
+
+.mp-setup-line-fill {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  background: var(--mp-color-brand);
+  border-radius: inherit;
+  transition: width var(--mp-dur-slow) var(--mp-ease);
+}
+
+.mp-setup-step {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+
+.mp-setup-step-btn {
+  border: 0;
+  background: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  cursor: default;
+  font-family: inherit;
+}
+
+.mp-setup-step-btn:not(:disabled) {
+  cursor: pointer;
+}
+
+.mp-setup-steps .mp-setup-dot {
+  position: relative;
+  z-index: 1;
+  width: 24px;
+  height: 24px;
+}
+
+.mp-setup-steps .mp-setup-dot.is-done {
+  background: var(--mp-color-brand);
+  border-color: var(--mp-color-brand);
+  color: var(--mp-color-on-brand);
+}
+
+.mp-setup-steps .mp-setup-dot.is-current {
+  box-shadow: 0 0 0 4px var(--mp-color-brand-soft);
+}
+
 /* ----------------------------------------------------------------------------
    11. Motion
    ---------------------------------------------------------------------------- */
@@ -923,4 +1004,29 @@ html[data-theme] .home-root .btn.p.mp-auth-wa-btn {
 .drawer-panel {
   scrollbar-width: thin;
   scrollbar-color: var(--mp-color-line-strong) transparent;
+}
+
+/* Login: email field (same height as the phone field), footer with two links */
+.mp-auth-email-input,
+html[data-theme] .home-root .mp-auth-glass-card .mp-auth-email-input {
+  width: 100%;
+  height: var(--mp-h-control) !important;
+  min-height: var(--mp-h-control) !important;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.mp-auth-footer.mp-auth-footer-split {
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.mp-auth-method-switch {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  font-family: inherit;
 }

@@ -24554,6 +24554,76 @@ html[data-theme="dark"] .mp-set2-page {
   flex-shrink: 0;
 }
 
+.mp-acc-login-icon {
+  background: color-mix(in srgb, var(--brand) 14%, transparent) !important;
+  color: var(--brand-ink, var(--brand)) !important;
+  border: 1px solid color-mix(in srgb, var(--brand) 34%, transparent) !important;
+}
+
+.mp-acc-email-cell {
+  min-width: 0;
+}
+
+.mp-acc-email-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mp-acc-email {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.mp-acc-no-email {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #f59e0b;
+}
+
+.mp-acc-project-line {
+  font-size: 12px;
+  margin-top: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-acc-phone {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.mp-acc-sub {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mp-acc-sub-plan {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.mp-acc-sub-left {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.mp-acc-sub-left.is-bad {
+  color: #f87171;
+}
+
 .mp-acc-mobile-list {
   flex-direction: column;
   gap: 10px;

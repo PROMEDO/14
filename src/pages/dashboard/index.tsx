@@ -42,6 +42,7 @@ import {
 import { DEFAULT_SITE, getSlugForRestaurantId, impersonateWithServer, setSession } from '../../utils/storage';
 import { getMainSiteUrl, navigateToMainSite, sanitizeSlug } from '../../utils/businessDefaults';
 import { getDashboardTabPath } from '../../utils/router';
+import { AddEmailPrompt } from '../../components/account/AddEmailPrompt';
 import { dashTabMotion } from '../../utils/dashboardMotion';
 import {
   DashboardProvider,
@@ -898,6 +899,11 @@ const DashboardShell: React.FC = () => {
           />
         </Suspense>
       )}
+
+      <AddEmailPrompt
+        skip={Boolean(session.admin || session.impersonating)}
+        onOpenAccount={() => setActiveTab('account')}
+      />
 
       {reportModalOpen && (
         <Suspense fallback={null}>

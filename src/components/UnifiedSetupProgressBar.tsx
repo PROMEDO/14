@@ -81,82 +81,52 @@ export const UnifiedSetupProgressBar: React.FC<UnifiedSetupProgressBarProps> = (
   };
 
   const meta = STAGE_META[stage];
+  const total = UNIFIED_MILESTONES.length;
+  const isReady = stage === 'onboard-ready';
+  // The line runs between the first and last circle and fills exactly up to the current one.
+  const fillPct = (Math.min(meta.activeIndex, total - 1) / (total - 1)) * 100;
 
   return (
     <div
       className={`mp-setup-progress${integrated ? ' is-integrated' : ''}`}
       style={integrated ? undefined : { marginBottom: '20px' }}
     >
-      <div>
-        {/* Header Row */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '8px',
-            marginBottom: '11px',
-          }}
-        >
-          <span className="mp-setup-title">{meta.title}</span>
+      <div className="mp-setup-head">
+        <span className="mp-setup-title">{meta.title}</span>
+        <span className="mp-setup-pct">
+          {isReady ? 'اكتمل' : `الخطوة ${meta.activeIndex + 1} من ${total}`}
+        </span>
+      </div>
 
-          <span dir="ltr" className="mp-setup-pct">
-            {meta.pct}%
-          </span>
-        </div>
+      <ol className="mp-setup-steps" style={{ ['--mp-setup-cols' as string]: total }}>
+        <span className="mp-setup-line" aria-hidden="true">
+          <span className="mp-setup-line-fill" style={{ width: `${fillPct}%` }} />
+        </span>
+        {UNIFIED_MILESTONES.map((m, idx) => {
+          const isDone = meta.activeIndex > idx || isReady;
+          const isCurrent = meta.activeIndex === idx && !isReady;
+          const canClickAccount = idx === 0 && stage === 'signup-verify' && Boolean(onBackToSignupForm);
+          const stateClass = isDone ? 'is-done' : isCurrent ? 'is-current' : '';
 
-        <div className="mp-setup-track" style={{ marginBottom: '14px' }}>
-          <div className="mp-setup-fill" style={{ width: `${meta.pct}%` }} />
-        </div>
-
-        {/* Unified 6-Stage Milestones */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
-            gap: '4px',
-            textAlign: 'center',
-          }}
-        >
-          {UNIFIED_MILESTONES.map((m, idx) => {
-            const isDone = meta.activeIndex > idx || stage === 'onboard-ready';
-            const isCurrent = meta.activeIndex === idx && stage !== 'onboard-ready';
-            const canClickAccount = idx === 0 && stage === 'signup-verify' && Boolean(onBackToSignupForm);
-            const stateClass = isDone ? 'is-done' : isCurrent ? 'is-current' : '';
-
-            return (
+          return (
+            <li key={m.id} className="mp-setup-step" aria-current={isCurrent ? 'step' : undefined}>
               <button
-                key={m.id}
                 type="button"
+                className="mp-setup-step-btn"
                 disabled={!canClickAccount}
                 onClick={() => {
-                  if (canClickAccount && onBackToSignupForm) {
-                    onBackToSignupForm();
-                  }
-                }}
-                style={{
-                  border: 0,
-                  background: 'none',
-                  padding: '2px 0',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: '5px',
-                  cursor: canClickAccount ? 'pointer' : 'default',
+                  if (canClickAccount && onBackToSignupForm) onBackToSignupForm();
                 }}
               >
                 <span className={`mp-setup-dot ${stateClass}`.trim()}>
-                  {isDone ? <Check size={11} strokeWidth={3} /> : idx + 1}
+                  {isDone ? <Check size={12} strokeWidth={3} /> : idx + 1}
                 </span>
-
-                <span className={`mp-setup-label ${stateClass}`.trim()}>
-                  {m.label}
-                </span>
+                <span className={`mp-setup-label ${stateClass}`.trim()}>{m.label}</span>
               </button>
-            );
-          })}
-        </div>
-      </div>
+            </li>
+          );
+        })}
+      </ol>
     </div>
   );
 };

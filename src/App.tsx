@@ -637,7 +637,13 @@ export default function App() {
       }
 
       if (parsed.page === 'admin') {
-        if (!curSession?.admin || !canClientSessionAccessAdminTab(curSession, parsed.tab)) {
+        if (!curSession) {
+          // Signed out on the admin panel: show the sign-in page, not «الصفحة غير متوفرة».
+          window.history.replaceState(null, '', '/login');
+          setRouteIfChanged({ page: 'login', path: '/login' });
+          return;
+        }
+        if (!curSession.admin || !canClientSessionAccessAdminTab(curSession, parsed.tab)) {
           setRouteIfChanged({ page: 'not_found', path: parsed.path });
           return;
         }
@@ -1159,7 +1165,13 @@ export default function App() {
       }
 
       if (parsed.page === 'admin') {
-        if (!curSession?.admin || !canClientSessionAccessAdminTab(curSession, parsed.tab)) {
+        if (!curSession) {
+          window.history.pushState(null, '', '/login');
+          setRouteIfChanged({ page: 'login', path: '/login' });
+          window.scrollTo({ top: 0, behavior: 'auto' });
+          return;
+        }
+        if (!curSession.admin || !canClientSessionAccessAdminTab(curSession, parsed.tab)) {
           window.history.pushState(null, '', nextUrl);
           setRouteIfChanged({ page: 'not_found', path: parsed.path });
           window.scrollTo({ top: 0, behavior: 'auto' });
@@ -1234,7 +1246,7 @@ export default function App() {
     };
   }, [handleNavigate]);
 
-  const handleLogout = useCallback(async (forceFull = false) => {
+  const handleLogout = useCallback(async (forceFull = true) => {
     const cur = getSession();
     const shouldPartialMenuLogout = Boolean(!forceFull && cur?.admin && !cur.menuLoggedOut);
     if (shouldPartialMenuLogout) {
@@ -1315,8 +1327,9 @@ export default function App() {
     return { ...session, personalRid: fallbackRid, rid: fallbackRid };
   }, [session]);
 
+  // One click signs out completely (admins too): the old first click only left the menu.
   const handleDashboardLogout = useCallback(() => {
-    void handleLogout(false);
+    void handleLogout(true);
   }, [handleLogout]);
 
   const handleAdminLogout = useCallback(() => {

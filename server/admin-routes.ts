@@ -90,6 +90,14 @@ function accountMatchesPhoneHelper(
   return [acc.phone, acc.ph, acc.em, acc.e, acc.u, acc.username].some((c) => fn(c));
 }
 
+/** The account's real email: the linked Google email first, then any stored field that is an email (some old fields hold the phone). */
+function pickAccountEmail(acc: StoredAccountRecord): string {
+  const rec = acc as unknown as Record<string, unknown>;
+  const candidates = [rec.googleEmail, rec.email, rec.em, rec.e, rec.username, rec.u];
+  const hit = candidates.find((x) => typeof x === 'string' && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x.trim()));
+  return hit ? String(hit).trim().toLowerCase() : '';
+}
+
 function isProtectedOwnerRecord(acc: StoredAccountRecord | null | undefined): boolean {
   if (!acc) return false;
   if (acc.id === PROTECTED_OWNER_ACCOUNT_ID || acc.id === CAP_BURGER_ACCOUNT_ID) return true;
@@ -561,7 +569,8 @@ function buildAdminAccountsView(
         : String(acc.n || acc.projectName || linkedRest?.n || acc.username || acc.em || 'مستخدم').trim(),
       phone: lookupPhone || rawIdentifier || '-',
       identifier: rawIdentifier || lookupPhone || acc.id,
-      email: String(acc.em || acc.e || '').trim(),
+      email: pickAccountEmail(acc),
+      projectPhone: linkedRest?.ph ? String(linkedRest.ph).trim() : undefined,
       role,
       roleLabel,
       status: isActive ? ('active' as const) : ('suspended' as const),
@@ -651,6 +660,7 @@ function buildAdminAccountsView(
         phone: rPhone || '-',
         identifier: rPhone || r.id,
         email: '',
+        projectPhone: rPhone || undefined,
         role: 'partner' as const,
         roleLabel: 'شريك متجر',
         status: isActive ? ('active' as const) : ('suspended' as const),

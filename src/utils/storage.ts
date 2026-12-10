@@ -4070,6 +4070,7 @@ export async function googleAuthWithServer(credential: string): Promise<{
 export async function googleRegisterWithServer(payload: {
   credential: string;
   name: string;
+  password?: string;
   projectName?: string;
   projectType?: 'restaurant' | 'store';
 }): Promise<{ ok: boolean; session?: Session; restaurant?: Restaurant | null; error?: string }> {

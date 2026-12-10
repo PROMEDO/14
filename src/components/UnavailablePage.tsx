@@ -7,6 +7,7 @@ import React, { useEffect } from 'react';
 import { ArrowRight, Compass, Home } from 'lucide-react';
 import { AppLogo } from './AppLogo';
 import { getMainSiteUrl } from '../utils/businessDefaults';
+import { isAdminHostname } from '../utils/router';
 import type { SiteSettings } from '../types';
 
 interface UnavailablePageProps {
@@ -30,24 +31,35 @@ export const UnavailablePage: React.FC<UnavailablePageProps> = ({
 
   const homeHref = getMainSiteUrl('/', site);
 
+  // On admin.<domain>, "/" is the admin panel itself, so "home" must leave for the main site.
+  const onAdminHost = isAdminHostname();
+
   const handleGoHome = (e: React.MouseEvent<HTMLAnchorElement>) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-    if (onNavigate) {
-      e.preventDefault();
+    e.preventDefault();
+    if (onNavigate && !onAdminHost) {
       onNavigate('/');
+    } else {
+      window.location.assign(homeHref);
     }
   };
 
   const handleGoBack = () => {
-    if (typeof window !== 'undefined' && window.history.length > 1) {
+    if (typeof window === 'undefined') return;
+    const startUrl = window.location.href;
+    const fallback = () => {
+      if (onNavigate && !onAdminHost) onNavigate('/');
+      else window.location.assign(homeHref);
+    };
+    if (window.history.length > 1) {
       window.history.back();
+      // Nothing to go back to (e.g. the page was opened in a new tab): go home instead of doing nothing.
+      window.setTimeout(() => {
+        if (window.location.href === startUrl) fallback();
+      }, 400);
       return;
     }
-    if (onNavigate) {
-      onNavigate('/');
-    } else if (typeof window !== 'undefined') {
-      window.location.assign(homeHref);
-    }
+    fallback();
   };
 
   return (

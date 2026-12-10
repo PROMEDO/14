@@ -3028,6 +3028,7 @@ async function signInGoogleAccount(
       phone: String(acc.phone || acc.ph || ''),
       roleTitle: String(acc.roleTitle || PRIMARY_PLATFORM_OWNER_TITLE),
       permissions: FULL_OWNER_PERMISSIONS,
+      signedInWith: 'google',
     });
     ensureCsrfCookie(req, res);
     await recordChangeLog({
@@ -3078,6 +3079,7 @@ async function signInGoogleAccount(
     name: String(acc.n || acc.projectName || linkedRest?.n || 'شريك'),
     email: profile.email,
     phone: phoneStr,
+    signedInWith: 'google',
   });
   ensureCsrfCookie(req, res);
   await recordChangeLog({
@@ -3157,6 +3159,11 @@ app.post('/api/auth/google/register', loginRateLimiter, async (req, res) => {
     if (!name) {
       return res.status(400).json({ ok: false, error: 'يرجى إدخال الاسم الكامل.' });
     }
+    // Optional password so the owner can also sign in with email + password (not only with Google).
+    const chosenPassword = String(body.password || '');
+    if (chosenPassword && (chosenPassword.trim().length < 8 || chosenPassword.length > 128)) {
+      return res.status(400).json({ ok: false, error: 'كلمة المرور يجب أن تكون 8 خانات على الأقل.' });
+    }
 
     const dbGuard = await checkMysqlWriteReady();
     if (!dbGuard.ok) {
@@ -3177,8 +3184,10 @@ app.post('/api/auth/google/register', loginRateLimiter, async (req, res) => {
     const accId = `acc_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`;
     const nowIso = todayIsoDate();
     const expDate = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-    // Google accounts have no password: store an unguessable random hash so password login can never match.
-    const unusablePasswordHash = hashPasswordScrypt(crypto.randomBytes(32).toString('base64url'));
+    // Without a chosen password, store an unguessable random hash so password login can never match.
+    const passwordHash = chosenPassword
+      ? hashPasswordScrypt(chosenPassword.trim())
+      : hashPasswordScrypt(crypto.randomBytes(32).toString('base64url'));
 
     const newRest: Record<string, unknown> = {
       id: rid,
@@ -3225,8 +3234,9 @@ app.post('/api/auth/google/register', loginRateLimiter, async (req, res) => {
       admin: false,
       active: true,
       isActive: true,
-      pw: unusablePasswordHash,
-      passwordHash: unusablePasswordHash,
+      pw: passwordHash,
+      passwordHash,
+      ...(chosenPassword ? { passwordSet: true } : {}),
       at: nowIso,
       created: nowIso,
       updatedAt: new Date().toISOString(),

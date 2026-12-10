@@ -36,6 +36,8 @@ export interface ManagedAccountRecord {
   phone: string;
   identifier: string;
   email: string;
+  /** The project's own phone (restaurant record), used for WhatsApp. */
+  projectPhone?: string;
   role: 'admin' | 'partner' | 'demo' | 'telegram_only';
   roleLabel: string;
   status: 'active' | 'suspended' | 'telegram_verified';

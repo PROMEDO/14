@@ -241,7 +241,13 @@ export function renderUnavailableHtmlPage(opts: UnavailableHtmlOptions = {}): st
       if (backBtn) {
         backBtn.addEventListener('click', function () {
           if (window.history.length > 1) {
+            var startUrl = window.location.href;
             window.history.back();
+            window.setTimeout(function () {
+              if (window.location.href === startUrl) {
+                window.location.href = (homeLink && homeLink.getAttribute('href')) || '/';
+              }
+            }, 400);
           } else {
             window.location.href = (homeLink && homeLink.getAttribute('href')) || '/';
           }

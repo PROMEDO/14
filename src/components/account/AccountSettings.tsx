@@ -155,7 +155,7 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({ pageTitle, onL
       setPwError('كلمتا المرور غير متطابقتين.');
       return;
     }
-    if (profile.hasPassword && !currentPw.trim()) {
+    if (profile.hasPassword && !profile.resetWithoutCurrent && !currentPw.trim()) {
       setPwError('اكتب كلمة المرور الحالية.');
       return;
     }
@@ -371,10 +371,15 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({ pageTitle, onL
       <form className="mp-acct-group" onSubmit={savePassword}>
         {!profile.hasPassword && (
           <p className="mp-acct-hint is-block">
-            ما عندك كلمة مرور لأنك سجّلت بـ Google. أنشئ وحدة حتى تقدر تدخل برقم هاتفك أيضاً.
+            ما عندك كلمة مرور لأنك سجّلت بـ Google. أنشئ وحدة حتى تقدر تدخل ببريدك الإلكتروني وكلمة المرور أيضاً.
           </p>
         )}
-        {profile.hasPassword && (
+        {profile.hasPassword && profile.resetWithoutCurrent && (
+          <p className="mp-acct-hint is-block">
+            دخلت بـ Google الآن، فتقدر تكتب كلمة مرور جديدة بدون الحالية.
+          </p>
+        )}
+        {profile.hasPassword && !profile.resetWithoutCurrent && (
           <label className="mp-acct-row">
             <span className="mp-acct-row-ico">
               <KeyRound size={16} />
