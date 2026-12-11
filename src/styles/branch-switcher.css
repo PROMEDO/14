@@ -1,0 +1,105 @@
+/* Dashboard branch switcher modal */
+.mp-bsw-list {
+  padding: 14px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mp-bsw-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  border: 1px solid var(--mp-glass-border, rgba(255, 255, 255, 0.12));
+  background: var(--mp-glass-control, rgba(255, 255, 255, 0.05));
+  color: var(--ink);
+  text-align: start;
+  cursor: pointer;
+  font: inherit;
+  transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.12s ease;
+}
+
+.mp-bsw-item:hover {
+  background: var(--mp-glass-control-hover, rgba(255, 255, 255, 0.09));
+  border-color: color-mix(in srgb, var(--brand) 35%, var(--mp-glass-border, rgba(255, 255, 255, 0.12)));
+}
+
+.mp-bsw-item:active {
+  transform: scale(0.985);
+}
+
+.mp-bsw-item:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.mp-bsw-item.is-active {
+  border-color: color-mix(in srgb, var(--brand) 70%, transparent);
+  background: color-mix(in srgb, var(--brand) 12%, var(--mp-glass-control, rgba(255, 255, 255, 0.05)));
+}
+
+.mp-bsw-avatar {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  border-radius: 14px;
+  display: grid;
+  place-items: center;
+  font-size: 17px;
+  font-weight: 900;
+  color: var(--muted);
+  background: var(--mp-glass-bg, rgba(255, 255, 255, 0.06));
+  border: 1px solid var(--mp-glass-border, rgba(255, 255, 255, 0.12));
+}
+
+.mp-bsw-item.is-active .mp-bsw-avatar {
+  color: #fff;
+  background: var(--brand);
+  border-color: transparent;
+}
+
+.mp-bsw-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.mp-bsw-name {
+  font-size: 15.5px;
+  font-weight: 900;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mp-bsw-sub {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.mp-bsw-item.is-active .mp-bsw-sub {
+  color: var(--brand-ink, var(--brand));
+}
+
+.mp-bsw-end {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+
+.mp-bsw-item.is-active .mp-bsw-end {
+  color: #fff;
+  background: var(--brand);
+}

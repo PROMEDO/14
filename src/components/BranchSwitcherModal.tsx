@@ -7,7 +7,8 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { ChevronLeft, GitBranch, X } from 'lucide-react';
+import { Check, ChevronLeft, GitBranch, X } from 'lucide-react';
+import '../styles/branch-switcher.css';
 import { Restaurant } from '../types';
 import { OwnedMenuSummary } from '../utils/storage';
 import { DASH_EASE, dashModalMotion } from '../utils/dashboardMotion';
@@ -53,12 +54,8 @@ export const BranchSwitcherModal: React.FC<BranchSwitcherModalProps> = ({
     ...branchesList.map((b) => ({ rest: b, isMain: false })),
   ];
 
-  const getBranchTitle = (b: Restaurant, isMain: boolean) => {
-    const custom = (b.branchName || '').trim();
-    if (custom) return custom;
-    if (isMain) return `${mainRest.n} (الفرع الرئيسي)`;
-    return b.n;
-  };
+  const getBranchTitle = (b: Restaurant, isMain: boolean) =>
+    (b.branchName || '').trim() || (isMain ? mainRest.n : b.n);
 
   const activeBranchEntry = allBranches.find(({ rest: b }) => b.id === activeRid) || allBranches[0];
   const activeBranchSubtitle = activeBranchEntry
@@ -170,77 +167,34 @@ export const BranchSwitcherModal: React.FC<BranchSwitcherModalProps> = ({
               </button>
             </div>
 
-            {/* Branch Names */}
-            <div
-              style={{
-                padding: '16px',
-                overflowY: 'auto',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '10px',
-              }}
-            >
+            {/* Branch list */}
+            <div className="mp-bsw-list" role="listbox" aria-label="الفروع">
               {allBranches.map(({ rest: b, isMain }) => {
                 const isActive = b.id === activeRid;
                 const branchLabel = getBranchTitle(b, isMain);
+                const initial = (branchLabel || '').replace(/^فرع\s+/, '').trim().charAt(0) || '؟';
 
                 return (
                   <button
                     key={b.id}
                     type="button"
-                    onClick={() => onSelectBranch(b.id)}
-                    style={{
-                      width: '100%',
-                      padding: '15px 18px',
-                      borderRadius: '16px',
-                      border: isActive
-                        ? '1.5px solid var(--brand)'
-                        : '1px solid var(--mp-glass-border, rgba(255,255,255,0.12))',
-                      background: isActive
-                        ? 'color-mix(in srgb, var(--brand) 14%, var(--mp-glass-control, rgba(255,255,255,0.06)))'
-                        : 'var(--mp-glass-control, rgba(255,255,255,0.06))',
-                      cursor: 'pointer',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '10px',
-                      textAlign: 'start',
-                      transition: 'border-color 0.16s ease, background 0.16s ease',
-                    }}
+                    role="option"
+                    aria-selected={isActive}
+                    className={`mp-bsw-item${isActive ? ' is-active' : ''}`}
+                    onClick={() => (isActive ? onClose() : onSelectBranch(b.id))}
                   >
-                    <span
-                      style={{
-                        fontSize: '16px',
-                        fontWeight: 900,
-                        color: 'var(--ink)',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                      }}
-                    >
-                      {branchLabel}
+                    <span className="mp-bsw-avatar" aria-hidden="true">
+                      {initial}
                     </span>
-
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-                      {isActive && (
-                        <span
-                          style={{
-                            fontSize: '11px',
-                            fontWeight: 800,
-                            padding: '3px 9px',
-                            borderRadius: '999px',
-                            background: 'color-mix(in srgb, var(--brand) 20%, transparent)',
-                            color: 'var(--brand-ink, var(--brand))',
-                            border: '1px solid color-mix(in srgb, var(--brand) 42%, transparent)',
-                          }}
-                        >
-                          مفتوح الآن
-                        </span>
-                      )}
-                      <ChevronLeft
-                        size={17}
-                        style={{ color: isActive ? 'var(--brand)' : 'var(--muted)', flexShrink: 0 }}
-                      />
+                    <span className="mp-bsw-text">
+                      <span className="mp-bsw-name">{branchLabel}</span>
+                      <span className="mp-bsw-sub">
+                        {isMain ? 'الفرع الرئيسي' : 'فرع'}
+                        {isActive ? ' · مفتوح الآن' : ''}
+                      </span>
+                    </span>
+                    <span className="mp-bsw-end" aria-hidden="true">
+                      {isActive ? <Check size={16} strokeWidth={3} /> : <ChevronLeft size={18} />}
                     </span>
                   </button>
                 );

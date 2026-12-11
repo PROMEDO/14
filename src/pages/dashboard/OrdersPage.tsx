@@ -452,19 +452,8 @@ export const OrdersPage: React.FC = () => {
         {incompleteOrdersCount > 0 && (
           <button
             type="button"
-            className="btn p"
+            className="btn p mp-orders-complete-all"
             onClick={() => void handleCompleteAllOrders()}
-            style={{
-              height: '38px',
-              borderRadius: '999px',
-              padding: '0 14px',
-              fontSize: '12.5px',
-              fontWeight: 800,
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              flexShrink: 0,
-            }}
           >
             <CheckCheck size={15} />
             <span>أكمل كل الطلبات ({incompleteOrdersCount})</span>

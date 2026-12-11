@@ -33198,3 +33198,45 @@ h6,
 
 
 
+
+/* Orders toolbar: tabs and "complete all" never squeeze each other.
+   On narrow screens the button drops to its own full-width row. */
+.mp-orders-toolbar {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.mp-orders-toolbar .mp-orders-tabs {
+  flex: 1 1 300px;
+}
+
+.mp-orders-complete-all {
+  height: 40px;
+  border-radius: 999px;
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .mp-orders-toolbar .mp-orders-tabs {
+    flex-basis: 100%;
+  }
+
+  .mp-orders-complete-all {
+    flex: 1 1 100%;
+    height: 42px;
+  }
+
+  .mp-orders-tab {
+    padding: 0 6px;
+    gap: 4px;
+    font-size: 13.5px;
+  }
+}
