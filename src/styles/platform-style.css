@@ -33240,3 +33240,19 @@ h6,
     font-size: 13.5px;
   }
 }
+
+/* Admin: the page title lives inside the top header (no second title under it) */
+.app-topbar .mp-admin-topbar-title {
+  margin: 0;
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 640px) {
+  .app-topbar .mp-admin-topbar-title { font-size: 15px; }
+}

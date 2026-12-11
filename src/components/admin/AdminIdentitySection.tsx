@@ -245,7 +245,6 @@ export const AdminIdentitySection: React.FC<AdminIdentitySectionProps> = ({ page
   return (
     <section className="mp-id" dir="rtl">
       <header className="mp-id-head">
-        <h1>{pageTitle || 'الهوية البصرية'}</h1>
         <p>
           كل شكل المنصة يجي من ملف واحد: <code dir="ltr">src/styles/brand.css</code>. القيم بهاي الصفحة تنقرأ منه مباشرة،
           فأي تغيير بالملف يبين هنا وبكل المنصة سوا.

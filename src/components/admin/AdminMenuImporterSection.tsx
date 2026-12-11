@@ -1860,13 +1860,6 @@ export const AdminMenuImporterSection: React.FC<AdminMenuImporterSectionProps> =
 
   return (
     <div className="mp-mi-page">
-      {/* Page Title Only */}
-      <div className="mp-dash-head" style={{ marginBottom: '12px' }}>
-        <div className="mp-dash-head-title-row">
-          <h2 className="mp-dash-head-title">{pageTitle || 'إضافة منيو جديد'}</h2>
-        </div>
-      </div>
-
       {/* ItemsPage-style Toolbar */}
       <div className="mp-items-toolbar">
         <button

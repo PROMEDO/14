@@ -1020,9 +1020,6 @@ export const OpenNotesScratchpad: React.FC<OpenNotesScratchpadProps> = ({
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-          <h1 style={{ margin: 0, fontSize: 'clamp(18px, 3vw, 22px)' }}>
-            {pageTitle || 'الملاحظات'}
-          </h1>
           <span className="muted" style={{ fontSize: '12px', fontWeight: 600 }}>
             {saveState === 'saving'
               ? 'جاري الحفظ تلقائياً...'

@@ -426,16 +426,6 @@ export const HomePageEditorSection: React.FC<HomePageEditorSectionProps> = ({
 
   return (
     <div className="mp-he-shell">
-      {/* Clean Top Bar */}
-      <div className="mp-he-topbar">
-        <div className="mp-he-topbar-info">
-          <h1 className="mp-he-title">
-            <LayoutTemplate size={22} style={{ color: 'var(--brand-ink, #34D399)' }} />
-            <span>{pageTitle || 'تعديل الرئيسية'}</span>
-          </h1>
-        </div>
-      </div>
-
       {/* Clean 7-Tab Navigation Bar */}
       <div className="mp-he-tabs" role="tablist" aria-label="أقسام الصفحة الرئيسية">
         {HOME_EDITOR_TABS.map((tab) => {

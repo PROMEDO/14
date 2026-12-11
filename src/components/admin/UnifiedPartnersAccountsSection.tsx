@@ -31,7 +31,6 @@ import {
   Settings,
   Shield,
   Trash2,
-  Users,
   Wand2,
   X,
 } from 'lucide-react';
@@ -2096,15 +2095,6 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
     <div className="mp-acc-page">
       {/* Header Row */}
       <div className="mp-acc-head">
-        <div className="mp-acc-head-text">
-          <h1>
-            <span className="mp-acc-head-ico">
-              <Users size={19} />
-            </span>
-            <span>{pageTitle || 'الحسابات'}</span>
-          </h1>
-        </div>
-
         <div className="mp-acc-head-actions">
           {canCreatePartner && (
             <button

@@ -1003,11 +1003,7 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
             </button>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-              {effectiveTab !== 'partners' && (
-                <span style={{ fontWeight: 800, fontSize: '14px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: 1.3 }}>
-                  {activePageTitle}
-                </span>
-              )}
+              <h1 className="mp-admin-topbar-title">{activePageTitle}</h1>
             </div>
           </div>
 

@@ -18,7 +18,6 @@ import {
   Search,
   Shield,
   Trash2,
-  Users,
 } from 'lucide-react';
 import { StaffPermissions } from '../../types';
 import { AppSelect } from '../AppSelect';
@@ -459,12 +458,6 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
           marginBottom: '16px',
         }}
       >
-        <div>
-          <h1 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Users size={22} style={{ color: 'var(--brand-ink, #34D399)' }} />
-            <span>{pageTitle || 'الادارة'}</span>
-          </h1>
-        </div>
         <div className="rw" style={{ gap: '8px' }}>
           <button
             type="button"
