@@ -556,6 +556,8 @@ export const DEFAULT_SITE: SiteSettings = {
 };
 
 export const DEFAULT_HOME: HomeSettings = {
+  copyV: 2,
+  featured: { enabled: true, title: '', rids: [] },
   sections: {
     hero: true,
     explore: true,
@@ -579,50 +581,26 @@ export const DEFAULT_HOME: HomeSettings = {
     demo: 'جرّب المنيو الآن',
   },
   hero: {
-    titleLine1: 'المنيو الأذكى بالعراق',
-    titleLine2: 'لمتجرك أو مطعمك',
-    title: 'المنيو الأذكى بالعراق لمتجرك أو مطعمك',
-    lead: 'أطلق متجرك الآن واستقبل الطلبات',
-    cta1: 'جرّب المنيو الآن',
+    titleLine1: 'منيوك برابط واحد،',
+    titleLine2: 'والطلب يوصلك بلحظته',
+    title: 'منيوك برابط واحد، والطلب يوصلك بلحظته',
+    lead: 'منيو إلكتروني وQR لكل طاولة. الزبون يتصفح ويطلب من موبايله، والطلب يوصلك على لوحتك أو الواتساب فوراً. بدون تطبيق وبدون عمولة',
+    cta1: 'شوف منيو تجريبي',
     cta1Link: '/cap',
     cta1Visible: true,
     cta2: 'معاينة المنيو التجريبي',
   },
   services: {
     badge: '✨ مميزاتنا',
-    title: 'كل ما يحتاجه مطعمك أو متجرك لبيع أكثر',
-    sub: 'منيو سريع يفتح بلمسة واحدة، وطلبات تصل منظمة مباشرة لواتسابك بدون تعقيد.',
+    title: 'كل شي يحتاجه مطعمك، من لوحة وحدة',
+    sub: 'المنيو والطلبات والعروض والأرقام بمكان واحد. ما تحتاج أي أداة ثانية',
     list: [
-      {
-        i: '💸',
-        t: 'صفر عمولة.. وأرباحك 100% لك',
-        d: 'استقبل مئات الطلبات يومياً بدون اقتطاع أي نسبة مئوية أو رسوم خفية؛ كل دينار يدخل حسابك بالكامل.',
-      },
-      {
-        i: '📲',
-        t: 'طلبات مرتبة على واتسابك بلحظة',
-        d: 'يتصفح الزبون الصور ويضيف للسلة ويرسل لك فاتورة جاهزة بالأسعار والعنوان وموقع GPS فوراً.',
-      },
-      {
-        i: '⚡',
-        t: 'تحكم فوري بالأسعار والأصناف',
-        d: 'نفدت وجبة أو تغيّر سعر؟ عدّل الأسعار وأخفِ الأصناف أو أطلق خصماً من موبايلك بنفس الثانية.',
-      },
-      {
-        i: '📷',
-        t: 'باركود QR خاص لطاولاتك وإعلاناتك',
-        d: 'باركود بتصميم أنيق وشعار مطعمك، يمسحه الزبون بكاميرا هاتفه ليفتح المنيو فوراً دون تحميل تطبيق.',
-      },
-      {
-        i: '🎯',
-        t: 'أدوات ذكية تضاعف قيمة الفاتورة',
-        d: 'عجلة حظ، كوبونات خصم، ومقترحات إضافية داخل السلة تشجّع الزبون على زيادة طلبه تلقائياً.',
-      },
-      {
-        i: '📊',
-        t: 'لوحة مبيعات وتقارير لحظية',
-        d: 'تعرّف على عدد الزوار، أكثر الأصناف طلباً، وأوقات الذروة بوضوح لتتخذ قرارات تزيد مبيعاتك.',
-      },
+      { i: '💸', t: 'بدون عمولة، أرباحك إلك', d: 'كل طلب يوصلك كامل. ما ناخذ نسبة من طلباتك ولا رسوم مخفية' },
+      { i: '📲', t: 'الطلب يوصلك على الواتساب', d: 'فاتورة مرتبة بالأصناف والأسعار والعنوان وموقع الزبون، بضغطة وحدة' },
+      { i: '⚡', t: 'غيّر السعر بثانية', d: 'خلص صنف أو عندك عرض؟ عدّل السعر أو اخفي الصنف من موبايلك، ويتحدث عند الزبون فوراً' },
+      { i: '📷', t: 'QR بشعار مطعمك', d: 'جاهز للطباعة على الطاولات والإعلانات. الزبون يصوّره بكاميرا موبايله ويفتح المنيو' },
+      { i: '🎯', t: 'أدوات تكبّر الفاتورة', d: 'عجلة حظ، كوبونات خصم، واقتراحات داخل السلة تشجّع الزبون يطلب أكثر' },
+      { i: '📊', t: 'أرقامك قدامك', d: 'عدد الزوار، أكثر الأصناف طلباً، وأوقات الذروة. قرارات أوضح ومبيعات أكثر' },
     ],
   },
   steps: {
@@ -4962,4 +4940,30 @@ export async function seedInitialData(opts?: { skipSession?: boolean }) {
   store['migrations/purged_sample_partners_v8'] = true;
   saveStore(store);
   await flushRemoteSync();
+}
+
+/**
+ * Homepage copy written before the 2026-12 redesign (copyV < 2) is swapped once for the new
+ * default hero + features text. The admin editor saves the upgraded copy, so later edits stick.
+ */
+export function migrateHomeCopy(home: HomeSettings): HomeSettings {
+  if (!home || home.copyV === 2) return home;
+  return {
+    ...home,
+    copyV: 2,
+    hero: {
+      ...(home.hero || {}),
+      titleLine1: DEFAULT_HOME.hero.titleLine1,
+      titleLine2: DEFAULT_HOME.hero.titleLine2,
+      title: DEFAULT_HOME.hero.title,
+      lead: DEFAULT_HOME.hero.lead,
+      cta1: DEFAULT_HOME.hero.cta1,
+    },
+    services: {
+      ...(home.services || {}),
+      title: DEFAULT_HOME.services.title,
+      sub: DEFAULT_HOME.services.sub,
+      list: DEFAULT_HOME.services.list,
+    },
+  };
 }

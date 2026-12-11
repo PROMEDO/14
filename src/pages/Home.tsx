@@ -22,7 +22,7 @@ import {
   Shield,
 } from 'lucide-react';
 import { HomeSettings, PricingPlan, Restaurant, Session, SiteSettings, SupportedLanguage } from '../types';
-import { formatNumber, getItem, getSlugForRestaurantId, resolveEffectiveThemeMode, sanitizeSafeHref, setSession, waLink, waNum } from '../utils/storage';
+import { formatNumber, getItem, getSlugForRestaurantId, migrateHomeCopy, resolveEffectiveThemeMode, sanitizeSafeHref, setSession, waLink, waNum } from '../utils/storage';
 import { getSupportWhatsapp } from '../utils/businessDefaults';
 import { getDashboardTabPath, InfoPageId, normalizeRouteTarget } from '../utils/router';
 import {
@@ -38,7 +38,17 @@ import { LanguageSelector } from '../components/LanguageSelector';
 import { AppLogo } from '../components/AppLogo';
 import { Ml7Text } from '../components/Ml7Text';
 import { ExploreShowcase } from '../components/ExploreShowcase';
-import { PlayfulFeatures, PlayfulFinalCta, PlayfulHeader, PlayfulHero, PlayfulSteps, PlayfulThemes } from '../components/home/HomePlayful';
+import {
+  FeaturedMenus,
+  HpLangProvider,
+  LangPill,
+  PlayfulFeatures,
+  PlayfulFinalCta,
+  PlayfulHeader,
+  PlayfulHero,
+  PlayfulSteps,
+  useLenisScroll,
+} from '../components/home/HomePlayful';
 import {
   dashButtonMotion,
   dashCardMotion,
@@ -65,7 +75,7 @@ interface HomeViewProps {
 }
 
 export const HomeView: React.FC<HomeViewProps> = ({
-  home: _home,
+  home: rawHome,
   site,
   plans,
   session,
@@ -75,7 +85,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
   onNavigate,
   onLogout,
 }) => {
+  // Saved copy from before the redesign is swapped for the new text (see migrateHomeCopy).
+  const _home = useMemo(() => migrateHomeCopy(rawHome), [rawHome]);
   const [currentLang, setCurrentLang] = useState<SupportedLanguage>(getStoredLanguage());
+  // The homepage offers Arabic and English only (ع | EN), like the reference design.
+  const hpLang: 'ar' | 'en' = currentLang === 'en' ? 'en' : 'ar';
+  const lenisRef = useLenisScroll(true);
   const isRtl = currentLang === 'ar' || currentLang === 'ku';
   const t = TRANSLATIONS[currentLang] || TRANSLATIONS.ar;
   const tr = (ar: string, ku: string, en: string) => trByLang(currentLang, ar, ku, en);
@@ -155,21 +170,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
   }, [initialScrollSection]);
 
   const heroLine1 =
-    currentLang === 'ar'
-      ? (_home.hero?.titleLine1?.trim() || 'المنيو الأذكى بالعراق')
-      : (t.heroTitle || _home.hero?.titleLine1 || 'المنيو الأذكى بالعراق');
+    hpLang === 'en' ? 'One link for your menu,' : _home.hero?.titleLine1?.trim() || 'منيوك برابط واحد،';
   const heroLine2 =
-    currentLang === 'ar'
-      ? (_home.hero?.titleLine2?.trim() ?? 'لمتجرك أو مطعمك')
-      : (t.heroTitleLine2 ?? _home.hero?.titleLine2 ?? 'لمتجرك أو مطعمك');
+    hpLang === 'en' ? 'orders the moment they’re placed' : _home.hero?.titleLine2?.trim() ?? 'والطلب يوصلك بلحظته';
   const heroLead =
-    currentLang === 'ar'
-      ? (_home.hero?.lead?.trim() || 'أطلق متجرك الآن واستقبل الطلبات')
-      : (t.heroSubtitle || _home.hero?.lead || 'أطلق متجرك الآن واستقبل الطلبات');
+    hpLang === 'en'
+      ? 'A digital menu with a QR on every table. Guests browse and order from their phone, and the order lands on your dashboard or WhatsApp instantly. No app, no commission.'
+      : _home.hero?.lead?.trim() ||
+        'منيو إلكتروني وQR لكل طاولة. الزبون يتصفح ويطلب من موبايله، والطلب يوصلك على لوحتك أو الواتساب فوراً. بدون تطبيق وبدون عمولة';
   const rawDemoSlug = getItem<Restaurant>('restaurants/demo')?.slug?.trim() || 'cap';
   const demoRestSlug = rawDemoSlug === 'cap-burger' ? 'cap' : rawDemoSlug;
   const demoMenuPath = `/${demoRestSlug.replace(/^\/+/, '')}`;
-  const heroCtaText = currentLang === 'ar' ? (_home.hero?.cta1?.trim() || 'جرّب المنيو الآن') : tr('جرّب المنيو الآن', 'ئێستا مینیۆ تاقیبکەرەوە', 'Try Menu Now');
+  const heroCtaText = hpLang === 'en' ? 'See a demo menu' : _home.hero?.cta1?.trim() || 'شوف منيو تجريبي';
   const rawHeroCtaLink = (_home.hero?.cta1Link || '').trim();
   const normalizedHeroCtaLower = rawHeroCtaLink.toLowerCase().replace(/\/+$/, '');
   const isDemoAliasLink =
@@ -429,9 +441,20 @@ export const HomeView: React.FC<HomeViewProps> = ({
     setMobileMenuOpen(false);
     const targetId = id === 'demo' || id === 'about' ? 'home' : id;
     setTimeout(() => {
-      document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth' });
+      const el = document.getElementById(targetId);
+      if (!el) return;
+      if (lenisRef.current) lenisRef.current.scrollTo(el, { offset: -84, duration: 1.4 });
+      else el.scrollIntoView({ behavior: 'smooth' });
     }, 60);
   };
+
+  // Freeze the smooth scroller while the phone menu is open.
+  useEffect(() => {
+    const lenis = lenisRef.current;
+    if (!lenis) return;
+    if (mobileMenuOpen) lenis.stop();
+    else lenis.start();
+  }, [mobileMenuOpen, lenisRef]);
 
   const personalMenuRid = session?.menuLoggedOut
     ? ''
@@ -511,7 +534,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   };
 
   return (
-    <div dir={isRtl ? 'rtl' : 'ltr'} data-home-theme={homeTheme} className={`home-root theme-${homeTheme}`} style={{ minHeight: '100vh' }}>
+    <HpLangProvider value={hpLang}>
+    <div dir={isRtl ? 'rtl' : 'ltr'} data-home-theme={homeTheme} className={`home-root theme-${homeTheme} mp-hp-root`} style={{ minHeight: '100vh' }}>
       {site.bn && <div className="bn">{site.bn}</div>}
 
       {/* Mobile Slide-Over Side Drawer (3 lines menu) */}
@@ -527,7 +551,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
             onClick={(e) => {
               if (isModifiedLinkEvent(e)) return;
               e.preventDefault();
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              if (lenisRef.current) lenisRef.current.scrollTo(0, { duration: 1.2 });
+              else window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
             style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}
             aria-label={t.appName}
@@ -536,7 +561,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           </a>
         }
         links={[
-          ...(showHeroSection ? [{ id: 'steps', label: 'كيف يشتغل' }] : []),
+          ...(showHeroSection ? [{ id: 'steps', label: hpLang === 'en' ? 'How it works' : 'كيف يشتغل' }] : []),
           ...(showServicesSection ? [{ id: 'services', label: navFeaturesText }] : []),
           ...(showPricingSection ? [{ id: 'pricing', label: navPricingText }] : []),
           ...(showFaqSection ? [{ id: 'faq', label: navFaqText }] : []),
@@ -551,11 +576,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   flexShrink: 0,
                 }}
               >
-                <LanguageSelector
-                  currentLang={currentLang}
-                  onChange={handleLangChange}
-                  buttonTextColor="var(--ink)"
-                />
+                <LangPill lang={hpLang} onChange={handleLangChange} />
 
                 {isAdminWithMenu ? (
                   <>
@@ -692,7 +713,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               </div>
         }
         mobileEnd={
-          <LanguageSelector currentLang={currentLang} onChange={handleLangChange} compact={true} buttonTextColor="var(--ink)" />
+          <LangPill lang={hpLang} onChange={handleLangChange} />
         }
         menuBody={
           <>
@@ -980,7 +1001,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           line1={heroLine1}
           line2={heroLine2 || undefined}
           lead={heroLead}
-          primaryText={session ? dashboardLabel : 'سوّي منيوك'}
+          primaryText={session ? dashboardLabel : hpLang === 'en' ? 'Create your menu' : 'سوّي منيوك'}
           onPrimary={handleEnterNow}
           secondaryText={heroCtaVisible ? heroCtaText : undefined}
           secondaryHref={heroCtaVisible ? heroCtaHref : undefined}
@@ -1006,28 +1027,48 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* ========================================================================= */}
       {showServicesSection && (() => {
         const dynamicFeatures =
-          currentLang === 'ar' && Array.isArray(servicesCfg?.list) && servicesCfg.list.length > 0
-            ? servicesCfg.list
-            : [
-                { i: '💸', t: t.feature1Title, d: t.feature1Desc },
-                { i: '📲', t: t.feature2Title, d: t.feature2Desc },
-                { i: '⚡', t: t.feature3Title, d: t.feature3Desc },
-                { i: '📷', t: t.feature4Title, d: t.feature4Desc },
-                { i: '🎯', t: t.feature5Title, d: t.feature5Desc },
-                { i: '📊', t: t.feature6Title, d: t.feature6Desc },
-              ];
+          hpLang === 'en'
+            ? [
+                { i: '💸', t: 'Zero commission, all yours', d: 'Every order reaches you in full. No cut of your sales and no hidden fees.' },
+                { i: '📲', t: 'Orders straight to WhatsApp', d: 'A tidy bill with items, prices, address and the guest’s location, in one tap.' },
+                { i: '⚡', t: 'Change a price in seconds', d: 'Sold out or running a deal? Edit prices or hide dishes from your phone and guests see it instantly.' },
+                { i: '📷', t: 'QR with your logo', d: 'Ready to print for tables and ads. Guests scan with their phone camera and the menu opens.' },
+                { i: '🎯', t: 'Tools that grow the bill', d: 'Spin-the-wheel, discount coupons and in-cart suggestions nudge guests to order more.' },
+                { i: '📊', t: 'Your numbers, at a glance', d: 'Visitors, top dishes and peak hours. Clearer decisions, more sales.' },
+              ]
+            : Array.isArray(servicesCfg?.list) && servicesCfg.list.length > 0
+              ? servicesCfg.list
+              : [
+                  { i: '💸', t: t.feature1Title, d: t.feature1Desc },
+                  { i: '📲', t: t.feature2Title, d: t.feature2Desc },
+                  { i: '⚡', t: t.feature3Title, d: t.feature3Desc },
+                  { i: '📷', t: t.feature4Title, d: t.feature4Desc },
+                  { i: '🎯', t: t.feature5Title, d: t.feature5Desc },
+                  { i: '📊', t: t.feature6Title, d: t.feature6Desc },
+                ];
         return (
           <>
             <PlayfulFeatures
-              title={servicesCfg?.title?.trim() || 'كل شي يحتاجه مطعمك، من لوحة وحدة'}
-              sub={servicesCfg?.sub?.trim() || undefined}
+              title={
+                hpLang === 'en'
+                  ? 'Everything your restaurant needs, in one dashboard'
+                  : servicesCfg?.title?.trim() || 'كل شي يحتاجه مطعمك، من لوحة وحدة'
+              }
+              sub={
+                hpLang === 'en'
+                  ? 'Menu, orders, offers and insights in one place. No other tools needed.'
+                  : servicesCfg?.sub?.trim() || undefined
+              }
               list={dynamicFeatures}
             />
-            <PlayfulThemes />
           </>
         );
       })()}
 
+
+      {_home.featured?.enabled !== false && (
+        <FeaturedMenus title={hpLang === 'ar' ? _home.featured?.title?.trim() || undefined : undefined} />
+      )}
 
       {/* FAQ Accordion Section (Placed before Pricing so Pricing is last above the footer) */}
       {showFaqSection && (
@@ -1192,7 +1233,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {/* Pricing Plans Section (4 Tiers with Monthly/Annual Toggle & Admin Discounts — Last Section Before Footer) */}
       {showPricingSection && (
       <section
-        className="s"
+        className="s mp-hp-pricing"
         id="pricing"
         style={{
           paddingTop: 'clamp(76px, 8.5vw, 116px)',
@@ -2269,5 +2310,6 @@ export const HomeView: React.FC<HomeViewProps> = ({
         </Suspense>
       )}
     </div>
+    </HpLangProvider>
   );
 };

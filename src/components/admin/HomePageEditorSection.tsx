@@ -16,6 +16,7 @@ import {
 import {
   DEFAULT_HOME,
   applyTheme,
+  migrateHomeCopy,
   buildThemeForMode,
   formatNumber,
   getCollection,
@@ -30,6 +31,7 @@ import {
   PLAN_FEATURE_TOGGLE_LABELS,
 } from '../../utils/plans';
 import { PlanFeaturesOrderEditor } from './PlanFeaturesOrderEditor';
+import { HomeFeaturedMenusEditor } from './HomeFeaturedMenusEditor';
 import { AppSelect } from '../AppSelect';
 import {
   ArrowDown,
@@ -67,6 +69,7 @@ type HomeEditorTab =
   | 'nav'
   | 'hero'
   | 'features'
+  | 'featured'
   | 'faq'
   | 'pricing'
   | 'footer';
@@ -76,6 +79,7 @@ const HOME_EDITOR_TABS: Array<{ id: HomeEditorTab; label: string }> = [
   { id: 'nav', label: 'القائمة العلوية' },
   { id: 'hero', label: 'الواجهة الرئيسية' },
   { id: 'features', label: 'المميزات' },
+  { id: 'featured', label: 'المنيوات المميزة' },
   { id: 'faq', label: 'الأسئلة الشائعة' },
   { id: 'pricing', label: 'الباقات والأسعار' },
   { id: 'footer', label: 'التذييل' },
@@ -90,7 +94,7 @@ export const HomePageEditorSection: React.FC<HomePageEditorSectionProps> = ({
   onRefresh,
   showToast,
 }) => {
-  const [draftHome, setDraftHome] = useState<HomeSettings>(home);
+  const [draftHome, setDraftHome] = useState<HomeSettings>(() => migrateHomeCopy(home));
   const [editPlans, setEditPlans] = useState<PricingPlan[]>(plans);
   const [homeThemeMode, setHomeThemeMode] = useState<'light' | 'dark' | 'auto'>(
     site.homeThemeMode === 'dark' || site.homeThemeMode === 'auto' ? site.homeThemeMode : 'light'
@@ -108,7 +112,7 @@ export const HomePageEditorSection: React.FC<HomePageEditorSectionProps> = ({
   useEffect(() => {
     if (autoSaveTimerRef.current !== null) return;
     hydratedHomeSigRef.current = JSON.stringify({ home, plans, bn: site.bn || '' });
-    setDraftHome(home);
+    setDraftHome(migrateHomeCopy(home));
     setEditPlans(plans);
     setBannerText(site.bn || '');
   }, [home, plans, site.bn]);
@@ -907,6 +911,13 @@ export const HomePageEditorSection: React.FC<HomePageEditorSectionProps> = ({
         )}
 
         {/* 6. FAQ Management */}
+        {activeTab === 'featured' && (
+          <HomeFeaturedMenusEditor
+            value={draftHome.featured}
+            onChange={(featured) => setDraftHome((prev) => ({ ...prev, featured }))}
+          />
+        )}
+
         {activeTab === 'faq' && (
           <div className="mp-he-stage-body">
             <div className="mp-he-switch-row is-featured">

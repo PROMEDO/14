@@ -290,6 +290,14 @@ export interface HomeSettings {
     [key: string]: any;
   };
   faq?: HomeFaqConfig;
+  /** Restaurants shown in the homepage «منيوات على منيو بلس» grid, in this order. */
+  featured?: {
+    enabled?: boolean;
+    title?: string;
+    rids?: string[];
+  };
+  /** 2 = homepage copy from the 2026-12 redesign; older saved hero/features text is replaced once. */
+  copyV?: number;
   footerConfig?: {
     madeWithPrefix?: string;
     authorName?: string;

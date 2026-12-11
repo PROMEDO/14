@@ -2142,6 +2142,37 @@ app.get('/api/public/home-bootstrap', async (req, res) => {
   }
 });
 
+/** Restaurants the admin picked in «تعديل الرئيسية» → المنيوات المميزة. Public fields only. */
+const FEATURED_MENUS_MAX = 12;
+const FEATURED_LOGO_MAX_CHARS = 150_000;
+app.get('/api/public/featured-menus', async (_req, res) => {
+  res.setHeader('Cache-Control', 'public, max-age=60');
+  try {
+    const allData = await readAll(false);
+    const home = (allData['settings/home'] || {}) as { featured?: { enabled?: boolean; rids?: unknown } };
+    const cfg = home.featured || {};
+    const rids = Array.isArray(cfg.rids) ? cfg.rids.map((r) => String(r || '').trim()).filter(Boolean) : [];
+    if (cfg.enabled === false || rids.length === 0) return res.json({ ok: true, menus: [] });
+    const buckets = getSnapshotBuckets(allData);
+    const menus: Array<{ id: string; n: string; slug: string; logo?: string }> = [];
+    for (const rid of rids.slice(0, FEATURED_MENUS_MAX)) {
+      const rest = buckets.restaurants.get(rid);
+      if (!rest || rest.a === 0) continue;
+      const slug = sanitizeSubdomainValue(String(rest.slug || rest.subdomain || ''));
+      if (!slug) continue;
+      const logo = typeof rest.logo === 'string' ? rest.logo : '';
+      const safeLogo =
+        logo && logo.length <= FEATURED_LOGO_MAX_CHARS && (/^https?:\/\//i.test(logo) || /^data:image\//i.test(logo) || logo.startsWith('/'))
+          ? logo
+          : undefined;
+      menus.push({ id: rid, n: String(rest.n || slug).slice(0, 80), slug, ...(safeLogo ? { logo: safeLogo } : {}) });
+    }
+    return res.json({ ok: true, menus });
+  } catch (err: unknown) {
+    return res.status(getStoreHttpStatus(err)).json({ ok: false, menus: [], error: formatClientError(err, 'تعذر تحميل البيانات.') });
+  }
+});
+
 const BOOTSTRAP_RECENT_ORDER_LIMIT = 150;
 const BOOTSTRAP_RECENT_WINDOW_MS = 60 * 24 * 60 * 60 * 1000;
 
