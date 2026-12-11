@@ -2614,6 +2614,7 @@ app.post('/api/auth/login', loginRateLimiter, async (req, res) => {
       const accId = key.slice('accounts/'.length);
       if (
         !matchesAnyId(acc.email) &&
+        !matchesAnyId(acc.googleEmail) &&
         !matchesAnyId(acc.phone) &&
         !matchesAnyId(acc.ph) &&
         !matchesAnyId(acc.projectPhone) &&
@@ -2627,7 +2628,7 @@ app.post('/api/auth/login', loginRateLimiter, async (req, res) => {
 
       const credStatus = verifyStoredCredentialWithStatus(
         acc.pw || acc.passwordHash,
-        [acc.email, acc.username, acc.em, acc.phone, acc.e, acc.u, identifier, fullPhone],
+        [acc.email, acc.googleEmail, acc.username, acc.em, acc.phone, acc.e, acc.u, identifier, fullPhone],
         password,
         false
       );
