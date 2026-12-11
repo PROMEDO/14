@@ -379,7 +379,19 @@ app.use((req, _res, next) => {
   }
   next();
 });
+/**
+ * admin.menuplus.io/database (and /db) is the admin panel's database page, not a file path.
+ * Only that exact page address on the admin host skips the block; deeper paths stay blocked.
+ */
+function isAdminHostDatabasePage(req: Request): boolean {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+  if (extractEffectiveHostname(req) !== `admin.${BASE_DOMAIN}`) return false;
+  const pathOnly = String(req.originalUrl || '').split('?')[0];
+  return /^\/(?:database|db)\/?$/i.test(req.path || '') && /^\/(?:database|db)\/?$/i.test(pathOnly);
+}
+
 app.use((req, res, next) => {
+  if (isAdminHostDatabasePage(req)) return next();
   if (isBlockedSensitivePath(req.path || '') || isBlockedSensitivePath(req.originalUrl || '')) {
     return sendUnavailableResponse(req, res);
   }
