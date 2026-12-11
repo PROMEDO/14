@@ -38,6 +38,7 @@ import { LanguageSelector } from '../components/LanguageSelector';
 import { AppLogo } from '../components/AppLogo';
 import { Ml7Text } from '../components/Ml7Text';
 import { ExploreShowcase } from '../components/ExploreShowcase';
+import { PlayfulFeatures, PlayfulFinalCta, PlayfulHeader, PlayfulHero, PlayfulSteps, PlayfulThemes } from '../components/home/HomePlayful';
 import {
   dashButtonMotion,
   dashCardMotion,
@@ -113,7 +114,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const [openFaqId, setOpenFaqId] = useState<string | null>(() => visibleFaqItems[0]?.id || null);
 
   const showHeroSection = sectionsCfg.hero !== false;
-  const showExploreSection = sectionsCfg.explore !== false;
+  // The interactive phone tour (ExploreShowcase) is no longer shown on the homepage.
+  const showExploreSection = false;
   const showServicesSection = sectionsCfg.services !== false;
   const showFaqSection =
     sectionsCfg.faq !== false && faqConfig.enabled !== false && visibleFaqItems.length > 0;
@@ -133,7 +135,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
       ),
     [plans]
   );
-  const homeTheme = resolveEffectiveThemeMode(site.homeThemeMode || 'light');
+  // The public homepage is light only (its own cream paper design).
+  const homeTheme: 'light' | 'dark' = 'light';
   const supportWa = getSupportWhatsapp(site);
   const supportEmail = String(site.em || 'support@menuplus.io').trim();
   const supportTel = `+${waNum(supportWa).replace(/^\+/, '')}`;
@@ -512,693 +515,491 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {site.bn && <div className="bn">{site.bn}</div>}
 
       {/* Mobile Slide-Over Side Drawer (3 lines menu) */}
-      {mobileMenuOpen && (
-        <>
-          <div className="drawer-backdrop" onClick={() => setMobileMenuOpen(false)} />
-          <aside className="drawer-panel" style={{ zIndex: 9999 }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                padding: '16px 18px',
-                borderBottom: '1px solid var(--line)',
-              }}
-            >
-              <div style={{ display: 'flex', alignItems: 'center' }}>
-                <AppLogo size={32} lang={currentLang} />
-              </div>
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(false)}
-                aria-label={tr('إغلاق القائمة', 'داخستنی لیست', 'Close menu')}
+
+      {/* Main Header Navbar */}
+      <PlayfulHeader
+        open={mobileMenuOpen}
+        onOpenChange={setMobileMenuOpen}
+        logo={
+          <a
+            className="brand"
+            href="/"
+            onClick={(e) => {
+              if (isModifiedLinkEvent(e)) return;
+              e.preventDefault();
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}
+            aria-label={t.appName}
+          >
+            <AppLogo size={34} lang={currentLang} />
+          </a>
+        }
+        links={[
+          ...(showHeroSection ? [{ id: 'steps', label: 'كيف يشتغل' }] : []),
+          ...(showServicesSection ? [{ id: 'services', label: navFeaturesText }] : []),
+          ...(showPricingSection ? [{ id: 'pricing', label: navPricingText }] : []),
+          ...(showFaqSection ? [{ id: 'faq', label: navFaqText }] : []),
+        ]}
+        onLink={scrollToSection}
+        desktopEnd={
+              <div
+                className="nav-desktop-actions"
                 style={{
-                  background: 'var(--mp-glass-control)',
-                  backdropFilter: 'var(--mp-glass-control-blur)',
-                  WebkitBackdropFilter: 'var(--mp-glass-control-blur)',
-                  border: '1px solid var(--mp-glass-border)',
-                  borderRadius: '999px',
-                  width: '38px',
-                  height: '38px',
-                  display: 'grid',
-                  placeItems: 'center',
-                  cursor: 'pointer',
-                  color: 'var(--ink)',
+                  alignItems: 'center',
+                  gap: '10px',
+                  flexShrink: 0,
                 }}
               >
-                <X size={18} />
-              </button>
-            </div>
+                <LanguageSelector
+                  currentLang={currentLang}
+                  onChange={handleLangChange}
+                  buttonTextColor="var(--ink)"
+                />
 
-            <div style={{ padding: '14px 12px', flex: 1, minHeight: 0, overflowY: 'auto' }}>
-              {/* Dynamic navigation links synced with visible page sections */}
-              <nav style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                {showHeroSection && (
+                {isAdminWithMenu ? (
+                  <>
+                    <a
+                      href={personalDashboardHref}
+                      className="btn p s"
+                      onClick={(e) => {
+                        if (isModifiedLinkEvent(e)) return;
+                        e.preventDefault();
+                        openPersonalDashboard();
+                      }}
+                      style={{
+                        fontSize: '13px',
+                        fontWeight: 800,
+                        padding: '8px 16px',
+                        borderRadius: '9999px',
+                        whiteSpace: 'nowrap',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        textDecoration: 'none',
+                      }}
+                    >
+                      {isRtl ? (
+                        <>
+                          <span>{navDashText}</span>
+                          <LayoutDashboard size={14} />
+                        </>
+                      ) : (
+                        <>
+                          <LayoutDashboard size={14} />
+                          <span>{navDashText}</span>
+                        </>
+                      )}
+                    </a>
+                    <a
+                      href="/admin/home"
+                      className="btn s"
+                      onClick={(e) => {
+                        if (isModifiedLinkEvent(e)) return;
+                        e.preventDefault();
+                        onNavigate('/admin/home');
+                      }}
+                      style={{
+                        fontSize: '13px',
+                        fontWeight: 800,
+                        padding: '8px 16px',
+                        borderRadius: '9999px',
+                        whiteSpace: 'nowrap',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        textDecoration: 'none',
+                      }}
+                    >
+                      {isRtl ? (
+                        <>
+                          <span>{navAdminDashText}</span>
+                          <Shield size={14} />
+                        </>
+                      ) : (
+                        <>
+                          <Shield size={14} />
+                          <span>{navAdminDashText}</span>
+                        </>
+                      )}
+                    </a>
+                  </>
+                ) : (
                   <a
-                    href="/"
+                    href={session ? dashboardTarget : '/login'}
+                    className={session?.admin ? 'btn s' : 'btn p s'}
                     onClick={(e) => {
                       if (isModifiedLinkEvent(e)) return;
                       e.preventDefault();
-                      scrollToSection('home');
+                      handleEnterNow();
                     }}
-                    className="profile-popover-item"
-                    style={{ borderRadius: '999px', fontWeight: 700, textDecoration: 'none' }}
+                    style={{
+                      fontSize: session?.admin ? '13px' : '13.5px',
+                      fontWeight: 800,
+                      padding: session?.admin ? '8px 16px' : '8px 22px',
+                      borderRadius: '9999px',
+                      whiteSpace: 'nowrap',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      textDecoration: 'none',
+                    }}
                   >
                     {isRtl ? (
                       <>
-                        <span style={{ flex: 1 }}>{navHomeText}</span>
-                        <Home size={18} style={{ color: 'var(--brand-ink, #34D399)' }} />
+                        <span>{session ? dashboardLabel : navEnterNowText}</span>
+                        {session?.admin ? <Shield size={14} /> : <ArrowLeft size={14} />}
                       </>
                     ) : (
                       <>
-                        <Home size={18} style={{ color: 'var(--brand-ink, #34D399)' }} />
-                        <span style={{ flex: 1 }}>{navHomeText}</span>
+                        {session?.admin ? <Shield size={14} /> : <ArrowRight size={14} />}
+                        <span>{session ? dashboardLabel : navEnterNowText}</span>
                       </>
                     )}
                   </a>
                 )}
-                {showExploreSection && (
-                  <a
-                    href="/explore"
-                    onClick={(e) => {
-                      if (isModifiedLinkEvent(e)) return;
-                      e.preventDefault();
-                      scrollToSection('explore');
-                    }}
-                    className="profile-popover-item"
-                    style={{ borderRadius: '999px', textDecoration: 'none' }}
-                  >
-                    {isRtl ? (
-                      <>
-                        <span style={{ flex: 1 }}>{navExploreText}</span>
-                        <Compass size={18} style={{ color: 'var(--muted)' }} />
-                      </>
-                    ) : (
-                      <>
-                        <Compass size={18} style={{ color: 'var(--muted)' }} />
-                        <span style={{ flex: 1 }}>{navExploreText}</span>
-                      </>
-                    )}
-                  </a>
-                )}
-                {showServicesSection && (
-                  <a
-                    href="/services"
-                    onClick={(e) => {
-                      if (isModifiedLinkEvent(e)) return;
-                      e.preventDefault();
-                      scrollToSection('services');
-                    }}
-                    className="profile-popover-item"
-                    style={{ borderRadius: '999px', textDecoration: 'none' }}
-                  >
-                    {isRtl ? (
-                      <>
-                        <span style={{ flex: 1 }}>{navFeaturesText}</span>
-                        <Sparkles size={18} style={{ color: 'var(--muted)' }} />
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles size={18} style={{ color: 'var(--muted)' }} />
-                        <span style={{ flex: 1 }}>{navFeaturesText}</span>
-                      </>
-                    )}
-                  </a>
-                )}
-                {showFaqSection && (
-                  <a
-                    href="/faq"
-                    onClick={(e) => {
-                      if (isModifiedLinkEvent(e)) return;
-                      e.preventDefault();
-                      scrollToSection('faq');
-                    }}
-                    className="profile-popover-item"
-                    style={{ borderRadius: '999px', textDecoration: 'none' }}
-                  >
-                    {isRtl ? (
-                      <>
-                        <span style={{ flex: 1 }}>{navFaqText}</span>
-                        <HelpCircle size={18} style={{ color: 'var(--muted)' }} />
-                      </>
-                    ) : (
-                      <>
-                        <HelpCircle size={18} style={{ color: 'var(--muted)' }} />
-                        <span style={{ flex: 1 }}>{navFaqText}</span>
-                      </>
-                    )}
-                  </a>
-                )}
-                {showPricingSection && (
-                  <a
-                    href="/pricing"
-                    onClick={(e) => {
-                      if (isModifiedLinkEvent(e)) return;
-                      e.preventDefault();
-                      scrollToSection('pricing');
-                    }}
-                    className="profile-popover-item"
-                    style={{ borderRadius: '999px', textDecoration: 'none' }}
-                  >
-                    {isRtl ? (
-                      <>
-                        <span style={{ flex: 1 }}>{navPricingText}</span>
-                        <ShoppingBag size={18} style={{ color: 'var(--muted)' }} />
-                      </>
-                    ) : (
-                      <>
-                        <ShoppingBag size={18} style={{ color: 'var(--muted)' }} />
-                        <span style={{ flex: 1 }}>{navPricingText}</span>
-                      </>
-                    )}
-                  </a>
-                )}
-              </nav>
-            </div>
 
-            <div
-              style={{
-                marginTop: 'auto',
-                flexShrink: 0,
-                borderTop: '1px solid var(--line)',
-                padding: '14px 16px calc(16px + env(safe-area-inset-bottom, 0px))',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '10px',
-              }}
-            >
-              {session ? (
-                <>
-                  {isAdminWithMenu ? (
+                {session && (
+                  <button
+                    type="button"
+                    className="btn s d"
+                    onClick={() => onLogout?.()}
+                    title={navLogoutText}
+                    style={{
+                      fontSize: '13px',
+                      fontWeight: 800,
+                      padding: '8px 14px',
+                      borderRadius: '9999px',
+                      whiteSpace: 'nowrap',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                    }}
+                  >
+                    {isRtl ? (
+                      <>
+                        <span>{navLogoutText}</span>
+                        <LogOut size={14} />
+                      </>
+                    ) : (
+                      <>
+                        <LogOut size={14} />
+                        <span>{navLogoutText}</span>
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+        }
+        mobileEnd={
+          <LanguageSelector currentLang={currentLang} onChange={handleLangChange} compact={true} buttonTextColor="var(--ink)" />
+        }
+        menuBody={
+          <>
+                <div style={{ padding: '14px 12px', flex: 1, minHeight: 0, overflowY: 'auto' }}>
+                  {/* Dynamic navigation links synced with visible page sections */}
+                  <nav style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                    {showHeroSection && (
+                      <a
+                        href="/"
+                        onClick={(e) => {
+                          if (isModifiedLinkEvent(e)) return;
+                          e.preventDefault();
+                          scrollToSection('home');
+                        }}
+                        className="profile-popover-item"
+                        style={{ borderRadius: '999px', fontWeight: 700, textDecoration: 'none' }}
+                      >
+                        {isRtl ? (
+                          <>
+                            <span style={{ flex: 1 }}>{navHomeText}</span>
+                            <Home size={18} style={{ color: 'var(--brand-ink, #34D399)' }} />
+                          </>
+                        ) : (
+                          <>
+                            <Home size={18} style={{ color: 'var(--brand-ink, #34D399)' }} />
+                            <span style={{ flex: 1 }}>{navHomeText}</span>
+                          </>
+                        )}
+                      </a>
+                    )}
+                    {showExploreSection && (
+                      <a
+                        href="/explore"
+                        onClick={(e) => {
+                          if (isModifiedLinkEvent(e)) return;
+                          e.preventDefault();
+                          scrollToSection('explore');
+                        }}
+                        className="profile-popover-item"
+                        style={{ borderRadius: '999px', textDecoration: 'none' }}
+                      >
+                        {isRtl ? (
+                          <>
+                            <span style={{ flex: 1 }}>{navExploreText}</span>
+                            <Compass size={18} style={{ color: 'var(--muted)' }} />
+                          </>
+                        ) : (
+                          <>
+                            <Compass size={18} style={{ color: 'var(--muted)' }} />
+                            <span style={{ flex: 1 }}>{navExploreText}</span>
+                          </>
+                        )}
+                      </a>
+                    )}
+                    {showServicesSection && (
+                      <a
+                        href="/services"
+                        onClick={(e) => {
+                          if (isModifiedLinkEvent(e)) return;
+                          e.preventDefault();
+                          scrollToSection('services');
+                        }}
+                        className="profile-popover-item"
+                        style={{ borderRadius: '999px', textDecoration: 'none' }}
+                      >
+                        {isRtl ? (
+                          <>
+                            <span style={{ flex: 1 }}>{navFeaturesText}</span>
+                            <Sparkles size={18} style={{ color: 'var(--muted)' }} />
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles size={18} style={{ color: 'var(--muted)' }} />
+                            <span style={{ flex: 1 }}>{navFeaturesText}</span>
+                          </>
+                        )}
+                      </a>
+                    )}
+                    {showFaqSection && (
+                      <a
+                        href="/faq"
+                        onClick={(e) => {
+                          if (isModifiedLinkEvent(e)) return;
+                          e.preventDefault();
+                          scrollToSection('faq');
+                        }}
+                        className="profile-popover-item"
+                        style={{ borderRadius: '999px', textDecoration: 'none' }}
+                      >
+                        {isRtl ? (
+                          <>
+                            <span style={{ flex: 1 }}>{navFaqText}</span>
+                            <HelpCircle size={18} style={{ color: 'var(--muted)' }} />
+                          </>
+                        ) : (
+                          <>
+                            <HelpCircle size={18} style={{ color: 'var(--muted)' }} />
+                            <span style={{ flex: 1 }}>{navFaqText}</span>
+                          </>
+                        )}
+                      </a>
+                    )}
+                    {showPricingSection && (
+                      <a
+                        href="/pricing"
+                        onClick={(e) => {
+                          if (isModifiedLinkEvent(e)) return;
+                          e.preventDefault();
+                          scrollToSection('pricing');
+                        }}
+                        className="profile-popover-item"
+                        style={{ borderRadius: '999px', textDecoration: 'none' }}
+                      >
+                        {isRtl ? (
+                          <>
+                            <span style={{ flex: 1 }}>{navPricingText}</span>
+                            <ShoppingBag size={18} style={{ color: 'var(--muted)' }} />
+                          </>
+                        ) : (
+                          <>
+                            <ShoppingBag size={18} style={{ color: 'var(--muted)' }} />
+                            <span style={{ flex: 1 }}>{navPricingText}</span>
+                          </>
+                        )}
+                      </a>
+                    )}
+                  </nav>
+                </div>
+
+                <div
+                  style={{
+                    marginTop: 'auto',
+                    flexShrink: 0,
+                    borderTop: '1px solid var(--line)',
+                    padding: '14px 16px calc(16px + env(safe-area-inset-bottom, 0px))',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '10px',
+                  }}
+                >
+                  {session ? (
                     <>
-                      <a
-                        href={personalDashboardHref}
-                        className="btn p b"
-                        style={{ textDecoration: 'none' }}
-                        onClick={(e) => {
-                          if (isModifiedLinkEvent(e)) {
+                      {isAdminWithMenu ? (
+                        <>
+                          <a
+                            href={personalDashboardHref}
+                            className="btn p b"
+                            style={{ textDecoration: 'none' }}
+                            onClick={(e) => {
+                              if (isModifiedLinkEvent(e)) {
+                                setMobileMenuOpen(false);
+                                return;
+                              }
+                              e.preventDefault();
+                              openPersonalDashboard();
+                            }}
+                          >
+                            {isRtl ? (
+                              <>
+                                <span>{navDashText}</span>
+                                <LayoutDashboard size={16} />
+                              </>
+                            ) : (
+                              <>
+                                <LayoutDashboard size={16} />
+                                <span>{navDashText}</span>
+                              </>
+                            )}
+                          </a>
+                          <a
+                            href="/admin/home"
+                            className="btn b"
+                            style={{ textDecoration: 'none' }}
+                            onClick={(e) => {
+                              if (isModifiedLinkEvent(e)) {
+                                setMobileMenuOpen(false);
+                                return;
+                              }
+                              e.preventDefault();
+                              setMobileMenuOpen(false);
+                              onNavigate('/admin/home');
+                            }}
+                          >
+                            {isRtl ? (
+                              <>
+                                <span>{navAdminDashText}</span>
+                                <Shield size={16} />
+                              </>
+                            ) : (
+                              <>
+                                <Shield size={16} />
+                                <span>{navAdminDashText}</span>
+                              </>
+                            )}
+                          </a>
+                        </>
+                      ) : (
+                        <a
+                          href={dashboardTarget}
+                          className="btn p b"
+                          style={{ textDecoration: 'none' }}
+                          onClick={(e) => {
+                            if (isModifiedLinkEvent(e)) {
+                              setMobileMenuOpen(false);
+                              return;
+                            }
+                            e.preventDefault();
                             setMobileMenuOpen(false);
-                            return;
-                          }
-                          e.preventDefault();
-                          openPersonalDashboard();
-                        }}
-                      >
-                        {isRtl ? (
-                          <>
-                            <span>{navDashText}</span>
-                            <LayoutDashboard size={16} />
-                          </>
-                        ) : (
-                          <>
-                            <LayoutDashboard size={16} />
-                            <span>{navDashText}</span>
-                          </>
-                        )}
-                      </a>
-                      <a
-                        href="/admin/home"
-                        className="btn b"
-                        style={{ textDecoration: 'none' }}
-                        onClick={(e) => {
-                          if (isModifiedLinkEvent(e)) {
-                            setMobileMenuOpen(false);
-                            return;
-                          }
-                          e.preventDefault();
+                            onNavigate(dashboardTarget);
+                          }}
+                        >
+                          {isRtl ? (
+                            <>
+                              <span>{dashboardLabel}</span>
+                              {session.admin ? <Shield size={16} /> : <LayoutDashboard size={16} />}
+                            </>
+                          ) : (
+                            <>
+                              {session.admin ? <Shield size={16} /> : <LayoutDashboard size={16} />}
+                              <span>{dashboardLabel}</span>
+                            </>
+                          )}
+                        </a>
+                      )}
+                      <button
+                        type="button"
+                        className="btn b d"
+                        onClick={() => {
                           setMobileMenuOpen(false);
-                          onNavigate('/admin/home');
+                          onLogout?.();
+                        }}
+                        style={{
+                          fontWeight: 800,
+                          borderRadius: '999px',
                         }}
                       >
                         {isRtl ? (
                           <>
-                            <span>{navAdminDashText}</span>
-                            <Shield size={16} />
+                            <span>{navLogoutText}</span>
+                            <LogOut size={16} />
                           </>
                         ) : (
                           <>
-                            <Shield size={16} />
-                            <span>{navAdminDashText}</span>
+                            <LogOut size={16} />
+                            <span>{navLogoutText}</span>
                           </>
                         )}
-                      </a>
+                      </button>
                     </>
                   ) : (
                     <a
-                      href={dashboardTarget}
+                      href="/login"
                       className="btn p b"
-                      style={{ textDecoration: 'none' }}
                       onClick={(e) => {
                         if (isModifiedLinkEvent(e)) {
                           setMobileMenuOpen(false);
                           return;
                         }
                         e.preventDefault();
-                        setMobileMenuOpen(false);
-                        onNavigate(dashboardTarget);
+                        handleEnterNow();
+                      }}
+                      style={{
+                        borderRadius: '9999px',
+                        fontWeight: 800,
+                        fontSize: '14.5px',
+                        padding: '12px 20px',
+                        textDecoration: 'none',
                       }}
                     >
-                      {isRtl ? (
-                        <>
-                          <span>{dashboardLabel}</span>
-                          {session.admin ? <Shield size={16} /> : <LayoutDashboard size={16} />}
-                        </>
-                      ) : (
-                        <>
-                          {session.admin ? <Shield size={16} /> : <LayoutDashboard size={16} />}
-                          <span>{dashboardLabel}</span>
-                        </>
-                      )}
+                      <span>{navEnterNowText}</span>
+                      {isRtl ? <ArrowLeft size={16} /> : <ArrowRight size={16} />}
                     </a>
                   )}
-                  <button
-                    type="button"
-                    className="btn b d"
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      onLogout?.();
-                    }}
-                    style={{
-                      fontWeight: 800,
-                      borderRadius: '999px',
-                    }}
-                  >
-                    {isRtl ? (
-                      <>
-                        <span>{navLogoutText}</span>
-                        <LogOut size={16} />
-                      </>
-                    ) : (
-                      <>
-                        <LogOut size={16} />
-                        <span>{navLogoutText}</span>
-                      </>
-                    )}
-                  </button>
-                </>
-              ) : (
-                <a
-                  href="/login"
-                  className="btn p b"
-                  onClick={(e) => {
-                    if (isModifiedLinkEvent(e)) {
-                      setMobileMenuOpen(false);
-                      return;
-                    }
-                    e.preventDefault();
-                    handleEnterNow();
-                  }}
-                  style={{
-                    borderRadius: '9999px',
-                    fontWeight: 800,
-                    fontSize: '14.5px',
-                    padding: '12px 20px',
-                    textDecoration: 'none',
-                  }}
-                >
-                  <span>{navEnterNowText}</span>
-                  {isRtl ? <ArrowLeft size={16} /> : <ArrowRight size={16} />}
-                </a>
-              )}
-            </div>
-          </aside>
-        </>
-      )}
+                </div>
+          </>
+        }
+      />
 
-      {/* Main Header Navbar */}
-      <header className="nav">
-        <div className="w nav-inner">
-          {/* Mobile Start (Right in RTL): 3-lines Hamburger Menu Button */}
-          <div className="mobile-only-flex nav-mobile-start">
-            <button
-              type="button"
-              className="hamburger-btn"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label={tr('القائمة الرئيسية', 'مینیۆی سەرەکی', 'Main menu')}
-              title={tr('القائمة', 'مینیۆ', 'Menu')}
-            >
-              <span></span>
-              <span></span>
-              <span></span>
-            </button>
-          </div>
-
-          {/* Brand Logo (Right in RTL Desktop, Centered in Mobile) */}
-          <div className="nav-brand-wrap">
-            <a
-              className="brand"
-              href="/"
-              onClick={(e) => {
-                if (isModifiedLinkEvent(e)) return;
-                e.preventDefault();
-                onNavigate('/');
-              }}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                textDecoration: 'none',
-              }}
-              aria-label={t.appName}
-            >
-              <AppLogo size={36} lang={currentLang} />
-            </a>
-          </div>
-
-          {/* Center in RTL: Desktop Navigation Links synced with visible page sections */}
-          <nav
-            className="links desktop-only-flex"
-            style={{
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '28px',
-              flex: 1,
-            }}
-          >
-            {showHeroSection && (
-              <a href="/" onClick={(e) => { if (isModifiedLinkEvent(e)) return; e.preventDefault(); scrollToSection('home'); }}>{navHomeText}</a>
-            )}
-            {showExploreSection && (
-              <a href="/explore" onClick={(e) => { if (isModifiedLinkEvent(e)) return; e.preventDefault(); scrollToSection('explore'); }}>{navExploreText}</a>
-            )}
-            {showServicesSection && (
-              <a href="/services" onClick={(e) => { if (isModifiedLinkEvent(e)) return; e.preventDefault(); scrollToSection('services'); }}>{navFeaturesText}</a>
-            )}
-            {showFaqSection && (
-              <a href="/faq" onClick={(e) => { if (isModifiedLinkEvent(e)) return; e.preventDefault(); scrollToSection('faq'); }}>{navFaqText}</a>
-            )}
-            {showPricingSection && (
-              <a href="/pricing" onClick={(e) => { if (isModifiedLinkEvent(e)) return; e.preventDefault(); scrollToSection('pricing'); }}>{navPricingText}</a>
-            )}
-          </nav>
-
-          {/* Left Side in RTL: Desktop Actions (Pill Language Selector + Pill "ادخل الآن" Button) */}
-          <div
-            className="desktop-only-flex nav-desktop-actions"
-            style={{
-              alignItems: 'center',
-              gap: '10px',
-              flexShrink: 0,
-            }}
-          >
-            <LanguageSelector
-              currentLang={currentLang}
-              onChange={handleLangChange}
-              buttonTextColor="var(--ink)"
-            />
-
-            {isAdminWithMenu ? (
-              <>
-                <a
-                  href={personalDashboardHref}
-                  className="btn p s"
-                  onClick={(e) => {
-                    if (isModifiedLinkEvent(e)) return;
-                    e.preventDefault();
-                    openPersonalDashboard();
-                  }}
-                  style={{
-                    fontSize: '13px',
-                    fontWeight: 800,
-                    padding: '8px 16px',
-                    borderRadius: '9999px',
-                    whiteSpace: 'nowrap',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    textDecoration: 'none',
-                  }}
-                >
-                  {isRtl ? (
-                    <>
-                      <span>{navDashText}</span>
-                      <LayoutDashboard size={14} />
-                    </>
-                  ) : (
-                    <>
-                      <LayoutDashboard size={14} />
-                      <span>{navDashText}</span>
-                    </>
-                  )}
-                </a>
-                <a
-                  href="/admin/home"
-                  className="btn s"
-                  onClick={(e) => {
-                    if (isModifiedLinkEvent(e)) return;
-                    e.preventDefault();
-                    onNavigate('/admin/home');
-                  }}
-                  style={{
-                    fontSize: '13px',
-                    fontWeight: 800,
-                    padding: '8px 16px',
-                    borderRadius: '9999px',
-                    whiteSpace: 'nowrap',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    textDecoration: 'none',
-                  }}
-                >
-                  {isRtl ? (
-                    <>
-                      <span>{navAdminDashText}</span>
-                      <Shield size={14} />
-                    </>
-                  ) : (
-                    <>
-                      <Shield size={14} />
-                      <span>{navAdminDashText}</span>
-                    </>
-                  )}
-                </a>
-              </>
-            ) : (
-              <a
-                href={session ? dashboardTarget : '/login'}
-                className={session?.admin ? 'btn s' : 'btn p s'}
-                onClick={(e) => {
-                  if (isModifiedLinkEvent(e)) return;
-                  e.preventDefault();
-                  handleEnterNow();
-                }}
-                style={{
-                  fontSize: session?.admin ? '13px' : '13.5px',
-                  fontWeight: 800,
-                  padding: session?.admin ? '8px 16px' : '8px 22px',
-                  borderRadius: '9999px',
-                  whiteSpace: 'nowrap',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  textDecoration: 'none',
-                }}
-              >
-                {isRtl ? (
-                  <>
-                    <span>{session ? dashboardLabel : navEnterNowText}</span>
-                    {session?.admin ? <Shield size={14} /> : <ArrowLeft size={14} />}
-                  </>
-                ) : (
-                  <>
-                    {session?.admin ? <Shield size={14} /> : <ArrowRight size={14} />}
-                    <span>{session ? dashboardLabel : navEnterNowText}</span>
-                  </>
-                )}
-              </a>
-            )}
-
-            {session && (
-              <button
-                type="button"
-                className="btn s d"
-                onClick={() => onLogout?.()}
-                title={navLogoutText}
-                style={{
-                  fontSize: '13px',
-                  fontWeight: 800,
-                  padding: '8px 14px',
-                  borderRadius: '9999px',
-                  whiteSpace: 'nowrap',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                }}
-              >
-                {isRtl ? (
-                  <>
-                    <span>{navLogoutText}</span>
-                    <LogOut size={14} />
-                  </>
-                ) : (
-                  <>
-                    <LogOut size={14} />
-                    <span>{navLogoutText}</span>
-                  </>
-                )}
-              </button>
-            )}
-          </div>
-
-          {/* Mobile End (Left in RTL): Language Selector */}
-          <div
-            className="mobile-only-flex nav-mobile-actions"
-            style={{
-              alignItems: 'center',
-              justifyContent: 'flex-end',
-              flexShrink: 0,
-            }}
-          >
-            <LanguageSelector
-              currentLang={currentLang}
-              onChange={handleLangChange}
-              compact={true}
-              buttonTextColor="var(--ink)"
-            />
-          </div>
-        </div>
-      </header>
-
-      {/* Scroll Progress Hairline */}
-      {!prefersReducedMotion && (
-        <motion.div
-          aria-hidden="true"
-          style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            right: 0,
-            height: '2.5px',
-            background: 'var(--brand)',
-            transformOrigin: isRtl ? '100% 50%' : '0% 50%',
-            scaleX: smoothScrollProgress,
-            zIndex: 90,
-            pointerEvents: 'none',
-          }}
-        />
-      )}
 
       {/* ========================================================================= */}
       {/* 1. SECTION: الرئيسية والنبذة (HOME / HERO)                                */}
       {/* ========================================================================= */}
       {showHeroSection && (
-      <section className="hero" id="home">
-        <div
-          className="w"
-          style={{ gridTemplateColumns: '1fr', justifyItems: 'center', textAlign: 'center' }}
-        >
-          {/* Hero Content & CTA */}
-          <motion.div
-            className="hero-content"
-            style={{ maxWidth: '780px', marginInline: 'auto' }}
-            {...dashHeroMotion(prefersReducedMotion)}
-          >
-            <h1
-              className="hero-title"
-              style={{
-                fontFamily: 'var(--font-heading, var(--font))',
-                fontSize: 'calc(clamp(34px, 5.2vw, 56px) * var(--font-scale, 1))',
-                lineHeight: 'var(--font-heading-lh, 1.28)',
-                fontWeight: 'var(--font-heading-weight, 800)' as any,
-                color: 'var(--ink)',
-                marginBottom: '20px',
-                letterSpacing: 'calc(var(--font-tracking, 0em) - 0.02em)',
-              }}
-            >
-              <span style={{ display: 'block' }}>
-                <Ml7Text
-                  text={heroLine1}
-                  mode="mount"
-                  delay={0.1}
-                  stagger={0.14}
-                  isRtl={isRtl}
-                />
-              </span>
-              {heroLine2 && (
-                <span style={{ display: 'block', color: homeTheme === 'dark' ? 'var(--brand-ink, #34D399)' : 'var(--brand)' }}>
-                  <Ml7Text
-                    text={heroLine2}
-                    mode="mount"
-                    delay={0.56}
-                    stagger={0.14}
-                    isRtl={isRtl}
-                  />
-                </span>
-              )}
-            </h1>
-
-            <motion.p
-              className="lead hero-subtitle"
-              {...dashSectionMotion(prefersReducedMotion, 0.25)}
-              style={{
-                fontFamily: 'var(--font-body, var(--font))',
-                fontSize: 'calc(clamp(16px, 2.2vw, 21px) * var(--font-desc-scale, 1))',
-                color: homeTheme === 'light' ? '#334155' : 'var(--ink-soft, #CBD5E1)',
-                lineHeight: 'var(--font-body-lh, 1.7)',
-                marginBottom: '34px',
-                maxWidth: '620px',
-                marginInline: 'auto',
-                fontWeight: 'var(--font-desc-weight, 500)' as any,
-              }}
-            >
-              <span className="hero-subtitle-shine-wrap">
-                <span className="hero-subtitle-base">{heroLead}</span>
-                <span className="hero-subtitle-gleam" aria-hidden="true">{heroLead}</span>
-              </span>
-            </motion.p>
-
-            {/* Main Action CTA */}
-            {heroCtaVisible && (
-              <motion.div
-                className="cta hero-cta"
-                {...dashButtonMotion(prefersReducedMotion, 0.42)}
-                style={{
-                  gap: '12px',
-                  marginBottom: '12px',
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  justifyContent: 'center',
-                }}
-              >
-                <motion.a
-                  href={heroCtaHref}
-                  className="mp-magic-create-btn hero-cta-btn"
-                  whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
-                  transition={{ duration: 0.12, ease: [0.2, 0.8, 0.2, 1] }}
-                  onClick={(e) => {
-                    if (isModifiedLinkEvent(e)) return;
-                    e.preventDefault();
-                    if (/^https?:\/\//i.test(heroCtaLink)) {
-                      window.location.href = heroCtaLink;
-                    } else {
-                      onNavigate(heroCtaLink);
-                    }
-                  }}
-                  style={{
-                    fontSize: '16px',
-                    padding: '14px 30px',
-                    fontWeight: 800,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '9px',
-                    width: 'auto',
-                    marginTop: 0,
-                    textDecoration: 'none',
-                  }}
-                >
-                  <span>{heroCtaText}</span>
-                </motion.a>
-              </motion.div>
-            )}
-          </motion.div>
-        </div>
-      </section>
+        <PlayfulHero
+          line1={heroLine1}
+          line2={heroLine2 || undefined}
+          lead={heroLead}
+          primaryText={session ? dashboardLabel : 'سوّي منيوك'}
+          onPrimary={handleEnterNow}
+          secondaryText={heroCtaVisible ? heroCtaText : undefined}
+          secondaryHref={heroCtaVisible ? heroCtaHref : undefined}
+          onSecondary={(e) => {
+            if (isModifiedLinkEvent(e)) return;
+            e.preventDefault();
+            if (/^https?:\/\//i.test(heroCtaLink)) {
+              window.location.href = heroCtaLink;
+            } else {
+              onNavigate(heroCtaLink);
+            }
+          }}
+        />
       )}
+      {showHeroSection && <PlayfulSteps onStart={handleEnterNow} />}
 
       {/* ========================================================================= */}
       {/* 2. SECTION: استكشف (INTERACTIVE SEAMLESS PLATFORM TOUR)                   */}
       {/* ========================================================================= */}
-      {showExploreSection && <ExploreShowcase lang={currentLang} homeTheme={homeTheme} />}
 
       {/* ========================================================================= */}
       {/* 3. SECTION: مميزاتنا (STRICTLY 2-PER-ROW ON DESKTOP & MOBILE)              */}
@@ -1215,68 +1016,18 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 { i: '🎯', t: t.feature5Title, d: t.feature5Desc },
                 { i: '📊', t: t.feature6Title, d: t.feature6Desc },
               ];
-        const featSectionBadge = currentLang === 'ar' ? (servicesCfg?.badge || `✨ ${t.features}`) : `✨ ${t.features}`;
         return (
-          <section
-            className="s"
-            id="services"
-            style={{
-              paddingTop: 'clamp(76px, 8.5vw, 116px)',
-              paddingBottom: 'clamp(76px, 8.5vw, 116px)',
-            }}
-          >
-            <div className="w">
-              <div style={{ textAlign: 'center', maxWidth: '560px', margin: '0 auto 22px' }}>
-                <span
-                  className="tag"
-                  style={{
-                    background: 'var(--soft)',
-                    color: 'var(--brand-ink)',
-                    fontSize: '11.5px',
-                    padding: '3px 10px',
-                  }}
-                >
-                  {featSectionBadge}
-                </span>
-              </div>
-
-              <div className="features-compact-grid">
-                {dynamicFeatures.map((feat, fIdx) => {
-                  const isAmber = fIdx % 3 === 1;
-                  const isEmerald = fIdx % 3 === 2;
-                  const iconBg = isAmber
-                    ? 'rgba(245, 158, 11, 0.14)'
-                    : isEmerald
-                    ? 'rgba(37, 211, 102, 0.15)'
-                    : 'var(--soft)';
-                  const iconFg = isAmber
-                    ? homeTheme === 'light'
-                      ? '#B45309'
-                      : '#fbbf24'
-                    : isEmerald
-                    ? '#16a34a'
-                    : 'var(--brand-ink)';
-                  return (
-                    <motion.div
-                      key={fIdx}
-                      className="card feature-compact-card"
-                      {...dashCardMotion(prefersReducedMotion, fIdx, 1, true, 0.04)}
-                    >
-                      <div className="feature-card-head">
-                        <div className="feature-card-icon" style={{ background: iconBg, color: iconFg }}>
-                          {feat.i || '✨'}
-                        </div>
-                        <h3 className="feature-card-title">{feat.t}</h3>
-                      </div>
-                      <p className="muted feature-card-desc">{feat.d}</p>
-                    </motion.div>
-                  );
-                })}
-              </div>
-            </div>
-          </section>
+          <>
+            <PlayfulFeatures
+              title={servicesCfg?.title?.trim() || 'كل شي يحتاجه مطعمك، من لوحة وحدة'}
+              sub={servicesCfg?.sub?.trim() || undefined}
+              list={dynamicFeatures}
+            />
+            <PlayfulThemes />
+          </>
         );
       })()}
+
 
       {/* FAQ Accordion Section (Placed before Pricing so Pricing is last above the footer) */}
       {showFaqSection && (
@@ -1944,6 +1695,8 @@ export const HomeView: React.FC<HomeViewProps> = ({
       )}
 
       {/* Search-Engine Accessible Structured Semantic Guide for Crawlers */}
+      {showHeroSection && <PlayfulFinalCta onStart={handleEnterNow} text={session ? dashboardLabel : undefined} />}
+
       <section className="sr-only" aria-label={tr('دليل منصة Menu Plus للبحث', 'ڕێبەری گەڕانی Menu Plus', 'Menu Plus Platform Search Guide')}>
         <h2>{tr('أقوى منصة عربية لإنشاء المنيو الإلكتروني باركود QR وطلبات الواتساب للمطاعم والكافيهات والمتاجر', 'بەهێزترین پلاتفۆرم بۆ دروستکردنی مینیۆی دیجیتاڵی QR و داواکاری واتسئاپ', 'Smart QR Digital Menu & WhatsApp Catalog Platform for Restaurants & Stores')}</h2>
         <p>

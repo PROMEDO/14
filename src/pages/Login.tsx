@@ -10,6 +10,8 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  Eye,
+  EyeOff,
   KeyRound,
   MessageCircle,
 } from 'lucide-react';
@@ -26,7 +28,98 @@ import {
 import { AppLogo } from '../components/AppLogo';
 import { AppSelect } from '../components/AppSelect';
 import { GoogleSignInButton } from '../components/GoogleSignInButton';
-import { UnifiedSetupProgressBar } from '../components/UnifiedSetupProgressBar';
+import { EASE_APPLE, MenuMascot } from '../components/home/HomePlayful';
+import '../styles/auth-playful.css';
+
+/** Cream page with a floating pill bar and one centred column, like the homepage. */
+const AuthShell: React.FC<{
+  homeHref: string;
+  onHome: () => void;
+  mascot?: boolean;
+  title: string;
+  sub?: string;
+  wide?: boolean;
+  children: React.ReactNode;
+}> = ({ homeHref, onHome, mascot, title, sub, wide, children }) => {
+  const reduced = useReducedMotion();
+  const rise = (delay: number) =>
+    reduced
+      ? {}
+      : {
+          initial: { opacity: 0, y: 28 },
+          animate: { opacity: 1, y: 0 },
+          transition: { duration: 0.9, delay, ease: EASE_APPLE as any },
+        };
+  return (
+    <div dir="rtl" data-home-theme="light" className="home-root theme-light mp-au">
+      <header className="mp-au-bar">
+        <div className="mp-au-bar-pill">
+          <a
+            href={homeHref}
+            className="mp-au-bar-logo"
+            aria-label="Menu Plus"
+            onClick={(e) => {
+              e.preventDefault();
+              onHome();
+            }}
+          >
+            <AppLogo size={32} />
+          </a>
+          <a
+            href={homeHref}
+            className="mp-au-bar-link"
+            onClick={(e) => {
+              e.preventDefault();
+              onHome();
+            }}
+          >
+            الصفحة الرئيسية
+          </a>
+        </div>
+      </header>
+      <main className={`mp-au-main ${wide ? 'is-wide' : ''}`}>
+        {mascot ? (
+          <motion.div
+            className="mp-au-mascot"
+            initial={reduced ? false : { opacity: 0, scale: 0.6, rotate: -8 }}
+            animate={{ opacity: 1, scale: 1, rotate: 0 }}
+            transition={{ type: 'spring', stiffness: 220, damping: 14 }}
+          >
+            <MenuMascot />
+          </motion.div>
+        ) : null}
+        <motion.h1 className="mp-au-title" {...rise(0.08)}>
+          {title}
+        </motion.h1>
+        {sub ? (
+          <motion.p className="mp-au-sub" {...rise(0.14)}>
+            {sub}
+          </motion.p>
+        ) : null}
+        <motion.div className="mp-au-body" {...rise(0.2)}>
+          {children}
+        </motion.div>
+      </main>
+    </div>
+  );
+};
+
+/** Four-step strength meter under the new password. */
+const PasswordMeter: React.FC<{ value: string }> = ({ value }) => {
+  const score =
+    (value.length >= 8 ? 1 : 0) +
+    (value.length >= 12 ? 1 : 0) +
+    (/\d/.test(value) && /[a-z\u0600-\u06FF]/i.test(value) ? 1 : 0) +
+    (/[^a-z0-9\u0600-\u06FF]/i.test(value) || /[A-Z]/.test(value) ? 1 : 0);
+  return (
+    <div className="mp-au-meter" data-score={value ? score : 0} aria-hidden="true">
+      <i />
+      <i />
+      <i />
+      <i />
+    </div>
+  );
+};
 
 /** A Google sign-in from the login page with no account yet is carried to the signup form. */
 const GOOGLE_PENDING_KEY = 'mp_google_pending';
@@ -125,7 +218,8 @@ export const AuthView: React.FC<AuthViewProps> = ({
   onLoginSuccess,
 }) => {
   const prefersReducedMotion = useReducedMotion();
-  const homeTheme = resolveEffectiveThemeMode(_site.homeThemeMode || 'light');
+  // Auth pages share the homepage's light cream design.
+  const homeTheme: 'light' | 'dark' = 'light';
   const [showPassword, setShowPassword] = useState(false);
 
   const [countryCode, setCountryCode] = useState('+964');
@@ -399,271 +493,144 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
     // Signup is step 1 ("الحساب") of the same wizard as /onboard: same shell, card and progress bar.
     if (mode === 'signup') {
-      const fieldLabelStyle: React.CSSProperties = {
-        display: 'block',
-        fontSize: '14px',
-        fontWeight: 800,
-        marginBottom: '7px',
-        color: 'var(--ink)',
-      };
-      const fieldInputStyle: React.CSSProperties = {
-        width: '100%',
-        padding: '12px 14px',
-        borderRadius: '14px',
-        border: '1px solid var(--mp-glass-border)',
-        background: 'var(--mp-glass-control)',
-        fontSize: '14.5px',
-        fontWeight: 600,
-      };
+      const goHome = () => navigateToMainSite('/', onNavigate, _site);
       return (
-        <div
-          dir="rtl"
-          data-home-theme={homeTheme}
-          className={`mp-onboard-shell home-root theme-${homeTheme}`}
-          style={{
-            minHeight: '100vh',
-            color: 'var(--ink)',
-            padding: '24px 16px 56px',
-            maxWidth: '640px',
-            margin: '0 auto',
-            position: 'relative',
-          }}
+        <AuthShell
+          homeHref={getMainSiteUrl('/', _site)}
+          onHome={goHome}
+          title={googlePending ? 'آخر خطوة وحسابك جاهز' : 'سوّي منيوك بدقيقة'}
+          sub={
+            googlePending
+              ? 'اكتب اسمك واختار كلمة مرور، حتى تدخل بعدين بالإيميل أو بـ Google'
+              : 'رابط منيو خاص بيك، وQR تحطه على الطاولات، والطلبات توصلك فوراً'
+          }
         >
-          <div style={{ textAlign: 'center', marginBottom: '18px' }}>
-            <a
-              href={getMainSiteUrl('/', _site)}
-              onClick={(e) => {
-                e.preventDefault();
-                navigateToMainSite('/', onNavigate, _site);
-              }}
-              style={{ display: 'inline-flex', alignItems: 'center', marginBottom: '8px' }}
-              aria-label="Menu Plus"
-            >
-              <AppLogo size={42} />
-            </a>
-            <h1 style={{ fontSize: '21px', fontWeight: 800, margin: '0 0 4px', color: 'var(--ink)' }}>
-              إنشاء حساب جديد
-            </h1>
-            <p className="muted" style={{ fontSize: '13px', margin: 0 }}>
-              أكمل الخطوات السريعة لتجهيز منيوك الإلكتروني
-            </p>
-          </div>
-
-          <motion.div
-            className="card mp-unified-card"
-            initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.32, ease: [0.2, 0.8, 0.2, 1] }}
-          >
-            <UnifiedSetupProgressBar stage={googlePending ? 'signup-verify' : 'signup-form'} integrated />
-
-            <motion.div
-              key={googlePending ? 'profile' : 'google'}
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.3, ease: [0.2, 0.8, 0.2, 1] }}
-              style={{ padding: '20px 22px 24px' }}
-            >
-              {renderError()}
-
-              <div style={{ marginBottom: '22px' }}>
-                <h2 style={{ fontSize: '20px', fontWeight: 800, margin: '0 0 6px', color: 'var(--ink)' }}>
-                  {googlePending ? 'بيانات حسابك' : 'إنشاء الحساب'}
-                </h2>
-                <p className="muted" style={{ fontSize: '13.5px', margin: 0 }}>
-                  {googlePending
-                    ? 'اكتب اسمك واختر كلمة مرور، حتى تدخل بعدين بالإيميل أو بـ Google'
-                    : 'سجّل بحساب Google بضغطة واحدة، وبريدك يصير هو حسابك'}
-                </p>
-              </div>
-
-              {!googlePending ? (
-                <div>
-                  <GoogleSignInButton text="signup_with" onCredential={handleGoogleCredential} disabled={isSubmitting} />
-                  {isSubmitting && (
-                    <p className="muted" style={{ textAlign: 'center', fontSize: '13px', margin: '10px 0 0' }}>
-                      جاري التحقق من حساب Google...
-                    </p>
-                  )}
-                  <div
-                    style={{
-                      marginTop: '22px',
-                      paddingTop: '16px',
-                      borderTop: '1px solid var(--mp-glass-divider)',
-                      textAlign: 'center',
-                    }}
-                  >
-                    <a
-                      href="/login"
-                      className="muted mp-auth-footer-link"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        onNavigate('/login');
-                      }}
-                    >
-                      <ArrowRight size={14} />
-                      <span>لديك حساب بالفعل؟ تسجيل الدخول</span>
-                    </a>
-                  </div>
+          {renderError()}
+          {!googlePending ? (
+            <div className="mp-au-stack">
+              <GoogleSignInButton text="signup_with" onCredential={handleGoogleCredential} disabled={isSubmitting} />
+              {isSubmitting ? <p className="mp-au-hint is-center">جاري التحقق من حساب Google...</p> : null}
+              <p className="mp-au-hint is-center">بريد Google مالتك يصير هو حسابك بمنيو بلس</p>
+              <p className="mp-au-switch">
+                عندك حساب؟{' '}
+                <a
+                  href="/login"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/login');
+                  }}
+                >
+                  دخول
+                </a>
+              </p>
+            </div>
+          ) : (
+            <form onSubmit={handleGoogleSignup} className="mp-au-stack">
+              <div className="mp-au-field">
+                <span className="mp-au-label">إيميلك</span>
+                <div className="mp-au-input is-readonly">
+                  <input type="email" value={googlePending.email} dir="ltr" readOnly />
                 </div>
-              ) : (
-                <form onSubmit={handleGoogleSignup}>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-                    <div>
-                      <span style={fieldLabelStyle}>البريد الإلكتروني</span>
-                      <input
-                        type="email"
-                        value={googlePending.email}
-                        dir="ltr"
-                        readOnly
-                        style={{ ...fieldInputStyle, opacity: 0.75, textAlign: 'start' }}
-                      />
-                    </div>
-
-                    <label>
-                      <span style={fieldLabelStyle}>
-                        اسمك الشخصي <span style={{ color: '#ef4444' }}>*</span>
-                      </span>
-                      <input
-                        type="text"
-                        maxLength={120}
-                        value={ownerName}
-                        onChange={(e) => {
-                          setOwnerName(e.target.value);
-                          setError('');
-                        }}
-                        placeholder="مثال: أحمد محمد"
-                        autoComplete="name"
-                        required
-                        autoFocus
-                        style={fieldInputStyle}
-                      />
-                    </label>
-
-                    <label>
-                      <span style={fieldLabelStyle}>
-                        كلمة المرور <span style={{ color: '#ef4444' }}>*</span>
-                      </span>
-                      <span className="pw">
-                        <input
-                          type={showPassword ? 'text' : 'password'}
-                          maxLength={128}
-                          value={password}
-                          onChange={(e) => {
-                            setPassword(e.target.value);
-                            setError('');
-                          }}
-                          dir="ltr"
-                          placeholder="ثمان خانات أو أكثر"
-                          autoComplete="new-password"
-                          required
-                          style={fieldInputStyle}
-                        />
-                        <button type="button" className="eye" onClick={() => setShowPassword(!showPassword)}>
-                          {showPassword ? 'إخفاء' : 'إظهار'}
-                        </button>
-                      </span>
-                    </label>
-
-                    <label>
-                      <span style={fieldLabelStyle}>
-                        أعد كتابة كلمة المرور <span style={{ color: '#ef4444' }}>*</span>
-                      </span>
-                      <input
-                        type={showPassword ? 'text' : 'password'}
-                        maxLength={128}
-                        value={passwordConfirm}
-                        onChange={(e) => {
-                          setPasswordConfirm(e.target.value);
-                          setError('');
-                        }}
-                        dir="ltr"
-                        placeholder="نفس كلمة المرور"
-                        autoComplete="new-password"
-                        required
-                        style={fieldInputStyle}
-                      />
-                    </label>
-                  </div>
-
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '12px',
-                      marginTop: '24px',
-                      paddingTop: '16px',
-                      borderTop: '1px solid var(--mp-glass-divider)',
+              </div>
+              <label className="mp-au-field">
+                <span className="mp-au-label">اسمك</span>
+                <div className="mp-au-input">
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={ownerName}
+                    onChange={(e) => {
+                      setOwnerName(e.target.value);
+                      setError('');
                     }}
+                    placeholder="مثال: أحمد محمد"
+                    autoComplete="name"
+                    required
+                    autoFocus
+                  />
+                </div>
+              </label>
+              <label className="mp-au-field">
+                <span className="mp-au-label">كلمة المرور</span>
+                <div className="mp-au-input">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    maxLength={128}
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      setError('');
+                    }}
+                    dir="ltr"
+                    autoComplete="new-password"
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="mp-au-eye"
+                    aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                    aria-pressed={showPassword}
+                    onClick={() => setShowPassword(!showPassword)}
                   >
-                    <a
-                      href="/signup"
-                      className="muted mp-auth-footer-link"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        setGooglePending(null);
-                        setError('');
-                      }}
-                    >
-                      <ArrowRight size={14} />
-                      <span>حساب Google آخر</span>
-                    </a>
-                    <button type="submit" disabled={isSubmitting} className="btn p b">
-                      {isSubmitting ? 'جاري إنشاء الحساب...' : 'التالي'}
-                      {!isSubmitting && <ArrowLeft size={16} />}
-                    </button>
-                  </div>
-                </form>
-              )}
-            </motion.div>
-          </motion.div>
-        </div>
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
+                </div>
+                <PasswordMeter value={password} />
+                <span className="mp-au-hint">8 حروف أو أكثر. تحمي حسابك ومنيوك</span>
+              </label>
+              <label className="mp-au-field">
+                <span className="mp-au-label">أعد كتابة كلمة المرور</span>
+                <div className="mp-au-input">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    maxLength={128}
+                    value={passwordConfirm}
+                    onChange={(e) => {
+                      setPasswordConfirm(e.target.value);
+                      setError('');
+                    }}
+                    dir="ltr"
+                    autoComplete="new-password"
+                    required
+                  />
+                </div>
+              </label>
+              <button
+                type="submit"
+                className="mp-au-submit"
+                disabled={isSubmitting || !ownerName.trim() || !password || !passwordConfirm}
+              >
+                {isSubmitting ? 'جاري إنشاء الحساب...' : 'سوّي حسابي'}
+              </button>
+              <p className="mp-au-switch">
+                <a
+                  href="/signup"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    setGooglePending(null);
+                    setError('');
+                  }}
+                >
+                  استخدم حساب Google ثاني
+                </a>
+              </p>
+            </form>
+          )}
+        </AuthShell>
       );
     }
 
     return (
-      <div
-        dir="rtl"
-        data-home-theme={homeTheme}
-        className={`home-root theme-${homeTheme} mp-auth-page`}
+      <AuthShell
+        homeHref={getMainSiteUrl('/', _site)}
+        onHome={() => navigateToMainSite('/', onNavigate, _site)}
+        mascot={mode !== 'forgot'}
+        title={mode === 'forgot' ? 'نسيت كلمة المرور؟' : 'سجّل دخول'}
+        sub={mode === 'forgot' ? 'عندك طريقتين ترجع بيهم لحسابك' : 'ارجع للوحتك وتابع طلباتك'}
       >
-        <motion.div
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.3, ease: [0.2, 0.8, 0.2, 1] }}
-          className="mp-auth-header"
-        >
-          <a
-            href={getMainSiteUrl('/', _site)}
-            onClick={(e) => {
-              e.preventDefault();
-              navigateToMainSite('/', onNavigate, _site);
-            }}
-            className="mp-auth-brand-link"
-          >
-            <AppLogo size={56} style={{ marginBottom: '14px' }} />
-            <p className="muted mp-auth-tagline">
-              نظام المنيو والطلب الإلكتروني الأول والأذكى
-            </p>
-          </a>
-        </motion.div>
-
-        <motion.div
-          className="mp-auth-glass-card mp-auth-card"
-          initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.32, delay: prefersReducedMotion ? 0 : 0.04, ease: [0.2, 0.8, 0.2, 1] }}
-        >
+        <div className="mp-au-legacy">
           {mode === 'forgot' ? (
             <div>
-              <div className="mp-auth-intro is-forgot">
-                <div className="mp-auth-forgot-badge">
-                  <KeyRound size={22} />
-                </div>
-                <h2 className="mp-auth-title is-forgot">نسيت كلمة المرور؟</h2>
-                <p className="muted mp-auth-subtitle is-forgot">عندك طريقتين ترجع بيهم لحسابك.</p>
-              </div>
 
               {renderError()}
 
@@ -719,21 +686,11 @@ export const AuthView: React.FC<AuthViewProps> = ({
             </div>
         ) : (
           <div>
-            <div className="mp-auth-intro">
-              <h2 className="mp-auth-title">
-                تسجيل الدخول
-              </h2>
-              <p className="muted mp-auth-subtitle">
-                {loginMethod === 'email'
-                  ? 'ادخل ببريدك الإلكتروني وكلمة المرور'
-                  : 'ادخل برقم الهاتف المسجّل وكلمة المرور'}
-              </p>
-            </div>
 
             <form onSubmit={handleLogin}>
               {loginMethod === 'email' ? (
                 <label className="f mp-auth-field">
-                  <span className="mp-auth-field-label">البريد الإلكتروني</span>
+                  <span className="mp-auth-field-label">إيميلك</span>
                   <input
                     type="email"
                     inputMode="email"
@@ -769,16 +726,18 @@ export const AuthView: React.FC<AuthViewProps> = ({
                       setError('');
                     }}
                     dir="ltr"
-                    placeholder="أدخل كلمة المرور"
+                    placeholder=""
                     autoComplete="current-password"
                     required
                   />
                   <button
                     type="button"
                     className="eye"
+                    aria-label={showPassword ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'}
+                    aria-pressed={showPassword}
                     onClick={() => setShowPassword(!showPassword)}
                   >
-                    {showPassword ? 'إخفاء' : 'إظهار'}
+                    {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                   </button>
                 </span>
               </label>
@@ -787,7 +746,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
 
               <button
                 type="submit"
-                disabled={isSubmitting}
+                disabled={isSubmitting || !password || (loginMethod === 'email' && !emailInput.trim())}
                 className="btn p b mp-auth-submit-btn"
               >
                 {isSubmitting ? 'جاري تسجيل الدخول...' : 'دخول'}
@@ -798,13 +757,18 @@ export const AuthView: React.FC<AuthViewProps> = ({
               </div>
               <GoogleSignInButton text="signin_with" onCredential={handleGoogleCredential} disabled={isSubmitting} />
 
-              <button
-                type="button"
-                onClick={() => onNavigate('/signup')}
-                className="mp-btn is-secondary is-block mp-auth-secondary-btn"
-              >
-                إنشاء حساب جديد
-              </button>
+              <p className="mp-au-switch">
+                ما عندك حساب؟{' '}
+                <a
+                  href="/signup"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/signup');
+                  }}
+                >
+                  سوّي منيوك
+                </a>
+              </p>
 
               <div className="mp-auth-footer mp-auth-footer-split">
                 <a
@@ -831,7 +795,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
             </form>
           </div>
         )}
-      </motion.div>
-    </div>
+        </div>
+      </AuthShell>
   );
 };
