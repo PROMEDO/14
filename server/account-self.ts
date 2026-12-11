@@ -318,7 +318,40 @@ export function createAccountSelfRouter(): Router {
       // «نسيت كلمة المرور»: a fresh Google sign-in already proves who this is, so no current password is needed.
       const recentGoogleSignIn =
         ses.signedInWith === 'google' && Date.now() - Number(ses.createdAt || 0) < GOOGLE_RESET_WINDOW_MS;
-      if (!creating && !recentGoogleSignIn) {
+      // «نسيت كلمة المرور» from the popup: the person confirms their linked Google email right there.
+      let googleConfirmed = false;
+      const googleCredential = String(body.googleCredential || '').trim();
+      if (!creating && !recentGoogleSignIn && googleCredential) {
+        if (recentFailures(ses.sid).length >= PASSWORD_FAIL_LIMIT) {
+          return res.status(429).json({ ok: false, error: 'محاولات كثيرة. حاول بعد ربع ساعة.' });
+        }
+        if (!canUseGoogle(t)) {
+          return res.status(403).json({
+            ok: false,
+            error: 'حسابات فريق الإدارة ما تستخدم Google. اطلب من مالك المنصة يغيّر كلمة مرورك.',
+          });
+        }
+        const verified = await verifyGoogleIdToken(googleCredential);
+        if (!verified.ok) return res.status(401).json({ ok: false, error: verified.error });
+        const gEmail = verified.profile.email.trim().toLowerCase();
+        const gSub = String(verified.profile.sub || '');
+        const linked = linkedGoogleEmail(t);
+        const matches =
+          (Boolean(gSub) && String(t.record.googleSub || '') === gSub) ||
+          (Boolean(linked) && gEmail === linked) ||
+          (ownerGoogleLocked(t) && gEmail === getPlatformOwnerGoogleEmail());
+        if (!matches) {
+          recentFailures(ses.sid).push(Date.now());
+          return res.status(403).json({
+            ok: false,
+            error: linked
+              ? 'هذا مو حساب Google المربوط بحسابك. اختر نفس البريد المربوط.'
+              : 'ما عندك حساب Google مربوط. اربطه أولاً من قسم البريد الإلكتروني.',
+          });
+        }
+        googleConfirmed = true;
+      }
+      if (!creating && !recentGoogleSignIn && !googleConfirmed) {
         if (recentFailures(ses.sid).length >= PASSWORD_FAIL_LIMIT) {
           return res
             .status(429)
@@ -360,8 +393,8 @@ export function createAccountSelfRouter(): Router {
       await recordChangeLog({
         action: creating
           ? 'إنشاء كلمة مرور للحساب'
-          : recentGoogleSignIn
-          ? 'إعادة تعيين كلمة المرور بعد الدخول بـ Google'
+          : recentGoogleSignIn || googleConfirmed
+          ? 'إعادة تعيين كلمة المرور بالتحقق من Google'
           : 'تغيير كلمة مرور الحساب',
         entityType: t.kind === 'staff' ? 'staff' : 'accounts',
         entityId: t.id,

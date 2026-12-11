@@ -9,14 +9,14 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Camera, Check, KeyRound, Loader2, LogOut, Mail, MessageCircle, Phone, Trash2, User } from 'lucide-react';
+import { Camera, Check, KeyRound, Loader2, LogOut, Mail, MessageCircle, ShieldCheck, Trash2, UserRound } from 'lucide-react';
+import { PasswordModal } from './PasswordModal';
 import { GoogleSignInButton } from '../GoogleSignInButton';
 import {
   fetchSelfProfile,
   initialsOf,
   linkSelfGoogle,
   onSelfProfileChange,
-  saveSelfPassword,
   unlinkSelfGoogle,
   updateSelfProfile,
   uploadAvatarImage,
@@ -38,7 +38,7 @@ const KIND_LABEL: Record<SelfProfile['kind'], string> = {
   partner: 'صاحب المشروع',
 };
 
-export const AccountSettings: React.FC<AccountSettingsProps> = ({ pageTitle, onLogout, showToast, supportHref }) => {
+export const AccountSettings: React.FC<AccountSettingsProps> = ({ onLogout, showToast, supportHref }) => {
   const [profile, setProfile] = useState<SelfProfile | null>(null);
   const [loadError, setLoadError] = useState('');
 
@@ -47,12 +47,7 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({ pageTitle, onL
   const [savingInfo, setSavingInfo] = useState(false);
   const [infoError, setInfoError] = useState('');
 
-  const [currentPw, setCurrentPw] = useState('');
-  const [newPw, setNewPw] = useState('');
-  const [confirmPw, setConfirmPw] = useState('');
-  const [showPw, setShowPw] = useState(false);
-  const [savingPw, setSavingPw] = useState(false);
-  const [pwError, setPwError] = useState('');
+  const [pwOpen, setPwOpen] = useState(false);
 
   const [googleBusy, setGoogleBusy] = useState(false);
   const [googleError, setGoogleError] = useState('');
@@ -84,8 +79,7 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({ pageTitle, onL
   if (!profile) {
     return (
       <section className="mp-acct" dir="rtl">
-        <h1 className="mp-acct-title">{pageTitle || 'حسابي'}</h1>
-        <div className="mp-acct-group mp-acct-loading">
+        <div className="mp-acct-card mp-acct-loading">
           {loadError ? <span className="mp-acct-error">{loadError}</span> : <Loader2 size={20} className="animate-spin" />}
         </div>
       </section>
@@ -143,36 +137,6 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({ pageTitle, onL
     setProfile(res.profile);
   };
 
-  const savePassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (savingPw) return;
-    setPwError('');
-    if (newPw.trim().length < 8) {
-      setPwError('كلمة المرور لازم تكون 8 خانات على الأقل.');
-      return;
-    }
-    if (newPw !== confirmPw) {
-      setPwError('كلمتا المرور غير متطابقتين.');
-      return;
-    }
-    if (profile.hasPassword && !profile.resetWithoutCurrent && !currentPw.trim()) {
-      setPwError('اكتب كلمة المرور الحالية.');
-      return;
-    }
-    setSavingPw(true);
-    const res = await saveSelfPassword(newPw, currentPw);
-    setSavingPw(false);
-    if (!res.ok) {
-      setPwError(res.error);
-      return;
-    }
-    setProfile(res.profile);
-    setCurrentPw('');
-    setNewPw('');
-    setConfirmPw('');
-    showToast(res.created ? 'تم إنشاء كلمة المرور' : 'تم تغيير كلمة المرور');
-  };
-
   const linkGoogle = async (credential: string) => {
     setGoogleBusy(true);
     setGoogleError('');
@@ -206,10 +170,8 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({ pageTitle, onL
 
   return (
     <section className="mp-acct" dir="rtl">
-      <h1 className="mp-acct-title">{pageTitle || 'حسابي'}</h1>
-
       {/* Header: photo, name, email */}
-      <div className="mp-acct-group mp-acct-hero">
+      <div className="mp-acct-card mp-acct-hero">
         <button
           type="button"
           className="mp-acct-avatar is-lg"
@@ -243,224 +205,187 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({ pageTitle, onL
               {subtitle}
             </span>
           )}
-          <span className="mp-chip">{profile.roleTitle || KIND_LABEL[profile.kind]}</span>
+          <span className="mp-chip is-brand">{profile.roleTitle || KIND_LABEL[profile.kind]}</span>
         </div>
-        {profile.avatar && (
-          <button type="button" className="mp-btn is-quiet is-sm" onClick={() => void removeAvatar()} disabled={avatarBusy}>
-            حذف الصورة
+        <div className="mp-acct-hero-actions">
+          <button
+            type="button"
+            className="mp-btn is-secondary is-sm"
+            onClick={() => fileRef.current?.click()}
+            disabled={avatarBusy}
+          >
+            <Camera size={14} />
+            <span>تغيير الصورة</span>
           </button>
-        )}
-      </div>
-
-      {/* Personal info */}
-      <h2 className="mp-acct-label">المعلومات الشخصية</h2>
-      <form className="mp-acct-group" onSubmit={saveInfo}>
-        <label className="mp-acct-row">
-          <span className="mp-acct-row-ico">
-            <User size={16} />
-          </span>
-          <span className="mp-acct-row-key">الاسم</span>
-          <input
-            className="mp-acct-input"
-            value={name}
-            maxLength={120}
-            onChange={(e) => {
-              setName(e.target.value);
-              setInfoError('');
-            }}
-            autoComplete="name"
-          />
-        </label>
-        <label className="mp-acct-row">
-          <span className="mp-acct-row-ico">
-            <Phone size={16} />
-          </span>
-          <span className="mp-acct-row-key">رقم الهاتف</span>
-          <input
-            className="mp-acct-input"
-            dir="ltr"
-            type="tel"
-            value={phone}
-            placeholder="+9647XXXXXXXXX"
-            onChange={(e) => {
-              setPhone(e.target.value);
-              setInfoError('');
-            }}
-            autoComplete="tel"
-          />
-        </label>
-        {infoError && <p className="mp-acct-error">{infoError}</p>}
-        {infoDirty && (
-          <div className="mp-acct-actions">
-            <button
-              type="button"
-              className="mp-btn is-quiet"
-              onClick={() => {
-                setName(profile.name);
-                setPhone(profile.phone);
-                setInfoError('');
-              }}
-            >
-              تراجع
+          {profile.avatar && (
+            <button type="button" className="mp-btn is-quiet is-sm" onClick={() => void removeAvatar()} disabled={avatarBusy}>
+              حذف الصورة
             </button>
-            <button type="submit" className="mp-btn is-primary" disabled={savingInfo}>
-              {savingInfo ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
-              <span>حفظ</span>
-            </button>
-          </div>
-        )}
-      </form>
-      <p className="mp-acct-foot">رقم الهاتف هو اللي تدخل بيه مع كلمة المرور.</p>
-
-      {/* Google email */}
-      <h2 className="mp-acct-label">البريد الإلكتروني</h2>
-      <div className="mp-acct-group">
-        <div className="mp-acct-row">
-          <span className="mp-acct-row-ico">
-            <Mail size={16} />
-          </span>
-          <span className="mp-acct-row-key">Google</span>
-          <span className="mp-acct-row-val" dir="ltr">
-            {profile.googleEmail || (profile.googleAllowed ? 'غير مربوط' : '—')}
-          </span>
-          {profile.googleLinked && <span className="mp-chip is-ok">مربوط</span>}
+          )}
         </div>
-
-        {profile.googleAllowed && !profile.googleLocked && (!profile.googleLinked || changingGoogle) && (
-          <div className="mp-acct-google">
-            <p className="mp-acct-hint">
-              {profile.googleLinked
-                ? 'اختر حساب Google الجديد. البريد يتغيّر بعد ما Google يأكد إنه مالك.'
-                : 'اربط حساب Google حتى تدخل بضغطة وحدة بدون كلمة مرور.'}
-            </p>
-            <GoogleSignInButton text="continue_with" onCredential={(c) => void linkGoogle(c)} disabled={googleBusy} />
-          </div>
-        )}
-
-        {profile.googleLinked && !changingGoogle && !profile.googleLocked && (
-          <div className="mp-acct-actions">
-            {canUnlinkGoogle && (
-              <button type="button" className="mp-btn is-quiet" onClick={() => void unlinkGoogle()} disabled={googleBusy}>
-                فصل
-              </button>
-            )}
-            <button type="button" className="mp-btn is-secondary" onClick={() => setChangingGoogle(true)}>
-              تغيير الحساب
-            </button>
-          </div>
-        )}
-        {changingGoogle && (
-          <div className="mp-acct-actions">
-            <button type="button" className="mp-btn is-quiet" onClick={() => setChangingGoogle(false)}>
-              إلغاء
-            </button>
-          </div>
-        )}
-        {googleError && <p className="mp-acct-error">{googleError}</p>}
       </div>
-      <p className="mp-acct-foot">
-        {profile.googleLocked
-          ? 'بريد مالك المنصة محدد من إعدادات الخادم (PLATFORM_OWNER_GOOGLE_EMAIL).'
-          : !profile.googleAllowed
-          ? 'حسابات فريق الإدارة تدخل برقم الهاتف وكلمة المرور.'
-          : 'البريد يتغيّر فقط عن طريق Google حتى نضمن إنه بريدك فعلاً.'}
-      </p>
 
-      {/* Password */}
-      <h2 className="mp-acct-label">كلمة المرور</h2>
-      <form className="mp-acct-group" onSubmit={savePassword}>
-        {!profile.hasPassword && (
-          <p className="mp-acct-hint is-block">
-            ما عندك كلمة مرور لأنك سجّلت بـ Google. أنشئ وحدة حتى تقدر تدخل ببريدك الإلكتروني وكلمة المرور أيضاً.
-          </p>
-        )}
-        {profile.hasPassword && profile.resetWithoutCurrent && (
-          <p className="mp-acct-hint is-block">
-            دخلت بـ Google الآن، فتقدر تكتب كلمة مرور جديدة بدون الحالية.
-          </p>
-        )}
-        {profile.hasPassword && !profile.resetWithoutCurrent && (
-          <label className="mp-acct-row">
-            <span className="mp-acct-row-ico">
+      <div className="mp-acct-grid">
+        {/* Personal info */}
+        <form className="mp-acct-card" onSubmit={saveInfo}>
+          <div className="mp-acct-card-head">
+            <span className="mp-acct-card-ico">
+              <UserRound size={17} />
+            </span>
+            <div>
+              <h2>المعلومات الشخصية</h2>
+              <p>رقم الهاتف هو اللي تدخل بيه مع كلمة المرور.</p>
+            </div>
+          </div>
+          <div className="mp-acct-card-body">
+            <label className="mp-acct-field">
+              <span className="mp-acct-field-label">الاسم</span>
+              <input
+                className="mp-acct-input mp-acct-box"
+                value={name}
+                maxLength={120}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setInfoError('');
+                }}
+                autoComplete="name"
+              />
+            </label>
+            <label className="mp-acct-field">
+              <span className="mp-acct-field-label">رقم الهاتف</span>
+              <input
+                className="mp-acct-input mp-acct-box"
+                dir="ltr"
+                type="tel"
+                value={phone}
+                placeholder="+9647XXXXXXXXX"
+                onChange={(e) => {
+                  setPhone(e.target.value);
+                  setInfoError('');
+                }}
+                autoComplete="tel"
+              />
+            </label>
+            {infoError && <p className="mp-acct-error">{infoError}</p>}
+          </div>
+          {infoDirty && (
+            <div className="mp-acct-actions">
+              <button
+                type="button"
+                className="mp-btn is-quiet"
+                onClick={() => {
+                  setName(profile.name);
+                  setPhone(profile.phone);
+                  setInfoError('');
+                }}
+              >
+                تراجع
+              </button>
+              <button type="submit" className="mp-btn is-primary" disabled={savingInfo}>
+                {savingInfo ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
+                <span>حفظ</span>
+              </button>
+            </div>
+          )}
+        </form>
+
+        {/* Sign-in and security */}
+        <div className="mp-acct-card">
+          <div className="mp-acct-card-head">
+            <span className="mp-acct-card-ico">
+              <ShieldCheck size={17} />
+            </span>
+            <div>
+              <h2>الدخول والأمان</h2>
+              <p>البريد المربوط وكلمة المرور.</p>
+            </div>
+          </div>
+
+          <div className="mp-acct-item">
+            <span className="mp-acct-item-ico">
+              <Mail size={16} />
+            </span>
+            <div className="mp-acct-item-text">
+              <span className="mp-acct-item-key">بريد Google</span>
+              <span className="mp-acct-item-val" dir="ltr">
+                {profile.googleEmail || (profile.googleAllowed ? 'غير مربوط' : '—')}
+              </span>
+            </div>
+            {profile.googleLinked ? (
+              <span className="mp-chip is-ok">مربوط</span>
+            ) : profile.googleAllowed ? (
+              <span className="mp-chip is-warn">غير مربوط</span>
+            ) : null}
+          </div>
+
+          {profile.googleAllowed && !profile.googleLocked && (!profile.googleLinked || changingGoogle) && (
+            <div className="mp-acct-google">
+              <p className="mp-acct-hint">
+                {profile.googleLinked
+                  ? 'اختر حساب Google الجديد. البريد يتغيّر بعد ما Google يأكد إنه مالك.'
+                  : 'اربط حساب Google حتى تدخل بضغطة وحدة، وتقدر ترجع كلمة المرور إذا نسيتها.'}
+              </p>
+              <GoogleSignInButton text="continue_with" onCredential={(c) => void linkGoogle(c)} disabled={googleBusy} />
+              {changingGoogle && (
+                <button type="button" className="mp-btn is-quiet is-sm" onClick={() => setChangingGoogle(false)}>
+                  إلغاء
+                </button>
+              )}
+            </div>
+          )}
+
+          {profile.googleLinked && !changingGoogle && !profile.googleLocked && (
+            <div className="mp-acct-item-actions">
+              {canUnlinkGoogle && (
+                <button type="button" className="mp-btn is-quiet is-sm" onClick={() => void unlinkGoogle()} disabled={googleBusy}>
+                  فصل
+                </button>
+              )}
+              <button type="button" className="mp-btn is-secondary is-sm" onClick={() => setChangingGoogle(true)}>
+                تغيير الحساب
+              </button>
+            </div>
+          )}
+          {googleError && <p className="mp-acct-error">{googleError}</p>}
+
+          <div className="mp-acct-item">
+            <span className="mp-acct-item-ico">
               <KeyRound size={16} />
             </span>
-            <span className="mp-acct-row-key">الحالية</span>
-            <input
-              className="mp-acct-input"
-              dir="ltr"
-              type={showPw ? 'text' : 'password'}
-              value={currentPw}
-              onChange={(e) => {
-                setCurrentPw(e.target.value);
-                setPwError('');
-              }}
-              autoComplete="current-password"
-            />
-          </label>
-        )}
-        <label className="mp-acct-row">
-          <span className="mp-acct-row-ico">
-            <KeyRound size={16} />
-          </span>
-          <span className="mp-acct-row-key">الجديدة</span>
-          <input
-            className="mp-acct-input"
-            dir="ltr"
-            type={showPw ? 'text' : 'password'}
-            value={newPw}
-            placeholder="8 خانات أو أكثر"
-            onChange={(e) => {
-              setNewPw(e.target.value);
-              setPwError('');
-            }}
-            autoComplete="new-password"
-          />
-        </label>
-        <label className="mp-acct-row">
-          <span className="mp-acct-row-ico">
-            <KeyRound size={16} />
-          </span>
-          <span className="mp-acct-row-key">تأكيدها</span>
-          <input
-            className="mp-acct-input"
-            dir="ltr"
-            type={showPw ? 'text' : 'password'}
-            value={confirmPw}
-            onChange={(e) => {
-              setConfirmPw(e.target.value);
-              setPwError('');
-            }}
-            autoComplete="new-password"
-          />
-        </label>
-        {pwError && <p className="mp-acct-error">{pwError}</p>}
-        <div className="mp-acct-actions">
-          <button type="button" className="mp-btn is-quiet" onClick={() => setShowPw((v) => !v)}>
-            {showPw ? 'إخفاء' : 'إظهار'}
-          </button>
-          <button type="submit" className="mp-btn is-primary" disabled={savingPw || !newPw}>
-            {savingPw ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
-            <span>{profile.hasPassword ? 'تغيير كلمة المرور' : 'إنشاء كلمة المرور'}</span>
-          </button>
-        </div>
-      </form>
+            <div className="mp-acct-item-text">
+              <span className="mp-acct-item-key">كلمة المرور</span>
+              <span className="mp-acct-item-val">{profile.hasPassword ? '••••••••' : 'ما عندك كلمة مرور'}</span>
+            </div>
+            <button type="button" className="mp-btn is-secondary is-sm" onClick={() => setPwOpen(true)}>
+              {profile.hasPassword ? 'تغيير' : 'إنشاء'}
+            </button>
+          </div>
 
-      {/* Session and account */}
-      <h2 className="mp-acct-label">الجلسة</h2>
-      <div className="mp-acct-group">
-        <button type="button" className="mp-acct-row is-button is-danger" onClick={onLogout}>
-          <span className="mp-acct-row-ico">
+          <p className="mp-acct-card-foot">
+            {profile.googleLocked
+              ? 'بريد مالك المنصة محدد من إعدادات الخادم (PLATFORM_OWNER_GOOGLE_EMAIL).'
+              : !profile.googleAllowed
+              ? 'حسابات فريق الإدارة تدخل برقم الهاتف وكلمة المرور.'
+              : 'البريد يتغيّر فقط عن طريق Google حتى نضمن إنه بريدك فعلاً.'}
+          </p>
+        </div>
+      </div>
+
+      {/* Session */}
+      <div className="mp-acct-card mp-acct-session">
+        <button type="button" className="mp-acct-item is-button is-danger" onClick={onLogout}>
+          <span className="mp-acct-item-ico">
             <LogOut size={16} />
           </span>
-          <span className="mp-acct-row-key">تسجيل الخروج من هذا الجهاز</span>
+          <span className="mp-acct-item-key">تسجيل الخروج من هذا الجهاز</span>
         </button>
         {profile.kind === 'partner' && supportHref && (
-          <a className="mp-acct-row is-button" href={supportHref} target="_blank" rel="noopener noreferrer">
-            <span className="mp-acct-row-ico">
+          <a className="mp-acct-item is-button" href={supportHref} target="_blank" rel="noopener noreferrer">
+            <span className="mp-acct-item-ico">
               <Trash2 size={16} />
             </span>
-            <span className="mp-acct-row-key">طلب حذف الحساب</span>
-            <span className="mp-acct-row-val">
+            <span className="mp-acct-item-key">طلب حذف الحساب</span>
+            <span className="mp-acct-item-end">
               <MessageCircle size={14} />
               <span>عبر الدعم</span>
             </span>
@@ -468,6 +393,18 @@ export const AccountSettings: React.FC<AccountSettingsProps> = ({ pageTitle, onL
         )}
       </div>
       {profile.createdAt && <p className="mp-acct-foot">تاريخ إنشاء الحساب: {profile.createdAt}</p>}
+
+      {pwOpen && (
+        <PasswordModal
+          profile={profile}
+          onClose={() => setPwOpen(false)}
+          onSaved={(p, created) => {
+            setProfile(p);
+            setPwOpen(false);
+            showToast(created ? 'تم إنشاء كلمة المرور' : 'تم تغيير كلمة المرور');
+          }}
+        />
+      )}
     </section>
   );
 };

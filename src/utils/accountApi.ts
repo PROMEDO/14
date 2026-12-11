@@ -48,8 +48,12 @@ async function call(method: string, url: string, body?: unknown): Promise<ApiRes
 export const fetchSelfProfile = () => call('GET', '/api/account/me');
 export const updateSelfProfile = (patch: { name?: string; phone?: string; avatar?: string }) =>
   call('PUT', '/api/account/me', patch);
-export const saveSelfPassword = (newPassword: string, currentPassword?: string) =>
-  call('POST', '/api/account/password', { newPassword, currentPassword: currentPassword || '' });
+export const saveSelfPassword = (newPassword: string, currentPassword?: string, googleCredential?: string) =>
+  call('POST', '/api/account/password', {
+    newPassword,
+    currentPassword: currentPassword || '',
+    ...(googleCredential ? { googleCredential } : {}),
+  });
 export const linkSelfGoogle = (credential: string) => call('POST', '/api/account/google', { credential });
 export const unlinkSelfGoogle = () => call('DELETE', '/api/account/google');
 
