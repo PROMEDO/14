@@ -1096,7 +1096,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
         ? /^https?:\/\//i.test(String(rawCover))
           ? String(rawCover)
           : `${origin}${String(rawCover).startsWith('/') ? rawCover : `/${rawCover}`}`
-        : `${origin}/assets/logo.png`;
+        : `${origin}/assets/logo.png?v=2`;
     const canonicalUrl = `${origin}${window.location.pathname}`;
     upsertMeta('name', 'description', desc);
     upsertMeta('property', 'og:site_name', 'Menu Plus');

@@ -623,7 +623,7 @@ export function injectSubdomainHtmlMeta(
     ? /^https?:\/\//i.test(rawEmbedImg)
       ? rawEmbedImg
       : `${storeUrl}${rawEmbedImg.startsWith('/') ? rawEmbedImg : `/${rawEmbedImg}`}`
-    : `${storeUrl}/pwa-512x512.png`;
+    : `${storeUrl}/pwa-512x512.png?v=2`;
 
   const ldJson = JSON.stringify({
     '@context': 'https://schema.org',

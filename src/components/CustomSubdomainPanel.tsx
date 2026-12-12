@@ -111,7 +111,7 @@ export const CustomSubdomainPanel: React.FC<Props> = ({ mode, rid, baseDomain, o
       return undefined;
     }
     if (value === current) {
-      setCheck({ kind: 'unavailable', message: 'هذا هو السب دومين الحالي لمنيوك.' });
+      setCheck({ kind: 'unavailable', message: 'هذا هو السب دومين الحالي للمنيو.' });
       return undefined;
     }
     setCheck({ kind: 'checking' });

@@ -63,7 +63,7 @@ const AuthShell: React.FC<{
               onHome();
             }}
           >
-            <AppLogo size={32} />
+            <AppLogo size={34} variant="light" />
           </a>
           <a
             href={homeHref}
@@ -498,7 +498,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
         <AuthShell
           homeHref={getMainSiteUrl('/', _site)}
           onHome={goHome}
-          title={googlePending ? 'آخر خطوة وحسابك جاهز' : 'سوّي منيوك بدقيقة'}
+          title={googlePending ? 'آخر خطوة وحسابك جاهز' : 'سوّي المنيو بدقيقة'}
           sub={
             googlePending
               ? 'اكتب اسمك واختار كلمة مرور، حتى تدخل بعدين بالإيميل أو بـ Google'
@@ -576,7 +576,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                   </button>
                 </div>
                 <PasswordMeter value={password} />
-                <span className="mp-au-hint">8 حروف أو أكثر. تحمي حسابك ومنيوك</span>
+                <span className="mp-au-hint">8 حروف أو أكثر. تحمي حسابك ومطعمك</span>
               </label>
               <label className="mp-au-field">
                 <span className="mp-au-label">أعد كتابة كلمة المرور</span>
@@ -766,7 +766,7 @@ export const AuthView: React.FC<AuthViewProps> = ({
                     onNavigate('/signup');
                   }}
                 >
-                  سوّي منيوك
+                  سوّي المنيو
                 </a>
               </p>
 

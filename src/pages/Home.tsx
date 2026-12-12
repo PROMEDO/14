@@ -170,7 +170,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   }, [initialScrollSection]);
 
   const heroLine1 =
-    hpLang === 'en' ? 'One link for your menu,' : _home.hero?.titleLine1?.trim() || 'منيوك برابط واحد،';
+    hpLang === 'en' ? 'One link for your menu,' : _home.hero?.titleLine1?.trim() || 'منيو مطعمك برابط واحد،';
   const heroLine2 =
     hpLang === 'en' ? 'orders the moment they’re placed' : _home.hero?.titleLine2?.trim() ?? 'والطلب يوصلك بلحظته';
   const heroLead =
@@ -300,11 +300,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
     upsertMeta('property', 'og:title', pageTitle);
     upsertMeta('property', 'og:description', pageDesc);
     upsertMeta('property', 'og:url', canonicalUrl);
-    upsertMeta('property', 'og:image', `${origin}/assets/logo.png`);
+    upsertMeta('property', 'og:image', `${origin}/assets/logo.png?v=2`);
     upsertMeta('name', 'twitter:title', pageTitle);
     upsertMeta('name', 'twitter:description', pageDesc);
     upsertMeta('name', 'twitter:url', canonicalUrl);
-    upsertMeta('name', 'twitter:image', `${origin}/assets/logo.png`);
+    upsertMeta('name', 'twitter:image', `${origin}/assets/logo.png?v=2`);
 
     let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (!canonical) {
@@ -340,11 +340,11 @@ export const HomeView: React.FC<HomeViewProps> = ({
         url: `${origin}/`,
         logo: {
           '@type': 'ImageObject',
-          url: `${origin}/pwa-512x512.png`,
+          url: `${origin}/pwa-512x512.png?v=2`,
           width: 512,
           height: 512,
         },
-        image: `${origin}/assets/logo.png`,
+        image: `${origin}/assets/logo.png?v=2`,
         email: supportEmail,
         telephone: supportTel,
         sameAs: sameAsLinks,
@@ -557,7 +557,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             style={{ display: 'inline-flex', alignItems: 'center', textDecoration: 'none' }}
             aria-label={t.appName}
           >
-            <AppLogo size={34} lang={currentLang} />
+            <AppLogo size={36} lang={currentLang} variant="light" />
           </a>
         }
         links={[
@@ -1001,7 +1001,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
           line1={heroLine1}
           line2={heroLine2 || undefined}
           lead={heroLead}
-          primaryText={session ? dashboardLabel : hpLang === 'en' ? 'Create your menu' : 'سوّي منيوك'}
+          primaryText={session ? dashboardLabel : hpLang === 'en' ? 'Create your menu' : 'سوّي المنيو'}
           onPrimary={handleEnterNow}
           secondaryText={heroCtaVisible ? heroCtaText : undefined}
           secondaryHref={heroCtaVisible ? heroCtaHref : undefined}
@@ -1754,7 +1754,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       <footer className="ft2" style={{ padding: '26px 20px' }}>
         <div className="w ft2-inner" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '16px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <AppLogo size={32} lang={currentLang} />
+            <AppLogo size={34} lang={currentLang} variant="light" />
 
             {/* WhatsApp & Instagram Social Logos */}
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>

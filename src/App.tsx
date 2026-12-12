@@ -1292,14 +1292,14 @@ export default function App() {
     appleTouchLinks.forEach((el) => {
       const linkEl = el as HTMLLinkElement;
       linkEl.setAttribute('sizes', '180x180');
-      if (linkEl.getAttribute('href') !== '/apple-touch-icon.png') {
-        linkEl.setAttribute('href', '/apple-touch-icon.png');
+      if (linkEl.getAttribute('href') !== '/apple-touch-icon.png?v=2') {
+        linkEl.setAttribute('href', '/apple-touch-icon.png?v=2');
       }
     });
     const iconLinks = document.querySelectorAll('link[rel="icon"]');
     iconLinks.forEach((el, idx) => {
       const linkEl = el as HTMLLinkElement;
-      const defaultHref = idx === 0 ? '/assets/aistudio/icon_f95f5a07.png' : '/pwa-192x192.png';
+      const defaultHref = idx === 0 ? '/assets/aistudio/icon_f95f5a07.png?v=2' : '/pwa-192x192.png?v=2';
       linkEl.setAttribute('type', 'image/png');
       linkEl.setAttribute('sizes', idx === 0 ? '300x300' : '192x192');
       if (linkEl.getAttribute('href') !== defaultHref) {

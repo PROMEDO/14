@@ -38,7 +38,7 @@ export function renderUnavailableHtmlPage(opts: UnavailableHtmlOptions = {}): st
   <meta name="robots" content="noindex, nofollow" />
   <title>${titleText}</title>
   <meta name="description" content="${descText}" />
-  <link rel="icon" type="image/png" href="/assets/aistudio/icon_f95f5a07.png" />
+  <link rel="icon" type="image/png" href="/assets/aistudio/icon_f95f5a07.png?v=2" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zain:wght@300;400;700;800&display=swap" />

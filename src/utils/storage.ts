@@ -556,7 +556,7 @@ export const DEFAULT_SITE: SiteSettings = {
 };
 
 export const DEFAULT_HOME: HomeSettings = {
-  copyV: 2,
+  copyV: 3,
   featured: { enabled: true, title: '', rids: [] },
   sections: {
     hero: true,
@@ -581,9 +581,9 @@ export const DEFAULT_HOME: HomeSettings = {
     demo: 'جرّب المنيو الآن',
   },
   hero: {
-    titleLine1: 'منيوك برابط واحد،',
+    titleLine1: 'منيو مطعمك برابط واحد،',
     titleLine2: 'والطلب يوصلك بلحظته',
-    title: 'منيوك برابط واحد، والطلب يوصلك بلحظته',
+    title: 'منيو مطعمك برابط واحد، والطلب يوصلك بلحظته',
     lead: 'منيو إلكتروني وQR لكل طاولة. الزبون يتصفح ويطلب من موبايله، والطلب يوصلك على لوحتك أو الواتساب فوراً. بدون تطبيق وبدون عمولة',
     cta1: 'شوف منيو تجريبي',
     cta1Link: '/cap',
@@ -4947,10 +4947,17 @@ export async function seedInitialData(opts?: { skipSession?: boolean }) {
  * default hero + features text. The admin editor saves the upgraded copy, so later edits stick.
  */
 export function migrateHomeCopy(home: HomeSettings): HomeSettings {
-  if (!home || home.copyV === 2) return home;
+  if (!home || home.copyV === 3) return home;
+  if (home.copyV === 2) {
+    // 2026-12-12: the word «منيوك» is no longer used anywhere on the site
+    const swapped = JSON.stringify(home)
+      .split('منيوك برابط واحد').join('منيو مطعمك برابط واحد')
+      .split('منيوك').join('المنيو');
+    return { ...(JSON.parse(swapped) as HomeSettings), copyV: 3 };
+  }
   return {
     ...home,
-    copyV: 2,
+    copyV: 3,
     hero: {
       ...(home.hero || {}),
       titleLine1: DEFAULT_HOME.hero.titleLine1,

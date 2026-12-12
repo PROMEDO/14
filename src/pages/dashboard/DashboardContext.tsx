@@ -1365,7 +1365,7 @@ function useDashboardController({
 
     const iconHref = effectivePwaLogo
       ? `/api/pwa/dashboard-icon?rid=${encodeURIComponent(rid)}&v=${encodeURIComponent(logoHash)}`
-      : '/apple-touch-icon.png';
+      : '/apple-touch-icon.png?v=2';
 
     const appleTouchLinks = document.querySelectorAll('link[rel="apple-touch-icon"]');
     appleTouchLinks.forEach((el) => {
@@ -1380,7 +1380,7 @@ function useDashboardController({
       }
     });
 
-    const pageIconHref = effectivePwaLogo ? iconHref : '/assets/aistudio/icon_f95f5a07.png';
+    const pageIconHref = effectivePwaLogo ? iconHref : '/assets/aistudio/icon_f95f5a07.png?v=2';
     const iconLinks = document.querySelectorAll('link[rel="icon"]');
     iconLinks.forEach((el) => {
       const linkEl = el as HTMLLinkElement;

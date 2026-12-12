@@ -1030,3 +1030,8 @@ html[data-theme] .home-root .mp-auth-glass-card .mp-auth-email-input {
   cursor: pointer;
   font-family: inherit;
 }
+
+/* AppLogo «auto»: green logo on light theme, cream logo on dark theme */
+.mp-applogo-auto .mp-applogo-img-dark { display: none !important; }
+html[data-theme="dark"] .mp-applogo-auto .mp-applogo-img-light { display: none !important; }
+html[data-theme="dark"] .mp-applogo-auto .mp-applogo-img-dark { display: block !important; }

@@ -4484,19 +4484,19 @@ app.get('/api/pwa/dashboard-manifest.webmanifest', async (req, res) => {
 
   let icons: Array<{ src: string; sizes: string; type: string; purpose: string }> = [
     {
-      src: '/pwa-192x192.png',
+      src: '/pwa-192x192.png?v=2',
       sizes: '192x192',
       type: 'image/png',
       purpose: 'any',
     },
     {
-      src: '/pwa-512x512.png',
+      src: '/pwa-512x512.png?v=2',
       sizes: '512x512',
       type: 'image/png',
       purpose: 'any',
     },
     {
-      src: '/pwa-maskable-512x512.png',
+      src: '/pwa-maskable-512x512.png?v=2',
       sizes: '512x512',
       type: 'image/png',
       purpose: 'maskable',
@@ -4528,7 +4528,7 @@ app.get('/api/pwa/dashboard-manifest.webmanifest', async (req, res) => {
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: '/pwa-512x512.png?v=2',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',

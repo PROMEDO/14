@@ -776,7 +776,7 @@ export const OnboardingView: React.FC<OnboardingViewProps> = ({
           {projectName.trim() || 'تجهيز مشروعك'}
         </h1>
         <p className="muted" style={{ fontSize: '13px', margin: 0 }}>
-          {isStore ? 'أكمل الخطوات السريعة لتجهيز متجرك الإلكتروني' : 'أكمل الخطوات السريعة لتجهيز منيوك الإلكتروني'}
+          {isStore ? 'أكمل الخطوات السريعة لتجهيز متجرك الإلكتروني' : 'أكمل الخطوات السريعة لتجهيز المنيو الإلكتروني'}
         </p>
       </div>
 

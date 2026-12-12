@@ -2224,7 +2224,7 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
                 onClick={() => navigateToMainSite('/', onNavigate, getSite())}
                 title="الصفحة الرئيسية — Menu Plus"
               >
-                <AppLogo size={18} />
+                <AppLogo size={18} variant="badge" />
               </button>
               <button
                 type="button"

@@ -136,7 +136,7 @@ export async function showOrderOsNotification(payload: OrderOsNotificationPayloa
   const orderId = String(payload.orderId || '').trim();
   const tag = `menuplus-orders-${rid}`;
   const targetUrl = payload.url || '/dashboard/orders';
-  const icon = rid ? `/api/pwa/dashboard-icon?rid=${encodeURIComponent(rid)}` : '/pwa-192x192.png';
+  const icon = rid ? `/api/pwa/dashboard-icon?rid=${encodeURIComponent(rid)}` : '/pwa-192x192.png?v=2';
   const menuName = payload.menuName || 'Menu Plus';
 
   try {
@@ -163,7 +163,7 @@ export async function showOrderOsNotification(payload: OrderOsNotificationPayloa
           body: grouped ? `آخر طلب: ${payload.body}` : payload.body,
           tag,
           icon,
-          badge: '/pwa-192x192.png',
+          badge: '/pwa-192x192.png?v=2',
           requireInteraction: true,
           silent: Boolean(payload.silent),
           dir: 'rtl',

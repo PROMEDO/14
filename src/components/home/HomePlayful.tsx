@@ -436,7 +436,7 @@ const TypingDemo: React.FC = () => {
       <div className={`mp-hp-ok ${done ? 'is-on' : ''}`}>
         <Check size={14} /> {L('الرابط متاح', 'Available')}
       </div>
-      <span className={`mp-hp-btn mp-hp-btn-sm ${done ? 'is-pulse' : ''}`}>{L('سوّي منيوك', 'Create menu')}</span>
+      <span className={`mp-hp-btn mp-hp-btn-sm ${done ? 'is-pulse' : ''}`}>{L('سوّي المنيو', 'Create menu')}</span>
     </div>
   );
 };
@@ -667,9 +667,9 @@ export const PlayfulSteps: React.FC<{ onStart: () => void }> = ({ onStart }) => 
   const L = useL();
   const steps = [
     {
-      t: L('اختار رابط منيوك', 'Claim your link'),
+      t: L('اختار رابط مطعمك', 'Claim your link'),
       d: L(
-        'اسم مطعمك يصير رابطك. بدقيقة يكون منيوك جاهز ومتاح للكل',
+        'اسم مطعمك يصير رابطك. بدقيقة يكون المنيو جاهز ومتاح للكل',
         "Your restaurant's name becomes your link. Your menu is live in a minute"
       ),
       demo: <TypingDemo />,
@@ -701,7 +701,7 @@ export const PlayfulSteps: React.FC<{ onStart: () => void }> = ({ onStart }) => 
     <section className="mp-hp mp-hp-paper2" id="steps">
       <div className="mp-hp-wrap">
         <motion.h2 className="mp-hp-h2" {...reveal(reduced)}>
-          {L('ثلاث خطوات ويشتغل منيوك', 'Three steps to your first order')}
+          {L('ثلاث خطوات ويشتغل المنيو', 'Three steps to your first order')}
         </motion.h2>
         <div className="mp-hp-steps">
           {steps.map((s, i) => (
@@ -715,7 +715,7 @@ export const PlayfulSteps: React.FC<{ onStart: () => void }> = ({ onStart }) => 
               <p>{s.d}</p>
               {s.action ? (
                 <button type="button" className="mp-hp-text-btn" onClick={onStart}>
-                  {L('سوّي منيوك', 'Create your menu')}
+                  {L('سوّي المنيو', 'Create your menu')}
                 </button>
               ) : null}
               {s.demo}
@@ -938,7 +938,7 @@ export const PlayfulFinalCta: React.FC<{ onStart: () => void; text?: string }> =
         <MenuMascot className="is-final" />
         <h2 className="mp-hp-h2">{L('جاهز تستقبل أول طلب؟', 'Ready for your first order?')}</h2>
         <button type="button" className="mp-hp-btn" onClick={onStart}>
-          {text || L('سوّي منيوك هسه', 'Create your menu now')}
+          {text || L('سوّي المنيو هسه', 'Create your menu now')}
         </button>
       </motion.div>
     </section>

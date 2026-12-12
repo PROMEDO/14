@@ -249,7 +249,7 @@ function wantsMarkdownResponse(req: Request): boolean {
 function resolvePublicAssetUrl(
   origin: string,
   rawUrl: unknown,
-  fallbackPath = '/assets/logo.png'
+  fallbackPath = '/assets/logo.png?v=2'
 ): string {
   const s = String(rawUrl || '').trim();
   if (!s || s.startsWith('data:')) return `${origin}${fallbackPath}`;
@@ -791,7 +791,7 @@ async function injectSeoMetaIntoHtml(
     let pageDesc =
       'أنشئ منيو إلكتروني QR احترافي وكتالوج مبيعات ذكي لمطعمك أو متجرك مع Menu Plus. استقبل طلبات التوصيل والطاولات مباشرة على واتساب بدون أي عمولة.';
     let noIndex = false;
-    let embedImageUrl = `${origin}/assets/logo.png`;
+    let embedImageUrl = `${origin}/assets/logo.png?v=2`;
     let embedImageAlt = 'Menu Plus — المنيو الإلكتروني الذكي للمطاعم والمتاجر';
     const ogType = 'website';
     let ssrRootHtml = '';
@@ -923,7 +923,7 @@ async function injectSeoMetaIntoHtml(
           origin,
           (isMatchedStore && Array.isArray(matchedRest.coverImages) && matchedRest.coverImages[0]) ||
             matchedRest.logo,
-          '/assets/logo.png'
+          '/assets/logo.png?v=2'
         );
         embedImageAlt = `${restName} — Menu Plus`;
 
@@ -1137,11 +1137,11 @@ async function injectSeoMetaIntoHtml(
           url: `${origin}/`,
           logo: {
             '@type': 'ImageObject',
-            url: `${origin}/pwa-512x512.png`,
+            url: `${origin}/pwa-512x512.png?v=2`,
             width: 512,
             height: 512,
           },
-          image: `${origin}/assets/logo.png`,
+          image: `${origin}/assets/logo.png?v=2`,
           description:
             'منصة عربية متخصصة في إنشاء المنيو الإلكتروني الذكي بباركود QR والكتالوج التفاعلي وطلبات الواتساب للمطاعم والكافيهات والمتاجر بدون عمولة.',
           email: siteEmail,
@@ -1170,7 +1170,7 @@ async function injectSeoMetaIntoHtml(
           operatingSystem: 'Web, iOS, Android',
           inLanguage: ['ar', 'en', 'ku'],
           url: `${origin}/`,
-          image: `${origin}/assets/logo.png`,
+          image: `${origin}/assets/logo.png?v=2`,
           description: pageDesc,
           publisher: { '@id': `${origin}/#organization` },
           featureList: [
@@ -1911,7 +1911,7 @@ export function createSeoAndMcpRouter(baseDomain: string): Router {
           lastmod: nowIso,
           priority: '1.0',
           changefreq: 'daily',
-          image: `${origin}/assets/logo.png`,
+          image: `${origin}/assets/logo.png?v=2`,
           imageTitle: 'Menu Plus',
         },
         {
@@ -1919,7 +1919,7 @@ export function createSeoAndMcpRouter(baseDomain: string): Router {
           lastmod: nowIso,
           priority: '0.95',
           changefreq: 'daily',
-          image: `${origin}/assets/logo.png`,
+          image: `${origin}/assets/logo.png?v=2`,
           imageTitle: 'تصفح المنيوهات المباشرة — Menu Plus',
         },
         { loc: `${origin}/services`, lastmod: nowIso, priority: '0.9', changefreq: 'weekly' },
@@ -1941,7 +1941,7 @@ export function createSeoAndMcpRouter(baseDomain: string): Router {
               Array.isArray(demoRest?.coverImages) &&
               demoRest?.coverImages[0]) ||
               demoRest?.logo,
-            '/assets/logo.png'
+            '/assets/logo.png?v=2'
           ),
           imageTitle: String(demoRest?.n || 'المنيو التجريبي — Menu Plus'),
         },
@@ -1963,7 +1963,7 @@ export function createSeoAndMcpRouter(baseDomain: string): Router {
             origin,
             (r.projectType === 'store' && Array.isArray(r.coverImages) && r.coverImages[0]) ||
               r.logo,
-            '/assets/logo.png'
+            '/assets/logo.png?v=2'
           );
           entries.push({
             loc,

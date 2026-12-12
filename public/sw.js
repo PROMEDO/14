@@ -1,12 +1,12 @@
 /* @license SPDX-License-Identifier: Apache-2.0 */
-const CACHE_NAME = 'menuplus-shell-v10';
+const CACHE_NAME = 'menuplus-shell-v11';
 const SHELL_ASSETS = [
   '/manifest.webmanifest',
-  '/assets/aistudio/icon_f95f5a07.png',
-  '/apple-touch-icon.png',
-  '/pwa-192x192.png',
-  '/pwa-512x512.png',
-  '/pwa-maskable-512x512.png',
+  '/assets/aistudio/icon_f95f5a07.png?v=2',
+  '/apple-touch-icon.png?v=2',
+  '/pwa-192x192.png?v=2',
+  '/pwa-512x512.png?v=2',
+  '/pwa-maskable-512x512.png?v=2',
 ];
 
 self.addEventListener('install', (event) => {
@@ -36,7 +36,7 @@ self.addEventListener('fetch', (event) => {
 
   // Never serve stale cached HTML or hashed CSS/JS from SW:
   // only serve cached static icons/manifest when cached in SHELL_ASSETS.
-  if (SHELL_ASSETS.includes(url.pathname)) {
+  if (SHELL_ASSETS.includes(url.pathname + url.search)) {
     event.respondWith(
       caches.match(req).then((cached) => cached || fetch(req))
     );
@@ -102,7 +102,7 @@ function guessContextFromUrl(rawUrl, data) {
 }
 
 function notificationIcon(rid) {
-  return rid ? `/api/pwa/dashboard-icon?rid=${encodeURIComponent(rid)}` : '/pwa-192x192.png';
+  return rid ? `/api/pwa/dashboard-icon?rid=${encodeURIComponent(rid)}` : '/pwa-192x192.png?v=2';
 }
 
 async function showOrderNotification(data, silent) {
@@ -136,7 +136,7 @@ async function showOrderNotification(data, silent) {
       requireInteraction: true,
       ...(silent ? {} : { vibrate: [220, 100, 220, 100, 220] }),
       icon: notificationIcon(rid),
-      badge: '/pwa-192x192.png',
+      badge: '/pwa-192x192.png?v=2',
       dir: 'rtl',
       lang: 'ar',
       data: {
@@ -199,7 +199,7 @@ self.addEventListener('push', (event) => {
           body: data.body,
           tag: `menuplus-expiry-${rid}`,
           icon: notificationIcon(rid),
-          badge: '/pwa-192x192.png',
+          badge: '/pwa-192x192.png?v=2',
           dir: 'rtl',
           lang: 'ar',
           data: { kind: 'expiry', rid, url: data.url || '/dashboard/home' },
@@ -228,7 +228,7 @@ self.addEventListener('push', (event) => {
           requireInteraction: false,
           vibrate: [220, 100, 220],
           icon: notificationIcon(rid),
-          badge: '/pwa-192x192.png',
+          badge: '/pwa-192x192.png?v=2',
           dir: 'rtl',
           lang: 'ar',
           data: { kind: 'test', rid, url: data.url || '/dashboard/orders' },
