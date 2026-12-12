@@ -54,6 +54,7 @@ import {
   getNoImagePlaceholderUrl,
   useDocumentIsLight,
 } from '../../utils/noImagePlaceholder';
+import { MenuMascot } from '../../components/MenuMascot';
 
 export const ItemsPage: React.FC = () => {
   const prefersReducedMotion = useReducedMotion();
@@ -2243,6 +2244,7 @@ export const ItemsPage: React.FC = () => {
             role="status"
             style={{ textAlign: 'center', padding: '28px 16px', display: 'grid', gap: '12px', justifyItems: 'center' }}
           >
+            <div className="mp-panel-empty-mascot"><MenuMascot /></div>
             <p style={{ margin: 0, fontWeight: 700 }}>
               {allItems.length === 0
                 ? terms.isStore

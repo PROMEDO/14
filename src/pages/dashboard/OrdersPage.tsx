@@ -32,6 +32,7 @@ import { copyTextReliable, formatNumber, waLink } from '../../utils/storage';
 import { useDashboard } from './DashboardContext';
 import '../../styles/order-alerts.css';
 import { dashModalMotion, dashRowMotion, dashSectionMotion } from '../../utils/dashboardMotion';
+import { MenuMascot } from '../../components/MenuMascot';
 
 function formatOrderDayAndTime(order: Order): string {
   const locale = 'ar-IQ-u-nu-latn';
@@ -463,7 +464,7 @@ export const OrdersPage: React.FC = () => {
 
       {filteredOrders.length === 0 ? (
         <div className="mp-surface-card mp-empty-state-card">
-          <div style={{ fontSize: '42px', marginBottom: '12px' }}>📦</div>
+          <div className="mp-panel-empty-mascot"><MenuMascot /></div>
           <h3 style={{ fontSize: '18px', fontWeight: 800, marginBottom: '6px', color: 'var(--ink)' }}>
             لا توجد طلبات في هذا التصنيف حالياً
           </h3>

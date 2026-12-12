@@ -37,6 +37,7 @@ import {
   dashRowMotion,
   dashSectionMotion,
 } from '../../utils/dashboardMotion';
+import { MenuMascot } from '../MenuMascot';
 
 interface AdminReportsSectionProps {
   pageTitle?: string;
@@ -209,7 +210,7 @@ export const AdminReportsSection: React.FC<AdminReportsSectionProps> = ({
 
       {filteredReports.length === 0 ? (
         <div className="mp-surface-card mp-empty-state-card">
-          <div style={{ fontSize: '42px', marginBottom: '12px' }}>🚨</div>
+          <div className="mp-panel-empty-mascot"><MenuMascot /></div>
           <h3 style={{ fontSize: '18px', fontWeight: 800, margin: 0, color: 'var(--ink)' }}>
             لا توجد بلاغات في هذا التصنيف حالياً
           </h3>

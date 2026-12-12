@@ -18,6 +18,7 @@ import {
   ThemeSettings,
 } from '../types';
 import { AppLogo } from '../components/AppLogo';
+import { PanelTabBar } from '../components/PanelTabBar';
 import { SidebarAccountRow } from '../components/account/SidebarAccountRow';
 import { buildPlanComparisonRows } from '../utils/plans';
 import { getMainSiteUrl, navigateToMainSite } from '../utils/businessDefaults';
@@ -1731,6 +1732,23 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
           </div>
         )}
       </main>
+
+      <PanelTabBar
+        items={(['home', 'partners', 'reports', 'notes'] as MainTab[])
+          .map((id) => adminTabs.find((t) => t.id === id))
+          .filter((t): t is (typeof adminTabs)[number] => Boolean(t))
+          .map((t) => ({
+            id: t.id,
+            label: t.id === 'home' ? 'الرئيسية' : t.label,
+            Icon: t.Icon,
+            href: getAdminTabPath(t.id),
+            badge: t.id === 'reports' ? newReportsCount : 0,
+          }))}
+        activeId={effectiveTab}
+        menuOpen={mobileMenuOpen}
+        onSelect={(id) => setActiveTab(id as MainTab)}
+        onMore={() => setMobileMenuOpen(true)}
+      />
     </div>
   );
 };

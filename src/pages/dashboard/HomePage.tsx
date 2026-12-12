@@ -35,6 +35,7 @@ import { DEFAULT_MEDIA_ASSETS } from '../../utils/businessDefaults';
 import { Ml7Text } from '../../components/Ml7Text';
 import { dashCardMotion, dashHeroMotion, dashRowMotion, dashSectionMotion } from '../../utils/dashboardMotion';
 import { SettingsSectionTab, useDashboard } from './DashboardContext';
+import { MenuMascot } from '../../components/MenuMascot';
 
 type HomeStatsRange = 'today' | '7d' | '30d';
 type HomeChartMetric = 'sales' | 'orders';
@@ -488,6 +489,9 @@ export const HomePage: React.FC = () => {
               الباقة: <b style={{ color: 'var(--brand-ink, #34D399)' }}>{activePlanName}</b>
             </span>
           </div>
+        </div>
+        <div className="mp-home-welcome-mascot" aria-hidden="true">
+          <MenuMascot className="is-mini" />
         </div>
       </motion.div>
 

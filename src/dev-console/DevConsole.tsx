@@ -61,7 +61,7 @@ const SUGGESTIONS = [
   'آخر عملية نشر على Hostinger',
 ];
 
-const LOGO_SRC = '/assets/logo-plain-dark.png?v=1';
+const LOGO_SRC = '/assets/logo-plain.png?v=1';
 const COLLAPSE_KEY = 'dc-side-collapsed';
 const isTouch = () => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches;
 const isNarrow = () => typeof window !== 'undefined' && window.innerWidth <= 860;

@@ -1,0 +1,63 @@
+/* «مينو» mascot (src/components/MenuMascot.tsx). Shared by the homepage, sign-in and the panels.
+   Colours fall back to the homepage palette when --hp-* is not defined (panels). */
+.mp-hp-mascot { width: 100%; height: auto; overflow: visible; display: block; }
+.mp-hp-burst-shape { fill: var(--hp-yellow, #ffe066); stroke: #121212; stroke-width: 3; stroke-linejoin: round; }
+.mp-hp-mascot-burst { transform-origin: 110px 110px; animation: mp-hp-spin 22s linear infinite; }
+.mp-hp-mascot-body { transform-origin: 110px 190px; animation: mp-hp-hop 2.4s cubic-bezier(0.3, 0, 0.3, 1) infinite; }
+.mp-hp-mascot-shadow { fill: rgba(0, 0, 0, 0.18); transform-origin: 110px 196px; animation: mp-hp-shadow 2.4s cubic-bezier(0.3, 0, 0.3, 1) infinite; }
+.mp-hp-mascot-wave { transform-origin: 158px 112px; animation: mp-hp-wave 1.2s ease-in-out infinite; }
+.mp-hp-mascot-eyes { transform-origin: 110px 98px; animation: mp-hp-blink 4.5s infinite; }
+.mp-hp-card-body { fill: var(--hp-green, #14b8a6); stroke: #121212; stroke-width: 4; }
+.mp-hp-card-top { fill: #fff; stroke: #121212; stroke-width: 2.5; }
+.mp-hp-card-label { font: 900 10px system-ui, sans-serif; fill: #121212; letter-spacing: 0.15em; }
+.mp-hp-line { fill: none; stroke: #121212; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.mp-hp-thin { stroke-width: 3; }
+.mp-hp-soft-line { stroke: rgba(18, 18, 18, 0.45); }
+.mp-hp-ink-fill { fill: #121212; }
+.mp-hp-hand { fill: #fff; stroke: #121212; stroke-width: 3.5; }
+.mp-hp-cheek { fill: #ff8fa3; opacity: 0.75; }
+.mp-hp-mouth { fill: #121212; stroke: #121212; stroke-width: 3; stroke-linejoin: round; }
+.mp-hp-tongue { fill: #ff6b81; stroke: none; }
+.mp-hp-dot { fill: rgba(18, 18, 18, 0.45); }
+
+@keyframes mp-hp-spin { to { transform: rotate(360deg); } }
+@keyframes mp-hp-hop {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  12% { transform: translateY(0) scale(1.05, 0.94); }
+  38% { transform: translateY(-16px) scale(0.97, 1.04); }
+  60% { transform: translateY(0) scale(1.03, 0.97); }
+  72% { transform: translateY(0) scale(1, 1); }
+}
+@keyframes mp-hp-shadow {
+  0%, 100%, 72% { transform: scale(1); opacity: 1; }
+  38% { transform: scale(0.7); opacity: 0.6; }
+}
+@keyframes mp-hp-wave {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-18deg); }
+}
+@keyframes mp-hp-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mp-hp-mascot * { animation: none !important; }
+}
+
+/* Panels: empty states and the dashboard welcome */
+.mp-panel-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 6px;
+  padding: 18px 12px 8px;
+}
+.mp-panel-empty .mp-hp-mascot { width: 112px; margin-bottom: 4px; }
+.mp-panel-empty-title { font-weight: 900; font-size: 17px; margin: 0; }
+.mp-panel-empty-sub { margin: 0; font-size: 14px; opacity: 0.75; line-height: 1.7; max-width: 320px; }
+.mp-hp-mascot.is-mini .mp-hp-mascot-burst,
+.mp-hp-mascot.is-mini .mp-hp-mascot-shadow { display: none; }
+.mp-panel-empty-mascot { width: 116px; margin: 0 auto 6px; }
+.mp-home-welcome-mascot { width: 64px; flex-shrink: 0; margin-inline-start: auto; }

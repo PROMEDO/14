@@ -787,7 +787,8 @@ export function applyScopedTheme(pathname?: string) {
   const curSite = getSite();
   if (isAdminPanelPath(path)) {
     mode = resolveEffectiveThemeMode(curSite.adminThemeMode || 'light');
-    applyShellBackdrop(curSite.adminBackdrop === 'liquid-image' ? 'liquid-image' : 'grid');
+    // panels always use a plain background now (2026-12 «أبيض نظيف» restyle)
+    applyShellBackdrop('grid');
   } else if (isDashboardPath(path)) {
     const curSes = getSession();
     const curRest = curSes?.rid ? getItem<Restaurant>(`restaurants/${curSes.rid}`) : null;
@@ -797,7 +798,8 @@ export function applyScopedTheme(pathname?: string) {
         ? storePref
         : curSite.dashboardThemeMode || 'light';
     mode = resolveEffectiveThemeMode(effectivePref);
-    applyShellBackdrop(curSite.dashboardBackdrop === 'liquid-image' ? 'liquid-image' : 'grid');
+    // panels always use a plain background now (2026-12 «أبيض نظيف» restyle)
+    applyShellBackdrop('grid');
   } else {
     // Public site pages (/ , /login, /signup, /forgot, /onboard) use homeThemeMode only
     mode = resolveEffectiveThemeMode(curSite.homeThemeMode || 'light');

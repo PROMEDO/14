@@ -1881,3 +1881,76 @@ a {
     transition-duration: 1ms !important;
   }
 }
+
+/* ============================================================================
+   «أبيض نظيف» look (2026-12): the same clean white as the panels — very light
+   grey page, white surfaces, hairline borders, soft shadows. Overrides the dark
+   palette above.
+   ============================================================================ */
+:root {
+  --dc-bg: #f6f7f6;
+  --dc-side: #ffffff;
+  --dc-surface: #ffffff;
+  --dc-surface-2: #f1f3f2;
+  --dc-hover: #f1f3f2;
+  --dc-active: rgba(15, 118, 110, 0.1);
+  --dc-line: rgba(15, 23, 42, 0.08);
+  --dc-line-strong: rgba(15, 23, 42, 0.16);
+  --dc-ink: #1e293b;
+  --dc-ink-strong: #0f172a;
+  --dc-muted: #64748b;
+  --dc-faint: #94a3b8;
+  --dc-brand: #0f766e;
+  --dc-brand-hover: #0c6a63;
+  --dc-brand-text: #0f766e;
+  --dc-brand-soft: rgba(15, 118, 110, 0.1);
+  --dc-ok: #059669;
+  --dc-warn: #b45309;
+  --dc-danger: #dc2626;
+  --dc-danger-soft: rgba(220, 38, 38, 0.08);
+  color-scheme: light;
+}
+
+.dc-side {
+  border-inline-end: 1px solid var(--dc-line) !important;
+}
+
+.dc-composer {
+  background: #ffffff !important;
+  border: 1px solid var(--dc-line-strong) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 18px rgba(15, 23, 42, 0.06) !important;
+}
+
+.dc-card,
+.dc-modal,
+.dc-menu,
+.dc-toast {
+  background: #ffffff !important;
+  border: 1px solid var(--dc-line) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 6px 18px rgba(15, 23, 42, 0.06) !important;
+}
+
+.dc-modal {
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06), 0 18px 40px rgba(15, 23, 42, 0.14) !important;
+}
+
+.dc-user-bubble {
+  background: rgba(15, 118, 110, 0.1) !important;
+  color: #0f172a !important;
+}
+
+.dc-md code,
+.dc-file summary {
+  background: #f1f3f2 !important;
+  color: #0f172a !important;
+}
+
+.dc-md a,
+.dc-link {
+  text-decoration-color: rgba(15, 23, 42, 0.25);
+}
+
+.dc-log,
+.dc-side-list {
+  scrollbar-color: rgba(15, 23, 42, 0.2) transparent;
+}

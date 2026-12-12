@@ -1,0 +1,775 @@
+/* ============================================================================
+   Menu Plus — panels, «أبيض نظيف» (clean white)
+   ----------------------------------------------------------------------------
+   The restaurant dashboard, the admin panel, «حسابي» and onboarding: a very
+   light grey page, white cards with hairline borders and soft shadows, MenuPlus
+   green for actions and the yellow star for badges. Dark mode is charcoal.
+
+   Loaded after brand.css (src/main.tsx). Public restaurant menus are untouched:
+   every rule here is scoped to a page that has .shell or .mp-onboard-shell.
+
+   The theme code (src/utils/storage.ts → applyTheme) writes some colours as
+   inline styles on <html>; those are overridden below with !important.
+   ============================================================================ */
+
+/* ----------------------------------------------------------------------------
+   1. Palette
+   ---------------------------------------------------------------------------- */
+html:has(.shell),
+html:has(.mp-onboard-shell) {
+  --pp-paper: #f6f7f6;
+  --pp-paper-2: #f1f3f2;
+  --pp-side: #ffffff;
+  --pp-card: #ffffff;
+  --pp-ink: #0f172a;
+  --pp-ink-2: #334155;
+  --pp-muted: #64748b;
+  --pp-hair: rgba(15, 23, 42, 0.08);
+  --pp-border: rgba(15, 23, 42, 0.08);
+  --pp-field-border: rgba(15, 23, 42, 0.16);
+  --pp-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 14px rgba(15, 23, 42, 0.05);
+  --pp-shadow-hover: 0 2px 4px rgba(15, 23, 42, 0.05), 0 8px 22px rgba(15, 23, 42, 0.08);
+  --pp-shadow-lg: 0 2px 6px rgba(15, 23, 42, 0.06), 0 18px 40px rgba(15, 23, 42, 0.14);
+  --pp-green: #0f766e;
+  --pp-green-hover: #0c6a63;
+  --pp-green-deep: #0f766e;
+  --pp-on-green: #ffffff;
+  --pp-mint: rgba(15, 118, 110, 0.1);
+  --pp-yellow: #ffd60a;
+  --pp-danger: #dc2626;
+  --pp-danger-soft: rgba(220, 38, 38, 0.08);
+  --pp-r-btn: 12px;
+  --pp-r-nav: 10px;
+}
+
+html[data-theme="dark"]:has(.shell),
+html[data-theme="dark"]:has(.mp-onboard-shell) {
+  --pp-paper: #0e1113;
+  --pp-paper-2: #1d2328;
+  --pp-side: #14181b;
+  --pp-card: #171c20;
+  --pp-ink: #f1f5f9;
+  --pp-ink-2: #cbd5e1;
+  --pp-muted: #94a3b8;
+  --pp-hair: rgba(255, 255, 255, 0.07);
+  --pp-border: rgba(255, 255, 255, 0.07);
+  --pp-field-border: rgba(255, 255, 255, 0.14);
+  --pp-shadow-card: none;
+  --pp-shadow-hover: 0 8px 22px rgba(0, 0, 0, 0.35);
+  --pp-shadow-lg: 0 20px 44px rgba(0, 0, 0, 0.5);
+  --pp-green: #14b8a6;
+  --pp-green-hover: #2dd4bf;
+  --pp-green-deep: #2dd4bf;
+  --pp-on-green: #04201a;
+  --pp-mint: rgba(45, 212, 191, 0.12);
+  --pp-yellow: #ffd60a;
+  --pp-danger: #f87171;
+  --pp-danger-soft: rgba(248, 113, 113, 0.12);
+}
+
+/* ----------------------------------------------------------------------------
+   2. Platform tokens mapped onto the palette
+   ---------------------------------------------------------------------------- */
+html:has(.shell),
+html:has(.mp-onboard-shell) {
+  --mp-color-bg: var(--pp-paper);
+  --mp-color-surface: var(--pp-card);
+  --mp-color-surface-2: var(--pp-paper-2);
+  --mp-color-ink: var(--pp-ink);
+  --mp-color-ink-2: var(--pp-ink-2);
+  --mp-color-muted: var(--pp-muted);
+  --mp-color-line: var(--pp-hair);
+  --mp-color-line-strong: var(--pp-border);
+  --mp-color-grid: transparent;
+  --mp-color-brand-soft: var(--pp-mint);
+  --mp-color-brand-text: var(--pp-green-deep);
+  --mp-color-glass: var(--pp-card);
+  --mp-color-glass-strong: var(--pp-card);
+  --mp-glass-filter: none;
+
+  --mp-r-control: 12px;
+  --mp-r-card: 16px;
+  --mp-r-panel: 20px;
+  --mp-r-modal: 24px;
+
+  --mp-shadow-sm: var(--pp-shadow-card);
+  --mp-shadow-md: var(--pp-shadow-card);
+  --mp-shadow-lg: var(--pp-shadow-lg);
+  --mp-focus-ring: 0 0 0 3px color-mix(in srgb, var(--pp-green) 55%, transparent);
+
+  --mp-glass-bg: var(--pp-card);
+  --mp-glass-bg-hover: var(--pp-card);
+  --mp-glass-bg-elevated: var(--pp-card);
+  --mp-glass-rail-bg: var(--pp-paper);
+  --mp-glass-subsurface: var(--pp-paper-2);
+  --mp-glass-control: var(--pp-card);
+  --mp-glass-control-hover: var(--pp-paper-2);
+  --mp-glass-border: var(--pp-border);
+  --mp-glass-border-strong: var(--pp-border);
+  --mp-glass-divider: var(--pp-hair);
+  --mp-glass-shadow: var(--pp-shadow-card);
+  --mp-glass-shadow-hover: var(--pp-shadow-hover);
+  --mp-glass-blur: none;
+  --mp-glass-sticky-blur: none;
+  --mp-glass-modal-blur: none;
+  --mp-grid-line: transparent;
+
+  /* written inline by applyTheme(), so they need !important */
+  --bg: var(--pp-paper) !important;
+  --surface: var(--pp-card) !important;
+  --panel: var(--pp-paper-2) !important;
+  --sel: var(--pp-paper-2) !important;
+  --ink: var(--pp-ink) !important;
+  --muted: var(--pp-muted) !important;
+  --line: var(--pp-hair) !important;
+  --soft: var(--pp-mint) !important;
+  --brand-ink: var(--pp-green-deep) !important;
+  --on-bg: var(--pp-ink) !important;
+  --c2: var(--pp-card) !important;
+  --c4: var(--pp-paper-2) !important;
+  --on-c2: var(--pp-ink) !important;
+
+  background-color: var(--pp-paper) !important;
+  background-image: none !important;
+  color-scheme: light;
+}
+
+html[data-theme="dark"]:has(.shell),
+html[data-theme="dark"]:has(.mp-onboard-shell) {
+  --mp-color-brand: #14b8a6;
+  --brand: #14b8a6 !important;
+  --on-brand: #04201a !important;
+  --mp-color-on-brand: #04201a;
+  color-scheme: dark;
+}
+
+html:has(.shell) body,
+html:has(.mp-onboard-shell) body {
+  background: var(--pp-paper) !important;
+  color: var(--pp-ink);
+}
+
+/* ----------------------------------------------------------------------------
+   3. Page — plain paper (no grid, no photo backdrop)
+   ---------------------------------------------------------------------------- */
+html:has(.shell) .shell,
+html[data-theme] .shell {
+  background: var(--pp-paper) !important;
+  background-image: none !important;
+}
+
+html[data-theme] .shell::before,
+html[data-shell-backdrop] .shell::before,
+.shell::before,
+html[data-theme] .mp-onboard-shell::before,
+.mp-onboard-shell::before {
+  background: var(--pp-paper) !important;
+  background-image: none !important;
+  opacity: 1 !important;
+}
+
+html[data-theme] .mp-onboard-shell,
+.mp-onboard-shell {
+  background: var(--pp-paper) !important;
+  background-image: none !important;
+}
+
+/* ----------------------------------------------------------------------------
+   4. Cards and panels — thick ink border + hard shadow
+   ---------------------------------------------------------------------------- */
+html[data-theme] .shell .card,
+.shell .card,
+.shell .mp-surface-card,
+.shell .mp-set2-panel,
+.shell .mp-set2-hero,
+.shell .mp-home-tips-box,
+.shell .mp-stats-filter-card,
+.shell .mp-stats-hero-card,
+.shell .mp-stats-panel,
+.shell .mp-addon-preview-card,
+.shell .mp-pwa-banner,
+.shell .mp-compass-search-bar,
+.shell .mp-items-cats-bar,
+.shell .mp-estore-preview-frame,
+html[data-theme] .shell .mp-framed-box,
+.shell .mp-framed-box,
+html[data-theme] .shell .mp-compact-payment-box,
+html[data-theme] .shell .mp-tabs-col-box,
+.shell .mp-he-stage,
+.shell .mp-acc-toolbar,
+.shell .mp-acc-table-card,
+.shell .mp-branch-card,
+.shell .kp,
+.shell .mp-item-card,
+.shell .mp-set-card,
+.shell .mp-home-shortcut-card,
+.shell .mp-home-kpi-card,
+.shell .mp-stats-kpi-tile,
+.shell .mp-order-row,
+.shell .mp-appearance-layout-card,
+.shell .mp-appearance-theme-card,
+.shell .mp-appearance-shape-card,
+.shell .mp-estore-appearance-card,
+.shell .mp-sb-store-card,
+.shell .mp-sb-branch-card,
+.shell .mp-acc-kpi-card,
+.shell .mp-acc-mobile-card,
+.shell .mp-s3-card,
+.shell .mp-qr-section-block,
+.shell .mp-addon-card,
+.shell .stat-card {
+  background: var(--pp-card) !important;
+  border: 1px solid var(--pp-border) !important;
+  box-shadow: var(--pp-shadow-card) !important;
+  border-radius: var(--mp-r-card) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  color: var(--pp-ink);
+}
+
+html:not(#mp-x) .mp-onboard-shell .mp-onboard-step-card,
+html:not(#mp-x) .mp-onboard-shell .mp-unified-card {
+  background: var(--pp-card) !important;
+  border: 1px solid var(--pp-border) !important;
+  box-shadow: var(--pp-shadow-card) !important;
+  border-radius: var(--mp-r-card) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  color: var(--pp-ink);
+}
+
+/* Cards inside cards stay flat so the page does not turn into stacked boxes */
+.shell :is(.card, .mp-s3-card, .mp-framed-box, .mp-stats-panel, .mp-surface-card, .mp-set2-panel)
+  :is(.card, .mp-framed-box, .mp-surface-card, .mp-stats-kpi-tile, .mp-set-card, .mp-qr-section-block) {
+  box-shadow: none !important;
+  border-width: 1.5px !important;
+}
+
+/* Clickable cards lift a little, like the homepage */
+.shell :is(.mp-home-shortcut-card, .mp-item-card, .mp-order-row, .mp-branch-card, .mp-appearance-theme-card, .mp-appearance-layout-card):hover {
+  transform: none !important;
+  box-shadow: var(--pp-shadow-hover) !important;
+}
+
+.shell :is(.mp-appearance-layout-card, .mp-appearance-theme-card, .mp-appearance-shape-card).selected {
+  background: var(--pp-mint) !important;
+  border-color: var(--pp-border) !important;
+  box-shadow: var(--pp-shadow-card) !important;
+}
+
+/* ----------------------------------------------------------------------------
+   5. Buttons — calm, press in to 97%
+   ---------------------------------------------------------------------------- */
+.shell .btn:not(.mp-home-tip-btn),
+.shell .mp-btn,
+.shell .mp-dash-topbar-btn,
+.shell .mp-floating-save-btn,
+.shell .mp-od-action-btn,
+.shell .mp-order-status-btn,
+.shell .mp-s3-chip-btn,
+.shell .mp-act-tile-btn,
+.shell .mp-addon-footer-btn,
+.shell .mp-estore-quick-btn,
+.mp-act-primary-cta,
+.mp-act-danger-btn,
+.mp-act-preset-btn,
+.ajax-box .btn,
+.mp-onboard-shell .btn,
+.mp-onboard-shell .mp-btn {
+  border: 1px solid var(--pp-field-border) !important;
+  border-radius: var(--pp-r-btn) !important;
+  box-shadow: none !important;
+  font-weight: 800 !important;
+  background-image: none !important;
+  filter: none !important;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.15s ease !important;
+}
+
+.shell .btn:not(.p):not(.mp-home-tip-btn),
+.shell .mp-btn.is-secondary,
+.shell .mp-dash-topbar-btn:not(.is-primary),
+.ajax-box .btn:not(.p),
+.mp-onboard-shell .btn:not(.p) {
+  background: var(--pp-card) !important;
+  color: var(--pp-ink) !important;
+}
+
+.shell .btn.p,
+.shell .mp-btn.is-primary,
+.shell .mp-dash-topbar-btn.is-primary,
+.shell .mp-floating-save-btn,
+.mp-act-primary-cta,
+.ajax-box .btn.p,
+.mp-onboard-shell .btn.p,
+.mp-onboard-shell .mp-btn.is-primary {
+  background: var(--pp-green) !important;
+  color: var(--pp-on-green) !important;
+  border-color: var(--pp-green) !important;
+}
+
+.shell .btn.d:not(.p),
+.ajax-box .btn.d:not(.p) {
+  color: var(--pp-danger) !important;
+}
+
+.shell .btn.p.d,
+.ajax-box .btn.p.d,
+.mp-act-danger-btn {
+  background: var(--pp-danger) !important;
+  color: #ffffff !important;
+}
+
+.shell .btn:not(.mp-home-tip-btn):hover:not(:disabled),
+.shell .mp-btn:hover:not(:disabled),
+.shell .mp-dash-topbar-btn:hover,
+.shell .mp-floating-save-btn:hover:not(:disabled),
+.ajax-box .btn:hover:not(:disabled),
+.mp-onboard-shell .btn:hover:not(:disabled) {
+  transform: none !important;
+  box-shadow: var(--pp-shadow-card) !important;
+}
+
+.shell .btn:not(.mp-home-tip-btn):active:not(:disabled),
+.shell .mp-btn:active:not(:disabled),
+.shell .mp-dash-topbar-btn:active,
+.shell .mp-floating-save-btn:active:not(:disabled),
+.shell .mp-od-action-btn:active,
+.shell .mp-s3-chip-btn:active,
+.ajax-box .btn:active:not(:disabled),
+.mp-onboard-shell .btn:active:not(:disabled) {
+  transform: scale(0.97) !important;
+  box-shadow: none !important;
+}
+
+.shell .btn:disabled,
+.shell .mp-btn:disabled {
+  opacity: 0.5;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+/* Round icon buttons: thinner border, small shadow */
+.shell :is(.mp-od-icon-action, .mp-item-icon-btn, .mp-order-icon-btn, .mp-items-cats-arrow, .mp-stats-nav-arrow, .mp-he-icon-btn, .mp-s3-icon-btn, .mp-mi-icon-btn, .topbar-icon-btn, .hamburger-btn),
+.mp-act-head-btn,
+.mp-act-head-close,
+.mp-addon-modal-close,
+.mp-status-picker-close {
+  border: 1px solid var(--pp-field-border) !important;
+  background: var(--pp-card) !important;
+  box-shadow: none !important;
+  color: var(--pp-ink) !important;
+}
+
+/* Tabs and segmented controls */
+.shell :is(.mp-items-cat-tab, .mp-orders-tab, .mp-appearance-mode-btn, .mp-stats-seg-btn, .mp-stats-mini-tab, .mp-stats-quick-chip, .mp-seg-btn, .mp-set2-tab-btn, .mp-set2-tab-pill, .mp-set2-seg-2-btn, .mp-he-tab, .mp-he-plan-tab, .mp-acc-filter-btn) {
+  border: 1px solid var(--pp-border) !important;
+  border-radius: 10px !important;
+  background: var(--pp-card) !important;
+  color: var(--pp-ink) !important;
+  box-shadow: none !important;
+  font-weight: 700;
+}
+
+.shell :is(.mp-items-cat-tab, .mp-orders-tab, .mp-appearance-mode-btn, .mp-stats-seg-btn, .mp-stats-mini-tab, .mp-stats-quick-chip, .mp-seg-btn, .mp-set2-tab-btn, .mp-set2-tab-pill, .mp-set2-seg-2-btn, .mp-he-tab, .mp-he-plan-tab, .mp-acc-filter-btn):is(.on, .active, .is-active, .selected, [aria-selected="true"], [aria-pressed="true"]) {
+  background: var(--pp-green) !important;
+  color: var(--pp-on-green) !important;
+  border-color: var(--pp-green) !important;
+}
+
+/* ----------------------------------------------------------------------------
+   6. Fields
+   ---------------------------------------------------------------------------- */
+html:not(#mp-x) .shell input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="file"]):not([type="hidden"]):not([type="submit"]):not([type="button"]):not(.mp-select-search-input):not(.mp-compass-search-input):not(.mp-set2-slug-input):not(.mp-tab-order-input):not(.mp-acct-input),
+html:not(#mp-x) .shell select,
+html:not(#mp-x) .shell textarea,
+html:not(#mp-x) .shell .mp-select-trigger,
+html:not(#mp-x) .shell .mp-addon-modal-input,
+.mp-onboard-shell input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([type="file"]):not([type="hidden"]),
+.mp-onboard-shell select,
+.mp-onboard-shell textarea,
+html:not(#mp-x) .ajax-box input,
+html:not(#mp-x) .ajax-box textarea {
+  background: var(--pp-card) !important;
+  color: var(--pp-ink) !important;
+  border: 1px solid var(--pp-field-border) !important;
+  border-radius: var(--mp-r-control) !important;
+  box-shadow: none !important;
+}
+
+html:not(#mp-x) .shell input:focus,
+html:not(#mp-x) .shell select:focus,
+html:not(#mp-x) .shell textarea:focus,
+.mp-onboard-shell input:focus,
+.mp-onboard-shell select:focus,
+.mp-onboard-shell textarea:focus,
+html:not(#mp-x) .ajax-box input:focus,
+html:not(#mp-x) .ajax-box textarea:focus {
+  border-color: var(--pp-green) !important;
+  box-shadow: 0 0 0 3px var(--pp-mint) !important;
+  outline: none !important;
+}
+
+/* Switch */
+.shell .ios-switch {
+  border: 1px solid var(--pp-border) !important;
+  background: var(--pp-paper-2) !important;
+  box-shadow: none !important;
+}
+
+.shell .ios-switch.on {
+  background: var(--pp-green) !important;
+  border-color: var(--pp-border) !important;
+}
+
+/* ----------------------------------------------------------------------------
+   7. Chips and badges
+   ---------------------------------------------------------------------------- */
+.shell .mp-chip {
+  border: 1px solid var(--pp-border);
+  background: var(--pp-card);
+  color: var(--pp-ink);
+}
+
+.shell .mp-chip.is-brand,
+.shell .mp-chip.is-ok {
+  background: var(--pp-mint);
+  border-color: var(--pp-border);
+  color: var(--pp-ink);
+}
+
+.shell .mp-chip.is-warn {
+  background: var(--pp-yellow);
+  border-color: var(--pp-border);
+  color: #121212;
+}
+
+.shell .mp-chip.is-danger {
+  background: var(--pp-danger-soft);
+  border-color: var(--pp-border);
+  color: var(--pp-danger);
+}
+
+.shell nav .bd {
+  background: var(--pp-yellow) !important;
+  color: #121212 !important;
+  font-weight: 800;
+}
+
+/* ----------------------------------------------------------------------------
+   8. Sidebar, drawer and topbar (prefixed with html[data-theme] body to beat
+      the older per-theme sidebar rules in platform-style.css)
+   ---------------------------------------------------------------------------- */
+html[data-theme] body .shell .sb.sb,
+html[data-theme] body .drawer-panel.drawer-panel {
+  background: var(--pp-side) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-inline-end: 1px solid var(--pp-border) !important;
+  color: var(--pp-ink);
+}
+
+html[data-theme] body .drawer-panel.drawer-panel {
+  border: 1px solid var(--pp-border) !important;
+  box-shadow: var(--pp-shadow-lg) !important;
+}
+
+html[data-theme] body .shell .sb.sb nav :is(a, button):not(.sb-footer-item),
+html[data-theme] body .drawer-panel.drawer-panel nav :is(a, button):not(.btn):not(.sb-footer-item) {
+  background: transparent !important;
+  border: 2px solid transparent !important;
+  border-radius: var(--pp-r-nav) !important;
+  box-shadow: none !important;
+  color: var(--pp-ink) !important;
+  font-weight: 700;
+}
+
+html[data-theme] body .shell .sb.sb nav :is(a, button):not(.sb-footer-item) > svg,
+html[data-theme] body .drawer-panel.drawer-panel nav :is(a, button):not(.btn):not(.sb-footer-item) > svg {
+  color: var(--pp-ink) !important;
+}
+
+html[data-theme] body .shell .sb.sb nav :is(a, button).on.on,
+html[data-theme] body .drawer-panel.drawer-panel nav :is(a, button):not(.btn).on.on {
+  background: var(--pp-mint) !important;
+  color: var(--pp-green-deep) !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  font-weight: 800 !important;
+}
+
+html[data-theme] body .shell .sb.sb nav :is(a, button).on.on > svg,
+html[data-theme] body .drawer-panel.drawer-panel nav :is(a, button):not(.btn).on.on > svg {
+  color: var(--pp-green-deep) !important;
+}
+
+html[data-theme] body .shell .sb.sb nav :is(a, button):not(.sb-footer-item):not(.on):hover,
+html[data-theme] body .drawer-panel.drawer-panel nav :is(a, button):not(.btn):not(.sb-footer-item):not(.on):hover {
+  background: var(--pp-paper-2) !important;
+  border-color: transparent !important;
+}
+
+html[data-theme] body :is(.shell, .drawer-panel) .sb-footer-item {
+  border-radius: var(--pp-r-nav) !important;
+  color: var(--pp-ink) !important;
+  background: transparent !important;
+}
+
+html[data-theme] body :is(.shell, .drawer-panel) .sb-footer-item:hover {
+  background: var(--pp-paper-2) !important;
+}
+
+html[data-theme] body :is(.shell, .drawer-panel) .sb-footer-item.is-danger {
+  color: var(--pp-danger) !important;
+}
+
+html[data-theme] body .shell .app-topbar.app-topbar {
+  background: var(--pp-card) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid var(--pp-border) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--pp-shadow-card) !important;
+  color: var(--pp-ink);
+}
+
+/* ----------------------------------------------------------------------------
+   9. Modals and sheets
+   ---------------------------------------------------------------------------- */
+html:has(.shell) :is(.ajax-box, .mp-od-sheet, .mp-select-modal-box, .mp-status-picker-card, .mp-act-modal-box, .mp-addon-modal-card, .mp-glass-modal, .mp-modal-card),
+html:has(.mp-onboard-shell) :is(.ajax-box, .mp-select-modal-box, .mp-glass-modal, .mp-modal-card) {
+  background: var(--pp-card) !important;
+  color: var(--pp-ink) !important;
+  border: 1px solid var(--pp-border) !important;
+  border-radius: var(--mp-r-modal) !important;
+  box-shadow: var(--pp-shadow-lg) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* ----------------------------------------------------------------------------
+   10. Tables
+   ---------------------------------------------------------------------------- */
+.shell .tbl,
+.shell table {
+  border-color: var(--pp-hair);
+}
+
+.shell .tbl th,
+.shell table th {
+  background: var(--pp-paper-2) !important;
+  color: var(--pp-ink) !important;
+  font-weight: 800;
+  border-bottom: 2px solid var(--pp-border) !important;
+}
+
+.shell .tbl td,
+.shell table td {
+  border-color: var(--pp-hair) !important;
+}
+
+/* ----------------------------------------------------------------------------
+   11. Headings and text
+   ---------------------------------------------------------------------------- */
+.shell :is(h1, h2, h3),
+.mp-onboard-shell :is(h1, h2, h3) {
+  color: var(--pp-ink);
+  font-weight: 900;
+}
+
+/* ----------------------------------------------------------------------------
+   12. Scrollbars
+   ---------------------------------------------------------------------------- */
+html:has(.shell) ::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--pp-ink) 35%, transparent) !important;
+  border-radius: 999px;
+}
+
+/* ----------------------------------------------------------------------------
+   13. Bottom tab bar on phones (.mp-dash-mobile-dock) — the dashboard dock and
+       the admin bar (src/components/PanelTabBar.tsx) share it. It is portaled
+       to <body>, so it reads the palette from html:has(.shell).
+   ---------------------------------------------------------------------------- */
+@media (max-width: 900px) {
+  html:has(.shell) .mp-dash-mobile-dock {
+    left: 10px;
+    right: 10px;
+    width: auto;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    padding: 6px;
+    gap: 2px;
+    border-radius: 26px;
+    background: var(--pp-card);
+    border: 1px solid var(--pp-border);
+    box-shadow: var(--pp-shadow-lg);
+  }
+
+  html:has(.shell) .mp-dash-mobile-dock::before,
+  html[data-theme] body .mp-dash-mobile-dock::before {
+    display: none !important;
+  }
+
+  html:has(.shell) .mp-dash-mobile-dock.is-hidden {
+    transform: translate3d(0, calc(100% + 30px), 0);
+  }
+
+  html[data-theme] body .mp-dash-mobile-dock-btn {
+    color: var(--pp-ink) !important;
+    background: transparent !important;
+    min-height: 54px;
+    gap: 3px;
+    border-radius: 18px;
+    text-decoration: none;
+  }
+
+  html:has(.shell) .mp-dash-mobile-dock-ico {
+    width: 46px;
+    height: 30px;
+    border-radius: 999px;
+    border: 2px solid transparent;
+    transition: background-color 0.15s ease, transform 0.12s ease;
+  }
+
+  html[data-theme] body .mp-dash-mobile-dock-btn.is-active .mp-dash-mobile-dock-ico {
+    background: var(--pp-mint);
+    color: var(--pp-green-deep);
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  html[data-theme] body .mp-dash-mobile-dock-btn:active {
+    transform: none;
+  }
+
+  html[data-theme] body .mp-dash-mobile-dock-btn:active .mp-dash-mobile-dock-ico {
+    transform: scale(0.94);
+  }
+
+  html:has(.shell) .mp-dash-mobile-dock-lbl {
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+
+  html[data-theme] body .mp-dash-mobile-dock-btn.is-active .mp-dash-mobile-dock-lbl {
+    font-weight: 900;
+    color: var(--pp-green-deep);
+  }
+
+  html[data-theme] body .mp-dash-mobile-dock-badge {
+    top: -7px;
+    inset-inline-end: -8px;
+    min-width: 18px;
+    height: 18px;
+    line-height: 15px;
+    background: var(--pp-yellow) !important;
+    color: #121212 !important;
+    box-shadow: none !important;
+    font-weight: 900;
+  }
+
+  html[data-theme] body .mp-dash-mobile-dock-dot {
+    background: var(--pp-yellow) !important;
+  }
+
+  /* room for the bar under the page content */
+  .shell .mn {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
+
+/* ----------------------------------------------------------------------------
+   14. Dashboard welcome — a mint card with the mascot, like the homepage
+   ---------------------------------------------------------------------------- */
+.shell .mp-home-welcome {
+  background: var(--pp-card) !important;
+  border: 1px solid var(--pp-border) !important;
+  border-radius: var(--mp-r-panel) !important;
+  box-shadow: var(--pp-shadow-card) !important;
+  padding: 14px 16px !important;
+  align-items: center;
+}
+
+.shell .mp-home-welcome > img {
+  border: 1px solid var(--pp-border) !important;
+}
+
+html[data-theme="dark"] .shell .mp-home-welcome {
+  background: var(--pp-card) !important;
+}
+
+.shell .mp-empty-state-card {
+  text-align: center;
+}
+
+/* ----------------------------------------------------------------------------
+   15. «حسابي» (account page inside the panels)
+   ---------------------------------------------------------------------------- */
+.shell .mp-acct-card {
+  background: var(--pp-card) !important;
+  border: 1px solid var(--pp-border) !important;
+  border-radius: var(--mp-r-card) !important;
+  box-shadow: var(--pp-shadow-card) !important;
+}
+
+.shell .mp-acct-avatar {
+  border: 1px solid var(--pp-border) !important;
+}
+
+.shell .mp-acct-card-ico,
+.shell .mp-acct-item-ico {
+  border: 1px solid var(--pp-border);
+}
+
+/* ----------------------------------------------------------------------------
+   16. Onboarding (/onboard)
+   ---------------------------------------------------------------------------- */
+html:not(#mp-x) .mp-onboard-shell .mp-ob-input,
+html:not(#mp-x) .mp-onboard-shell .mp-ob-choice,
+html:not(#mp-x) .mp-onboard-shell .mp-ob-add-box,
+html:not(#mp-x) .mp-onboard-shell .mp-ob-row,
+html:not(#mp-x) .mp-onboard-shell .mp-ob-media {
+  background: var(--pp-card) !important;
+  border: 1px solid var(--pp-field-border) !important;
+  color: var(--pp-ink) !important;
+}
+
+html:not(#mp-x) .mp-onboard-shell .mp-ob-input:focus {
+  box-shadow: 0 0 0 3px var(--pp-mint) !important;
+  outline: none !important;
+}
+
+html:not(#mp-x) .mp-onboard-shell .mp-ob-choice:is(.is-on, .is-active, .selected, [aria-pressed="true"], [aria-checked="true"]) {
+  background: var(--pp-mint) !important;
+  box-shadow: none !important;
+}
+
+html:not(#mp-x) .mp-onboard-shell .mp-ob-btn {
+  border: 1px solid var(--pp-border) !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+  font-weight: 800 !important;
+  background: var(--pp-card) !important;
+  color: var(--pp-ink) !important;
+  transition: transform 0.12s ease, box-shadow 0.12s ease !important;
+}
+
+html:not(#mp-x) .mp-onboard-shell .mp-ob-btn.is-primary {
+  background: var(--pp-green) !important;
+  color: var(--pp-on-green) !important;
+}
+
+html:not(#mp-x) .mp-onboard-shell .mp-ob-btn.is-soft {
+  background: var(--pp-mint) !important;
+}
+
+html:not(#mp-x) .mp-onboard-shell .mp-ob-btn.is-danger {
+  color: var(--pp-danger) !important;
+}
+
+html:not(#mp-x) .mp-onboard-shell .mp-ob-btn:active:not(:disabled) {
+  transform: scale(0.97) !important;
+  box-shadow: none !important;
+}
+
+html:not(#mp-x) .mp-onboard-shell .mp-ob-chip {
+  border: 1px solid var(--pp-border) !important;
+}
