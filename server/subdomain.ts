@@ -19,6 +19,21 @@ export interface SubdomainRules {
   maxLength: number;
   blockedKeywords: string[];
   allowHyphens: boolean;
+  /** Shortest name allowed for a NEW link (existing links keep working). */
+  minLength?: number;
+  /** Days a menu keeps working after its subscription date. */
+  expiryGraceDays: number;
+  /** Text shown to customers on a menu whose subscription has ended. */
+  expiredMenuMessage: string;
+}
+
+/** True when the subscription date `e` plus the grace days is before today. */
+export function isPastSubscriptionEnd(e: unknown, graceDays = 0): boolean {
+  const exp = String(e || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(exp)) return false;
+  const endMs = Date.parse(`${exp}T00:00:00Z`) + Math.max(0, Math.round(graceDays)) * 86_400_000;
+  const today = new Date().toISOString().slice(0, 10);
+  return new Date(endMs).toISOString().slice(0, 10) < today;
 }
 
 export interface StoreRecord {
@@ -198,6 +213,8 @@ export const DEFAULT_SUBDOMAIN_RULES: SubdomainRules = {
     'staff',
   ],
   allowHyphens: true,
+  expiryGraceDays: 0,
+  expiredMenuMessage: '',
 };
 
 export function sanitizeSubdomainValue(raw: string): string {
@@ -247,6 +264,9 @@ export function normalizeSubdomainRules(site?: Record<string, unknown> | null): 
     maxLength,
     blockedKeywords: blockedKeywords.length > 0 ? blockedKeywords : DEFAULT_SUBDOMAIN_RULES.blockedKeywords,
     allowHyphens: raw.allowHyphens !== false,
+    ...(Number(raw.minLength) >= 2 ? { minLength: Math.min(20, Math.round(Number(raw.minLength))) } : {}),
+    expiryGraceDays: Math.max(0, Math.min(60, Math.round(Number(site?.expiryGraceDays) || 0))),
+    expiredMenuMessage: String(site?.expiredMenuMessage || '').trim().slice(0, 300),
   };
 }
 
@@ -271,6 +291,22 @@ export async function getSubdomainRulesFromStore(): Promise<SubdomainRules> {
   const site = await getInternalStoreItem<Record<string, unknown>>('settings/site', { ttlMs: 300_000 });
   cachedSubdomainRules = normalizeSubdomainRules(site);
   return cachedSubdomainRules;
+}
+
+/** The plan a self-signup gets: the admin's choice, else the first free plan. */
+export function pickNewAccountPlan(plansList: PlanRecord[], site: unknown): PlanRecord | undefined {
+  const wanted = String((site as Record<string, unknown> | null)?.newAccountPlanId || '').trim();
+  return (
+    (wanted ? plansList.find((pl) => pl.id === wanted) : undefined) ||
+    plansList.find((pl) => Number(pl.pr || 0) === 0) ||
+    plansList[0]
+  );
+}
+
+/** Trial length for a self-signup, in days (default 14). */
+export function pickNewAccountTrialDays(site: unknown): number {
+  const n = Number((site as Record<string, unknown> | null)?.newAccountTrialDays);
+  return Number.isFinite(n) && n >= 1 ? Math.min(3650, Math.round(n)) : 14;
 }
 
 export function extractPlansList(storedPlans: unknown): PlanRecord[] {
@@ -368,6 +404,7 @@ export function validatePathSlugFormat(
   minLength = 3
 ): { valid: boolean; reason?: 'blocked_keyword' | 'invalid_format'; message?: string } {
   const clean = String(sub || '').trim().toLowerCase();
+  minLength = Math.max(minLength, rules.minLength || 0);
   if (!clean || clean.length < minLength || clean.length > rules.maxLength) {
     return {
       valid: false,
@@ -398,7 +435,8 @@ export function validatePathSlugFormat(
 
 /** Format rules for a custom subdomain label: 2+ chars, a-z / 0-9 / inner hyphens, not reserved. */
 export function validateSubdomainFormat(sub: string, rules: SubdomainRules) {
-  return validatePathSlugFormat(sub, rules, SUBDOMAIN_MIN_LENGTH);
+  // Resolving existing subdomains must not be affected by the admin's minimum length.
+  return validatePathSlugFormat(sub, { ...rules, minLength: undefined }, SUBDOMAIN_MIN_LENGTH);
 }
 
 export function isPaidPlanForRestaurant(
@@ -497,11 +535,8 @@ async function resolveStoreBySubdomainUncached(
     return { subdomain, rules, found: false, reason: 'inactive', restaurant: matched };
   }
 
-  if (effectiveForStatus.e) {
-    const today = new Date().toISOString().slice(0, 10);
-    if (String(effectiveForStatus.e) < today) {
-      return { subdomain, rules, found: false, reason: 'expired', restaurant: matched };
-    }
+  if (effectiveForStatus.e && isPastSubscriptionEnd(effectiveForStatus.e, rules.expiryGraceDays)) {
+    return { subdomain, rules, found: false, reason: 'expired', restaurant: matched };
   }
 
   const { plan } = isPaidPlanForRestaurant(effectiveForStatus, plansList);
@@ -535,11 +570,8 @@ export async function resolveStoreBySubdomain(subdomainRaw: string): Promise<Res
   if (cached && now < cached.expiresAt) {
     // Re-check date expiry without hitting DB
     const rest = cached.result.restaurant;
-    if (cached.result.found && rest?.e) {
-      const today = new Date().toISOString().slice(0, 10);
-      if (String(rest.e) < today) {
-        return { subdomain, rules, found: false, reason: 'expired', restaurant: rest };
-      }
+    if (cached.result.found && rest?.e && isPastSubscriptionEnd(rest.e, rules.expiryGraceDays)) {
+      return { subdomain, rules, found: false, reason: 'expired', restaurant: rest };
     }
     return cached.result;
   }
@@ -576,9 +608,23 @@ function escapeHtml(str: string): string {
     .replace(/'/g, '&#39;');
 }
 
-export function renderStoreNotFoundHtml(_subdomain: string, baseDomain = 'menuplus.io', _reason?: string): string {
+export function renderStoreNotFoundHtml(
+  _subdomain: string,
+  baseDomain = 'menuplus.io',
+  reason?: string,
+  expiredMessage?: string
+): string {
   const cleanBase = String(baseDomain || 'menuplus.io').trim() || 'menuplus.io';
   const mainHomeUrl = /^localhost(?::|$)/i.test(cleanBase) ? `http://${cleanBase}` : `https://${cleanBase}`;
+  if (reason === 'expired' && String(expiredMessage || '').trim()) {
+    return renderUnavailableHtmlPage({
+      baseDomain: cleanBase,
+      homeHref: mainHomeUrl,
+      title: `المنيو متوقف مؤقتاً | ${cleanBase}`,
+      heading: 'هذا المنيو متوقف مؤقتاً',
+      description: String(expiredMessage).trim(),
+    });
+  }
   return renderUnavailableHtmlPage({
     baseDomain: cleanBase,
     homeHref: mainHomeUrl,
@@ -730,7 +776,7 @@ export function subdomainMiddleware() {
           .status(404)
           .setHeader('Content-Type', 'text/html; charset=utf-8')
           .setHeader('Cache-Control', 'no-store')
-          .send(renderStoreNotFoundHtml(subdomain, rules.baseDomain, resolved.reason));
+          .send(renderStoreNotFoundHtml(subdomain, rules.baseDomain, resolved.reason, rules.expiredMenuMessage));
       }
 
       res.locals.subdomainResolved = resolved;

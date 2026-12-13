@@ -186,6 +186,8 @@ export interface SubdomainRulesConfig {
   maxLength: number;
   blockedKeywords: string[];
   allowHyphens?: boolean;
+  /** Shortest name allowed for a new menu link. */
+  minLength?: number;
 }
 
 export interface MotionSettingsConfig {
@@ -223,6 +225,23 @@ export interface SiteSettings {
   qiCardNumber?: string;
   paymentNote?: string;
   motionConfig?: MotionSettingsConfig;
+  /** Platform contact (footer + Google). */
+  instagramUrl?: string;
+  /** Homepage title / description / share image for Google and social links. */
+  seoTitle?: string;
+  seoDescription?: string;
+  seoImage?: string;
+  /** Plan id and trial length a self-signup gets. */
+  newAccountPlanId?: string;
+  newAccountTrialDays?: number;
+  /** Warning to the restaurant owner before the subscription ends. */
+  expiryWarnDays?: number;
+  expiryWarnText?: string;
+  /** Days a menu keeps working after the end date, and the text customers see after that. */
+  expiryGraceDays?: number;
+  expiredMenuMessage?: string;
+  /** Also close menus on the normal link (menuplus.io/name) after the end date + grace. Off by default. */
+  expiredMenuClose?: boolean;
   [key: string]: any;
 }
 

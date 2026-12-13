@@ -1356,3 +1356,48 @@ export async function deleteAllUnusedSiteImagesApi(ids?: string[]): Promise<{
   });
   return parseApiJson(res);
 }
+
+// ============================================================================
+// ADMIN NOTICES (Telegram to the platform admin: new signups, ended subscriptions)
+// ============================================================================
+
+export interface AdminNoticesConfig {
+  enabled: boolean;
+  target: string;
+  onSignup: boolean;
+  onExpired: boolean;
+}
+
+export async function fetchAdminNoticesConfigApi(): Promise<{ ok: boolean; config?: AdminNoticesConfig; error?: string }> {
+  const res = await fetch('/api/admin/notices-config', {
+    method: 'GET',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+    cache: 'no-store',
+  });
+  return res.json();
+}
+
+export async function saveAdminNoticesConfigApi(
+  config: AdminNoticesConfig
+): Promise<{ ok: boolean; config?: AdminNoticesConfig; error?: string }> {
+  const res = await fetch('/api/admin/notices-config', {
+    method: 'PUT',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    credentials: 'include',
+    cache: 'no-store',
+    body: JSON.stringify(config),
+  });
+  return res.json();
+}
+
+export async function testAdminNoticeApi(target: string): Promise<{ ok: boolean; message: string }> {
+  const res = await fetch('/api/admin/notices-test', {
+    method: 'POST',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    credentials: 'include',
+    cache: 'no-store',
+    body: JSON.stringify({ target }),
+  });
+  return res.json();
+}

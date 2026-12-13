@@ -450,8 +450,11 @@ export async function sendTestWebPush(
  * 3 days. At most one alert per menu per day.
  */
 export async function runSubscriptionExpiryPushCheck(
-  restaurants: Array<Record<string, unknown>>
+  restaurants: Array<Record<string, unknown>>,
+  opts: { warnDays?: number; body?: string } = {}
 ): Promise<number> {
+  const warnDays = Math.max(0, Math.min(30, Math.round(Number(opts.warnDays ?? 3))));
+  const warnBody = String(opts.body || '').trim() || 'جدّد الاشتراك حتى يبقى المنيو والطلبات تعمل بدون توقف.';
   const { items: subs } = await readPrefixFromStore<StoredPushSubscription>(PUSH_SUB_PREFIX);
   const subscribedRids = new Set<string>();
   for (const sub of subs) {
@@ -470,7 +473,7 @@ export async function runSubscriptionExpiryPushCheck(
     const daysLeft = Math.round(
       (Date.parse(`${exp}T00:00:00Z`) - Date.parse(`${todayStr}T00:00:00Z`)) / 86_400_000
     );
-    if (daysLeft < 0 || daysLeft > 3) continue;
+    if (daysLeft < 0 || daysLeft > warnDays) continue;
 
     const sentKey = `${EXPIRY_SENT_PREFIX}${rid}`;
     const lastSent = await getInternalStoreItem<{ day?: string }>(sentKey);
@@ -489,7 +492,7 @@ export async function runSubscriptionExpiryPushCheck(
         title: `⏳ اشتراك ${menuName} ينتهي ${
           daysLeft === 0 ? 'اليوم' : daysLeft === 1 ? 'غداً' : `بعد ${daysLeft} أيام`
         }`,
-        body: 'جدّد الاشتراك حتى يبقى المنيو والطلبات تعمل بدون توقف.',
+        body: warnBody,
         url: buildDashboardOrdersUrl(rest).replace(/\/orders$/, '/home'),
       },
       'expiry'

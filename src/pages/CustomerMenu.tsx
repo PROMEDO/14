@@ -4,6 +4,7 @@
  */
 
 
+import { isPastSubscriptionEnd } from '../utils/subscription';
 import React, { Suspense, lazy, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, useReducedMotion } from 'motion/react';
@@ -1932,6 +1933,16 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
       ? parentRestForActive.a === 0
       : rest.a === 0
     : false;
+  // Ended subscription: closes the menu only when the admin turned that on.
+  const expirySite = getSite();
+  const expiryRest = rest?.parentRid && parentRestForActive ? parentRestForActive : rest;
+  const isMenuExpired = Boolean(
+    expirySite.expiredMenuClose === true &&
+      expiryRest &&
+      expiryRest.id !== 'demo' &&
+      !(expiryRest as { isDemoMenu?: boolean }).isDemoMenu &&
+      isPastSubscriptionEnd(expiryRest.e, expirySite.expiryGraceDays || 0)
+  );
 
   const useWhatsapp =
     rest?.whatsappNotificationsEnabled !== undefined
@@ -3115,6 +3126,16 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
       <UnavailablePage
         site={getSite()}
         onNavigate={(p) => navigateToMainSite(p, onNavigate, getSite())}
+      />
+    );
+  }
+  if (isMenuExpired && !isOwner) {
+    return (
+      <UnavailablePage
+        site={getSite()}
+        onNavigate={(p) => navigateToMainSite(p, onNavigate, getSite())}
+        title="هذا المنيو متوقف مؤقتاً"
+        description={(expirySite.expiredMenuMessage || '').trim() || 'هذا المنيو متوقف مؤقتاً. تواصل مع المطعم مباشرة للطلب.'}
       />
     );
   }

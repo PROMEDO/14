@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { getAdminNoticesConfig, saveAdminNoticesConfig, sendAdminNotice } from './admin-notices.ts';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -2803,6 +2804,38 @@ export function createAdminRouter(): Router {
         ok: false,
         error: 'تعذر اختبار اتصال البوت',
       });
+    }
+  });
+
+  router.get('/api/admin/notices-config', requireAdminOrStaff('canManageSettings'), async (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      return res.json({ ok: true, config: await getAdminNoticesConfig() });
+    } catch (err) {
+      console.error('[GET /api/admin/notices-config] Error:', formatStoreError(err));
+      return res.status(500).json({ ok: false, error: 'تعذر قراءة إعدادات الإشعارات.' });
+    }
+  });
+
+  router.put('/api/admin/notices-config', requireAdminOrStaff('canManageSettings'), async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      return res.json({ ok: true, config: await saveAdminNoticesConfig(req.body || {}) });
+    } catch (err) {
+      console.error('[PUT /api/admin/notices-config] Error:', formatStoreError(err));
+      return res.status(500).json({ ok: false, error: 'تعذر حفظ إعدادات الإشعارات.' });
+    }
+  });
+
+  router.post('/api/admin/notices-test', requireAdminOrStaff('canManageSettings'), async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const target = String(req.body?.target || '').trim();
+      const r = await sendAdminNotice('🔔 تجربة: إشعارات الإدارة من منيو بلس تعمل.', target || undefined);
+      return res.json(r);
+    } catch (err) {
+      console.error('[POST /api/admin/notices-test] Error:', formatStoreError(err));
+      return res.status(500).json({ ok: false, message: 'تعذر إرسال التجربة.' });
     }
   });
 

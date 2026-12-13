@@ -109,6 +109,7 @@ import {
   Bot,
   Palette,
 } from 'lucide-react';
+import { AdminPlatformSettings } from '../components/admin/AdminPlatformSettings';
 
 interface AdminViewProps {
   session: Session;
@@ -370,7 +371,29 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
       googleAuthEnabled: false,
       signupEnabled: false,
       su: 0,
-      subdomainRules: site.subdomainRules,
+      subdomainRules: (() => {
+        const base = site.subdomainRules;
+        const ed = editSite.subdomainRules;
+        if (!base || !ed) return base;
+        // Only the reserved names and the minimum length are edited here; the rest stays as stored.
+        const next = { ...base, blockedKeywords: Array.isArray(ed.blockedKeywords) ? ed.blockedKeywords : base.blockedKeywords };
+        if (typeof ed.minLength === 'number' && ed.minLength >= 2) next.minLength = Math.min(20, Math.round(ed.minLength));
+        else delete next.minLength;
+        return next;
+      })(),
+      name: (editSite.name || '').trim() || site.name,
+      em: (editSite.em || '').trim(),
+      instagramUrl: /^https?:\/\//i.test((editSite.instagramUrl || '').trim()) ? (editSite.instagramUrl || '').trim() : '',
+      seoTitle: (editSite.seoTitle || '').trim().slice(0, 140),
+      seoDescription: (editSite.seoDescription || '').trim().slice(0, 320),
+      seoImage: (editSite.seoImage || '').trim().slice(0, 500),
+      newAccountPlanId: (editSite.newAccountPlanId || '').trim() || undefined,
+      newAccountTrialDays: editSite.newAccountTrialDays,
+      expiryWarnDays: editSite.expiryWarnDays,
+      expiryWarnText: (editSite.expiryWarnText || '').trim().slice(0, 200),
+      expiryGraceDays: editSite.expiryGraceDays,
+      expiredMenuMessage: (editSite.expiredMenuMessage || '').trim().slice(0, 300),
+      expiredMenuClose: editSite.expiredMenuClose === true,
     };
   }, [editSite, site]);
 
@@ -1404,7 +1427,7 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
                 >
                   <div className="mp-framed-title">
                     <Wallet size={15} style={{ color: 'var(--brand-ink, #34D399)' }} />
-                    <span>الدفع والواتساب</span>
+                    <span>الدفع</span>
                   </div>
                   <div className="mp-framed-box mp-compact-payment-box">
                     <div className="g2" style={{ gap: '10px' }}>
@@ -1429,22 +1452,6 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
                         />
                       </label>
                       <label className="f" style={{ margin: 0 }}>
-                        واتساب الدعم
-                        <input
-                          dir="ltr"
-                          disabled={!allowThemePay}
-                          value={editSite.supportWhatsapp ?? editSite.wa ?? PLATFORM_SUPPORT_PHONE}
-                          onChange={(e) =>
-                            setEditSite({
-                              ...editSite,
-                              supportWhatsapp: e.target.value,
-                              wa: e.target.value,
-                            })
-                          }
-                          placeholder="07724799679"
-                        />
-                      </label>
-                      <label className="f" style={{ margin: 0 }}>
                         ملاحظة الدفع
                         <input
                           disabled={!allowThemePay}
@@ -1456,6 +1463,15 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
                     </div>
                   </div>
                 </motion.div>
+
+              <AdminPlatformSettings
+                editSite={editSite}
+                setEditSite={setEditSite}
+                plans={editPlans}
+                canEdit={isSuperAdmin || Boolean(staffPerms.canManageSettings)}
+                showToast={showToast}
+                supportPhoneFallback={PLATFORM_SUPPORT_PHONE}
+              />
 
               {/* Frame 3: Admin Tabs */}
               <motion.div

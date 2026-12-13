@@ -27,6 +27,8 @@ const RESERVED_PREFIXES = [
   'telegram_users_db/',
   'web_push_subs/',
   'web_push_expiry_sent/',
+  'admin_notices_cfg/',
+  'admin_notices_sent/',
   'dev_agent_sessions/',
   'dev_agent_backups/',
   'settings/telegram_config',

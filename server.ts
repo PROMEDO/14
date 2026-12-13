@@ -130,9 +130,12 @@ import {
   sendTestWebPush,
   setPushRidMuted,
 } from './server/web-push.ts';
+import { notifyAdminNewSignup, runAdminExpiredNoticeCheck } from './server/admin-notices.ts';
 import {
   createSubdomainRouter,
   extractPlansList,
+  pickNewAccountPlan,
+  pickNewAccountTrialDays,
   generateUniqueMenuCode,
   isPaidPlanForRestaurant,
   isValidSixCharCode,
@@ -2882,13 +2885,14 @@ app.post('/api/auth/register', loginRateLimiter, async (req, res) => {
     }
 
     const plansList = extractPlansList(allData['settings/plans']);
-    const starterPlan = plansList.find((pl) => Number(pl.pr || 0) === 0) || plansList[0];
+    const starterPlan = pickNewAccountPlan(plansList, allData['settings/site']);
+    const trialDays = pickNewAccountTrialDays(allData['settings/site']);
     const takenSlugs = collectTakenSlugsFromAllData(allData);
     const slug = generateUniqueMenuCode(takenSlugs);
     const rid = `r_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`;
     const accId = `acc_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`;
     const nowIso = todayIsoDate();
-    const expDate = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const expDate = new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const passwordHash = hashPasswordScrypt(password);
 
     const newRest: Record<string, unknown> = {
@@ -2964,6 +2968,7 @@ app.post('/api/auth/register', loginRateLimiter, async (req, res) => {
       `[Auth Register] Account ${accId} and restaurant ${rid} persisted (driver=${getDatabaseAdapter().driver}, persisted=${saveRes.persisted}).`
     );
 
+    notifyAdminNewSignup(newRest, 'رقم الهاتف');
     await recordChangeLog({
       action: 'تسجيل حساب شريك جديد',
       entityType: 'accounts',
@@ -3222,12 +3227,13 @@ app.post('/api/auth/google/register', loginRateLimiter, async (req, res) => {
     }
 
     const plansList = extractPlansList(allData['settings/plans']);
-    const starterPlan = plansList.find((pl) => Number(pl.pr || 0) === 0) || plansList[0];
+    const starterPlan = pickNewAccountPlan(plansList, allData['settings/site']);
+    const trialDays = pickNewAccountTrialDays(allData['settings/site']);
     const slug = generateUniqueMenuCode(collectTakenSlugsFromAllData(allData));
     const rid = `r_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`;
     const accId = `acc_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`;
     const nowIso = todayIsoDate();
-    const expDate = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const expDate = new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     // Without a chosen password, store an unguessable random hash so password login can never match.
     const passwordHash = chosenPassword
       ? hashPasswordScrypt(chosenPassword.trim())
@@ -3320,6 +3326,7 @@ app.post('/api/auth/google/register', loginRateLimiter, async (req, res) => {
       phone: '',
     });
     ensureCsrfCookie(req, res);
+    notifyAdminNewSignup(newRest, 'Google');
     return res.status(201).json({
       ok: true,
       session: sanitizeAuthSessionForClient(ses),
@@ -5383,7 +5390,14 @@ async function startServer() {
     const runExpiryPushCheck = async () => {
       try {
         const { items } = await readPrefixFromStore<Record<string, unknown>>('restaurants/');
-        await runSubscriptionExpiryPushCheck(items);
+        const siteCfg = (await getInternalStoreItem<Record<string, unknown>>('settings/site').catch(() => null)) || {};
+        await runSubscriptionExpiryPushCheck(items, {
+          warnDays: siteCfg.expiryWarnDays === undefined ? 3 : Number(siteCfg.expiryWarnDays),
+          body: String(siteCfg.expiryWarnText || ''),
+        });
+        await runAdminExpiredNoticeCheck(items).catch((e) =>
+          console.warn('[AdminNotices] expiry check failed:', e instanceof Error ? e.message : e)
+        );
       } catch (err) {
         console.warn('[WebPush expiry] check failed:', err instanceof Error ? err.message : err);
       }

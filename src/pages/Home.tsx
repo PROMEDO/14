@@ -111,7 +111,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const navCfg = _home.nav || {};
   const servicesCfg = _home.services;
   const pricingCfg = _home.pricing;
-  const footerCfg = _home.footerConfig || {};
+  const footerCfg = {
+    ...(_home.footerConfig || {}),
+    ...(String(site.instagramUrl || '').trim() ? { instagramUrl: String(site.instagramUrl).trim() } : {}),
+  };
 
   const faqConfig = _home.faq || {
     enabled: true,
@@ -272,12 +275,15 @@ export const HomeView: React.FC<HomeViewProps> = ({
       },
     };
     const matchedRouteMeta = currentLang === 'ar' ? routeTitlesAr[pathname] : undefined;
-    const pageTitle = matchedRouteMeta?.title || tr(
+    const isHomeAr = currentLang === 'ar' && pathname === '/';
+    const adminSeoTitle = isHomeAr ? String(site.seoTitle || '').trim() : '';
+    const adminSeoDesc = isHomeAr ? String(site.seoDescription || '').trim() : '';
+    const pageTitle = adminSeoTitle || matchedRouteMeta?.title || tr(
       `${brandTitle} — المنيو الإلكتروني الذكي QR وكتالوج واتساب للمطاعم والمتاجر`,
       `${brandTitle} | باشترین مینیۆی دیجیتاڵی QR و کەتەلۆگی واتسئاپ بۆ چێشتخانە و فرۆشگاکان`,
       `${brandTitle} | Smart QR Digital Menu & WhatsApp Catalog for Restaurants & Stores`
     );
-    const pageDesc = matchedRouteMeta?.desc || tr(
+    const pageDesc = adminSeoDesc || matchedRouteMeta?.desc || tr(
       'أنشئ منيو إلكتروني QR احترافي وكتالوج مبيعات ذكي لمطعمك أو متجرك مع Menu Plus. استقبل طلبات التوصيل والطاولات مباشرة على واتساب بدون أي عمولة.',
       'لە چەند خولەکێکدا مینیۆی دیجیتاڵی کارلێکەر و بارکۆدی QR بۆ چێشتخانە یان فرۆشگاکەت دروست بکە لەگەڵ داواکاری خێرای واتسئاپ بەبێ هیچ کۆمیشنێک.',
       'Create an interactive QR digital menu and WhatsApp ordering storefront for your restaurant, café, or store in minutes with zero commission.'
@@ -414,7 +420,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
     }
     const timerId = window.setTimeout(writeJsonLd, 0);
     return () => window.clearTimeout(timerId);
-  }, [currentLang, isRtl, site.name, supportEmail, supportTel, footerCfg.instagramUrl, footerCfg.authorUrl, displayPlans, faqConfig.enabled, visibleFaqItems]);
+  }, [currentLang, isRtl, site.name, site.seoTitle, site.seoDescription, supportEmail, supportTel, footerCfg.instagramUrl, footerCfg.authorUrl, displayPlans, faqConfig.enabled, visibleFaqItems]);
 
   useEffect(() => {
     return () => {

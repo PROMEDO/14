@@ -1066,6 +1066,16 @@ async function injectSeoMetaIntoHtml(
         pageTitle = routeMeta.title;
         pageDesc = routeMeta.desc;
       }
+      if (!routeSection) {
+        // Homepage title / description / share image set in the admin settings.
+        const seoTitle = String(siteSettings.seoTitle || '').trim();
+        const seoDesc = String(siteSettings.seoDescription || '').trim();
+        const seoImage = String(siteSettings.seoImage || '').trim();
+        if (seoTitle) pageTitle = seoTitle.slice(0, 140);
+        if (seoDesc) pageDesc = seoDesc.slice(0, 320);
+        if (/^https?:\/\//i.test(seoImage)) embedImageUrl = seoImage;
+        else if (/^\/[^/]/.test(seoImage)) embedImageUrl = `${origin}${seoImage}`;
+      }
 
       const homeDoc = allData['settings/home'] as
         | {
@@ -1108,6 +1118,7 @@ async function injectSeoMetaIntoHtml(
       const sameAsLinks = Array.from(
         new Set(
           [
+            siteSettings.instagramUrl,
             homeDoc?.footerConfig?.instagramUrl,
             'https://instagram.com/iq.menu',
             homeDoc?.footerConfig?.authorUrl || 'https://instagram.com/weel',

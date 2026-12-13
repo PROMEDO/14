@@ -29,7 +29,8 @@ import {
   Wallet,
 } from 'lucide-react';
 import { Order } from '../../types';
-import { formatNumber } from '../../utils/storage';
+import { formatNumber, getSite } from '../../utils/storage';
+import { daysUntilSubscriptionEnd } from '../../utils/subscription';
 import { fetchDashboardTelegramStatusApi } from '../../utils/adminApi';
 import { DEFAULT_MEDIA_ASSETS } from '../../utils/businessDefaults';
 import { Ml7Text } from '../../components/Ml7Text';
@@ -494,6 +495,26 @@ export const HomePage: React.FC = () => {
           <MenuMascot className="is-mini" />
         </div>
       </motion.div>
+
+      {(() => {
+        // Subscription ending soon / ended: the admin sets the days and the text.
+        const siteCfg = getSite();
+        const billingRest = mainRest || rest;
+        if (billingRest.id === 'demo' || (billingRest as { isDemoMenu?: boolean }).isDemoMenu) return null;
+        const left = daysUntilSubscriptionEnd(billingRest.e);
+        if (left === null) return null;
+        const warnDays = siteCfg.expiryWarnDays ?? 3;
+        if (left > warnDays) return null;
+        const ended = left < 0;
+        const when = ended ? 'انتهى اشتراكك' : left === 0 ? 'اشتراكك ينتهي اليوم' : left === 1 ? 'اشتراكك ينتهي غداً' : `اشتراكك ينتهي بعد ${left} ${left <= 10 ? 'أيام' : 'يوماً'}`;
+        const text = (siteCfg.expiryWarnText || '').trim() || 'جدّد الاشتراك حتى يبقى المنيو والطلبات تعمل بدون توقف.';
+        return (
+          <div className={`mp-home-expiry${ended ? ' is-ended' : ''}`} role="status" dir="rtl">
+            <b>⏳ {when}</b>
+            <span>{text}</span>
+          </div>
+        );
+      })()}
 
       {/* Quick Action Shortcuts */}
       <section className="mp-home-shortcuts-section" dir="rtl" aria-label="اختصارات سريعة">
