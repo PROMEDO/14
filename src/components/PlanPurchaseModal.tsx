@@ -156,7 +156,7 @@ export const PlanPurchaseModal: React.FC<PlanPurchaseModalProps> = ({
                 : tr('اشتراك شهري', 'بەشداریی مانگانە', 'Monthly')}
             </div>
           </div>
-          <div style={{ fontWeight: 900, fontSize: '20px', color: 'var(--brand-ink, var(--brand))' }} className="tabular-nums">
+          <div style={{ fontWeight: 900, fontSize: '20px', color: 'var(--brand-ink, var(--brand))', whiteSpace: 'nowrap', flexShrink: 0 }} className="tabular-nums">
             {priceValue > 0 ? `${priceValue.toLocaleString('en-US')} ${currencyUnit}` : tr('مجاناً', 'بەخۆڕایی', 'Free')}
           </div>
         </div>

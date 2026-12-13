@@ -2312,3 +2312,103 @@ html[data-theme] body .home-root.mp-hp-root .mp-hp-pricing.mp-hp-pricing .mp-wa-
 @media (prefers-reduced-motion: reduce) {
   .mp-hp-oi { animation: none; }
 }
+
+/* =====================================================================
+   Pop-ups on the homepage (plan purchase, add-ons, about/terms/privacy):
+   the page's own cream paper look, whatever the device colour mode is.
+   ===================================================================== */
+.home-root.mp-hp-root .ajax-backdrop {
+  background: rgba(18, 18, 18, 0.55) !important;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.home-root.mp-hp-root .ajax-box {
+  --ink: var(--hp-ink);
+  --muted: var(--hp-ink-soft);
+  --line: var(--hp-line);
+  --brand-ink: var(--hp-green-deep);
+  --mp-glass-control: var(--hp-card);
+  --mp-glass-border: rgba(18, 18, 18, 0.14);
+  --mp-glass-divider: rgba(18, 18, 18, 0.1);
+  background: var(--hp-paper) !important;
+  color: var(--hp-ink) !important;
+  border: 2px solid var(--hp-ink) !important;
+  border-radius: 28px !important;
+  box-shadow: 0 6px 0 var(--hp-ink), 0 30px 70px rgba(0, 0, 0, 0.28) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+.home-root.mp-hp-root .ajax-box::before {
+  display: none;
+}
+.home-root.mp-hp-root .ajax-box :is(h2, h3):not([style*='color']) {
+  color: var(--hp-ink) !important;
+}
+.home-root.mp-hp-root .ajax-box :is(p, li, .muted) {
+  color: var(--hp-ink-soft);
+}
+.home-root.mp-hp-root .ajax-box .btn {
+  border-radius: 999px !important;
+  font-weight: 800;
+}
+.home-root.mp-hp-root .ajax-box .btn.s {
+  background: var(--hp-card) !important;
+  color: var(--hp-ink) !important;
+  border: 1.5px solid rgba(18, 18, 18, 0.16) !important;
+  box-shadow: none !important;
+}
+.home-root.mp-hp-root .ajax-box .btn.s:hover {
+  border-color: var(--hp-ink) !important;
+}
+.home-root.mp-hp-root .ajax-box .btn.p {
+  border: 2px solid var(--hp-ink) !important;
+  box-shadow: 0 3px 0 var(--hp-ink) !important;
+  color: #ffffff !important;
+}
+.home-root.mp-hp-root .ajax-box .btn.p:not([style*='background']) {
+  background: var(--hp-green-deep) !important;
+}
+
+/* ---------- footer: brand + maker on top, links in one tidy row, rights last */
+.home-root.mp-hp-root footer.ft2 {
+  background: var(--hp-card) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-top: 1px solid var(--hp-line) !important;
+  padding: 30px 20px 26px !important;
+}
+.home-root.mp-hp-root .ft2-meta {
+  flex-basis: 100%;
+  justify-content: center;
+  gap: 10px 22px !important;
+  padding-top: 18px;
+  border-top: 1px solid var(--hp-line);
+}
+.home-root.mp-hp-root .ft2-meta .ft2-dot {
+  display: none;
+}
+.home-root.mp-hp-root .ft2-meta a {
+  color: var(--hp-ink) !important;
+  text-decoration: none !important;
+  font-weight: 700 !important;
+  font-size: 13.5px;
+  transition: color 0.15s ease;
+}
+.home-root.mp-hp-root .ft2-meta a:hover {
+  color: var(--hp-green-deep) !important;
+  text-decoration: underline !important;
+  text-underline-offset: 4px;
+}
+.home-root.mp-hp-root .ft2-meta .ft2-copy {
+  order: 99;
+  flex-basis: 100%;
+  text-align: center;
+  margin-top: 4px;
+  color: var(--hp-ink-soft);
+  font-size: 12.5px;
+}
+@media (max-width: 640px) {
+  .home-root.mp-hp-root .ft2-meta {
+    gap: 10px 16px !important;
+  }
+}

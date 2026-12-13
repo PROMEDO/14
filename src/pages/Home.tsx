@@ -1864,13 +1864,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </a>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', fontSize: '13px', color: 'var(--muted)' }}>
-            <span>
+          <div className="ft2-meta" style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap', fontSize: '13px', color: 'var(--muted)' }}>
+            <span className="ft2-copy">
               {currentLang === 'ar'
                 ? (footerCfg.copyrightText?.trim() || `© ${new Date().getFullYear()} Menu Plus – جميع الحقوق محفوظة`)
                 : `© ${new Date().getFullYear()} ${t.appName} – ${t.allRightsReserved}`}
             </span>
-            <span>·</span>
+            <span className="ft2-dot" aria-hidden="true">·</span>
             <a
               href="/about"
               onClick={(e) => {
@@ -1882,7 +1882,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             >
               {tr('عن المنصة', 'دەربارەی ئێمە', 'About')}
             </a>
-            <span>·</span>
+            <span className="ft2-dot" aria-hidden="true">·</span>
             <a
               href="/contact"
               onClick={(e) => {
@@ -1896,7 +1896,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             </a>
             {showFaqSection && (
               <>
-                <span>·</span>
+                <span className="ft2-dot" aria-hidden="true">·</span>
                 <a
                   href="/faq"
                   onClick={(e) => {
@@ -1910,7 +1910,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 </a>
               </>
             )}
-            <span>·</span>
+            <span className="ft2-dot" aria-hidden="true">·</span>
             <a
               href={demoMenuPath}
               onClick={(e) => {
@@ -1922,7 +1922,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             >
               {currentLang === 'ar' ? (footerCfg.demoLinkText || 'معاينة منيو تجريبي') : tr('معاينة منيو تجريبي', 'بینینی مینیۆی نموونەیی', 'View Live Demo')}
             </a>
-            <span>·</span>
+            <span className="ft2-dot" aria-hidden="true">·</span>
             <a
               href="/terms"
               onClick={(e) => {
@@ -1934,7 +1934,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             >
               {currentLang === 'ar' ? (footerCfg.termsLinkText || 'الشروط والأحكام') : tr('الشروط والأحكام', 'مەرجەکان', 'Terms')}
             </a>
-            <span>·</span>
+            <span className="ft2-dot" aria-hidden="true">·</span>
             <a
               href="/privacy"
               onClick={(e) => {
@@ -1946,14 +1946,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
             >
               {tr('سياسة الخصوصية', 'تایبەتمەندی', 'Privacy')}
             </a>
-            <span>·</span>
+            <span className="ft2-dot" aria-hidden="true">·</span>
             <a
               href={`mailto:${supportEmail}`}
               style={{ color: 'var(--ink)', textDecoration: 'underline', fontWeight: 600 }}
             >
               {supportEmail}
             </a>
-            <span>·</span>
+            <span className="ft2-dot" aria-hidden="true">·</span>
             <a
               href={`tel:${supportTel}`}
               dir="ltr"
@@ -2201,7 +2201,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   marginBottom: '12px',
                 }}
               >
-                <h3 style={{ margin: 0, fontSize: '16px', fontWeight: 900, color: '#fbbf24' }}>
+                <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 900, color: 'var(--hp-green-deep, #0f766e)' }}>
                   {tr('✨ الـ 22 إضافة في باقة الأعمال الشاملة', '✨ ٢٢ زیادکراوی ناو پاکێجی کاروباری گشتی', '✨ All 22 Add-ons in the VIP Business Plan')}
                 </h3>
                 <button
@@ -2284,13 +2284,14 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     if (vipPlan) setPurchaseModalPlan(vipPlan);
                   }}
                   style={{
-                    border: 0,
+                    border: '2px solid var(--hp-ink, #121212)',
                     borderRadius: '9999px',
-                    padding: '9px 18px',
-                    fontSize: '13px',
-                    fontWeight: 800,
-                    background: 'linear-gradient(135deg, #f59e0b, #d97706)',
-                    color: '#05120d',
+                    padding: '12px 18px',
+                    fontSize: '14.5px',
+                    fontWeight: 900,
+                    background: 'var(--hp-green-deep, #0f766e)',
+                    boxShadow: '0 3px 0 var(--hp-ink, #121212)',
+                    color: '#ffffff',
                     cursor: 'pointer',
                     width: '100%',
                   }}
