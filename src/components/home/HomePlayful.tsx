@@ -197,54 +197,6 @@ const DEMO_ORDERS = {
   ],
 };
 
-const OrderCard: React.FC = () => {
-  const reduced = useReducedMotion();
-  const lang = useHpLang();
-  const L = useL();
-  const orders = DEMO_ORDERS[lang];
-  const [ref, inView] = useInView<HTMLDivElement>();
-  const [idx, setIdx] = useState(0);
-  const [burst, setBurst] = useState(0);
-  useEffect(() => {
-    if (!inView || reduced) return;
-    const t = window.setInterval(() => {
-      setIdx((i) => (i + 1) % orders.length);
-      setBurst((b) => b + 1);
-    }, 3600);
-    return () => window.clearInterval(t);
-  }, [inView, reduced, orders.length]);
-  const o = orders[idx % orders.length];
-  return (
-    <div className="mp-hp-order-wrap" ref={ref} aria-hidden="true">
-      <div className="mp-hp-order">
-        <div className="mp-hp-order-live">
-          <span className="mp-hp-live-dot" />
-          <span>{L('طلبات مباشرة', 'Live orders')}</span>
-        </div>
-        <div className="mp-hp-order-card" key={idx}>
-          <span className="mp-hp-coin mp-hp-coin-badge">{cur(lang)}</span>
-          <div className="mp-hp-order-who">
-            {L('طلب جديد من', 'New order from')} <b>{o.who}</b>!
-          </div>
-          <div className="mp-hp-order-total">
-            <Odometer value={o.total} />
-            <span className="mp-hp-order-cur">{cur(lang)}</span>
-          </div>
-          <div className="mp-hp-order-items">{o.items}</div>
-          <span className="mp-hp-order-tag">{o.tag}</span>
-        </div>
-        <div className="mp-hp-coins" key={`c${burst}`}>
-          {[0, 1, 2, 3].map((c) => (
-            <span key={c} className={`mp-hp-coin mp-hp-coin-fly mp-hp-coin-${c}`}>
-              {cur(lang)}
-            </span>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-};
-
 /* ------------------------------------------------------------------ hero */
 
 interface HeroProps {
@@ -334,9 +286,6 @@ export const PlayfulHero: React.FC<HeroProps> = ({
           </span>
         </motion.div>
       </div>
-      <motion.div className="mp-hp-wrap-wide" {...revealCard(reduced, 0.1)}>
-        <OrderCard />
-      </motion.div>
     </section>
   );
 };

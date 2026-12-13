@@ -1344,14 +1344,17 @@ html .home-root .mp-hp .mp-hp-title-accent {
   flex-shrink: 0;
   padding-inline-end: 8px;
 }
+/* The links sit in the normal flow between the logo and the end buttons, so the
+   language switch and the logged-in buttons can never slide under them
+   (they used to be absolutely centred on the pill and overlapped). */
 .mp-hp-pill-nav {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
+  flex: 1 1 auto;
+  min-width: 0;
   display: none;
   align-items: center;
+  justify-content: center;
   gap: 2px;
+  overflow: hidden;
 }
 .mp-hp-pill-nav a {
   height: 36px;
@@ -1373,6 +1376,8 @@ html .home-root .mp-hp .mp-hp-title-accent {
   margin-inline-start: auto;
   display: none;
   align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
 }
 .mp-hp-pill-end .nav-desktop-actions {
   display: flex;

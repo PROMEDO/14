@@ -46,6 +46,9 @@ const SEO_RESERVED_SEGMENTS = new Set([
   'uploads',
 ]);
 
+/** The homepage no longer shows its FAQ section (2026-12-14), so crawlers get no FAQ either. */
+const HOMEPAGE_FAQ_SHOWN = false;
+
 const VALID_STATIC_PLATFORM_ROUTES = new Set([
   'home',
   'explore',
@@ -604,7 +607,6 @@ function buildSsrRootHtml(opts: {
     `<a href="${escapeSeoAttr(`${origin}/explore`)}">استكشف</a> `,
     `<a href="${escapeSeoAttr(`${origin}/services`)}">المميزات</a> `,
     `<a href="${escapeSeoAttr(`${origin}/pricing`)}">الأسعار</a> `,
-    `<a href="${escapeSeoAttr(`${origin}/faq`)}">الأسئلة الشائعة</a> `,
     `<a href="${escapeSeoAttr(`${origin}/about`)}">عن المنصة</a> `,
     `<a href="${escapeSeoAttr(`${origin}/contact`)}">تواصل معنا</a>`,
     `</nav></header>`,
@@ -1214,6 +1216,7 @@ async function injectSeoMetaIntoHtml(
       }
 
       if (
+        HOMEPAGE_FAQ_SHOWN &&
         faqItems.length > 0 &&
         homeDoc?.faq?.enabled !== false &&
         (!routeSection || routeSection === 'faq' || routeSection === 'pricing')
@@ -1254,7 +1257,7 @@ async function injectSeoMetaIntoHtml(
           name: String(p.n || ''),
           price: Number(p.pr || 0).toLocaleString('en-US'),
         })),
-        faqs: faqList,
+        faqs: HOMEPAGE_FAQ_SHOWN ? faqList : [],
         stores: publicStores.map((r) => {
           const rawSlug = sanitizeSubdomainValue(String(r.slug || r.subdomain || ''));
           const slug =
@@ -1925,7 +1928,6 @@ export function createSeoAndMcpRouter(baseDomain: string): Router {
         { loc: `${origin}/services`, lastmod: nowIso, priority: '0.9', changefreq: 'weekly' },
         { loc: `${origin}/steps`, lastmod: nowIso, priority: '0.8', changefreq: 'weekly' },
         { loc: `${origin}/pricing`, lastmod: nowIso, priority: '0.9', changefreq: 'weekly' },
-        { loc: `${origin}/faq`, lastmod: nowIso, priority: '0.8', changefreq: 'weekly' },
         { loc: `${origin}/about`, lastmod: nowIso, priority: '0.75', changefreq: 'monthly' },
         { loc: `${origin}/contact`, lastmod: nowIso, priority: '0.75', changefreq: 'monthly' },
         { loc: `${origin}/terms`, lastmod: nowIso, priority: '0.6', changefreq: 'monthly' },

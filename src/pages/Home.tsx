@@ -132,8 +132,9 @@ export const HomeView: React.FC<HomeViewProps> = ({
   // The interactive phone tour (ExploreShowcase) is no longer shown on the homepage.
   const showExploreSection = false;
   const showServicesSection = sectionsCfg.services !== false;
-  const showFaqSection =
-    sectionsCfg.faq !== false && faqConfig.enabled !== false && visibleFaqItems.length > 0;
+  // The FAQ section was removed from the homepage on request (2026-12-14) to
+  // keep the page short. Its nav/footer links and FAQ structured data follow it.
+  const showFaqSection = false;
   const showPricingSection = sectionsCfg.pricing !== false;
   const showFooterSection = sectionsCfg.footer !== false;
 
@@ -374,7 +375,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
       },
     ];
 
-    if (faqConfig.enabled !== false && visibleFaqItems.length > 0) {
+    if (showFaqSection) {
       graph.push({
         '@type': 'FAQPage',
         mainEntity: visibleFaqItems.map((item) => {

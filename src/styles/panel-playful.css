@@ -410,15 +410,21 @@ html:not(#mp-x) .ajax-box textarea:focus {
 }
 
 /* Switch */
-.shell .ios-switch {
-  border: 1px solid var(--pp-border) !important;
-  background: var(--pp-paper-2) !important;
+/* The off track needs its own tone: the paper colours are too close to the
+   card, so an off switch looked empty (above all in dark mode). */
+html:not(#mp-x) .shell .ios-switch {
+  border: 1px solid transparent !important;
+  background: #cbd5e1 !important;
   box-shadow: none !important;
 }
 
-.shell .ios-switch.on {
+html[data-theme='dark']:not(#mp-x) .shell .ios-switch {
+  background: #3a444c !important;
+}
+
+html:not(#mp-x) .shell .ios-switch.on {
   background: var(--pp-green) !important;
-  border-color: var(--pp-border) !important;
+  border-color: transparent !important;
 }
 
 /* ----------------------------------------------------------------------------
