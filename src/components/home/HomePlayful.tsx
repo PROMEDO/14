@@ -3,8 +3,8 @@
  * Texts that the admin «تعديل الرئيسية» editor controls arrive as props; the demo
  * animations are decorative (aria-hidden) and pause when off screen.
  */
-import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import Lenis from 'lenis';
 import 'lenis/dist/lenis.css';
 import { Check, QrCode, MessageCircle, Smartphone, Sparkles } from 'lucide-react';
@@ -326,9 +326,6 @@ const TypingDemo: React.FC = () => {
   const L = useL();
   return (
     <div className="mp-hp-demo mp-hp-demo-type" ref={ref} aria-hidden="true">
-      <div className="mp-hp-demo-avatar">
-        <MenuMascot className="is-mini" />
-      </div>
       <div className="mp-hp-url" dir="ltr">
         <span className="mp-hp-url-slug">{SLUGS[slugIdx].slice(0, len)}</span>
         <span className="mp-hp-caret" />
@@ -337,7 +334,6 @@ const TypingDemo: React.FC = () => {
       <div className={`mp-hp-ok ${done ? 'is-on' : ''}`}>
         <Check size={14} /> {L('الرابط متاح', 'Available')}
       </div>
-      <span className={`mp-hp-btn mp-hp-btn-sm ${done ? 'is-pulse' : ''}`}>{L('سوّي المنيو', 'Create menu')}</span>
     </div>
   );
 };
@@ -358,7 +354,7 @@ const ItemsDemo: React.FC = () => {
         <span>{L('الأصناف', 'Dishes')}</span>
         <span className="mp-hp-mini-add">{L('+ صنف', '+ Item')}</span>
       </div>
-      {ITEMS.map((it, i) => (
+      {ITEMS.slice(0, 3).map((it, i) => (
         <div className="mp-hp-item-row" key={it.n} style={{ animationDelay: `${i * 0.55}s` }}>
           <span className="mp-hp-item-img" style={{ background: it.c }} />
           <span className="mp-hp-item-name">{lang === 'en' ? it.en : it.n}</span>
@@ -371,194 +367,34 @@ const ItemsDemo: React.FC = () => {
   );
 };
 
-const DISHES = [
-  { e: '🍔', ar: 'برگر كلاسيك', en: 'Classic Burger', p: 8000, bg: '#FEF3C7' },
-  { e: '🍕', ar: 'بيتزا مارگريتا', en: 'Margherita Pizza', p: 12000, bg: '#FEE2E2' },
-  { e: '🌯', ar: 'شاورما عربي', en: 'Arabic Shawarma', p: 6500, bg: '#FFEDD5' },
-];
-
-type CursorPhase = 'rest' | 'toDish' | 'pickDish' | 'toBtn' | 'pressBtn' | 'sent';
-const PHASE_MS: Record<CursorPhase, number> = {
-  rest: 800,
-  toDish: 950,
-  pickDish: 500,
-  toBtn: 850,
-  pressBtn: 380,
-  sent: 2700,
-};
-const NEXT_PHASE: Record<CursorPhase, CursorPhase> = {
-  rest: 'toDish',
-  toDish: 'pickDish',
-  pickDish: 'toBtn',
-  toBtn: 'pressBtn',
-  pressBtn: 'sent',
-  sent: 'rest',
-};
-
-/**
- * A pointer orders from a 3-dish demo menu: it glides to a dish, taps it, taps «اطلب»,
- * and the order pops up on the restaurant's screen. Loops through the three dishes.
- */
-const CursorOrderDemo: React.FC = () => {
-  const reduced = useReducedMotion();
+/** Step 3: a new table order arrives on the restaurant's screen. */
+const OrderInDemo: React.FC = () => {
   const lang = useHpLang();
   const L = useL();
-  const [boxRef, inView] = useInView<HTMLDivElement>('0px');
-  const phoneRef = useRef<HTMLDivElement>(null);
-  const dishRefs = useRef<Array<HTMLDivElement | null>>([]);
-  const btnRef = useRef<HTMLSpanElement>(null);
-  const [phase, setPhase] = useState<CursorPhase>('rest');
-  const [round, setRound] = useState(0);
-  const [pos, setPos] = useState({ x: 0, y: 0 });
-  const dishIdx = round % DISHES.length;
-  const dish = DISHES[dishIdx];
-  const picked = phase === 'pickDish' || phase === 'toBtn' || phase === 'pressBtn' || phase === 'sent';
-  const sent = phase === 'sent';
-
-  // Where the pointer should be for the current phase, relative to the demo box.
-  const measure = (p: CursorPhase) => {
-    const box = boxRef.current;
-    if (!box) return null;
-    const b = box.getBoundingClientRect();
-    const at = (el: Element | null | undefined, fx: number, fy: number) => {
-      if (!el) return null;
-      const r = el.getBoundingClientRect();
-      return { x: r.left - b.left + r.width * fx, y: r.top - b.top + r.height * fy };
-    };
-    if (p === 'toDish' || p === 'pickDish') return at(dishRefs.current[dishIdx], 0.55, 0.55);
-    if (p === 'toBtn' || p === 'pressBtn' || p === 'sent') return at(btnRef.current, 0.5, 0.6);
-    const phone = phoneRef.current?.getBoundingClientRect();
-    return phone ? { x: phone.left - b.left + phone.width * 0.7, y: phone.bottom - b.top + 26 } : null;
-  };
-
-  useLayoutEffect(() => {
-    const p = measure(phase);
-    if (p) setPos(p);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, dishIdx, lang, inView]);
-
-  useEffect(() => {
-    if (!inView || reduced) return;
-    const t = window.setTimeout(() => {
-      if (phase === 'sent') setRound((r) => r + 1);
-      setPhase(NEXT_PHASE[phase]);
-    }, PHASE_MS[phase]);
-    return () => window.clearTimeout(t);
-  }, [phase, inView, reduced]);
-
-  const moving = phase === 'toDish' || phase === 'toBtn' || phase === 'rest';
-  const pressing = phase === 'pickDish' || phase === 'pressBtn';
-
   return (
-    <div className="mp-hp-demo mp-hp-cd" ref={boxRef} aria-hidden="true">
-      {/* customer's phone */}
-      <div className="mp-hp-cd-phone" ref={phoneRef}>
-        <div className="mp-hp-cd-phone-head">
-          <b>{L('مطعمك', 'Your place')}</b>
-          <span>{L('طاولة 4', 'Table 4')}</span>
+    <div className="mp-hp-demo mp-hp-demo-order" aria-hidden="true">
+      <div className="mp-hp-oi">
+        <div className="mp-hp-oi-head">
+          <span className="mp-hp-oi-dot" />
+          <b>{L('طلب جديد', 'New order')}</b>
+          <span className="mp-hp-oi-table">{L('طاولة 4', 'Table 4')}</span>
         </div>
-        {DISHES.map((d, i) => {
-          const on = picked && i === dishIdx;
-          return (
-            <div
-              key={d.e}
-              ref={(el) => {
-                dishRefs.current[i] = el;
-              }}
-              className={`mp-hp-cd-dish ${on ? 'is-on' : ''}`}
-            >
-              <span className="mp-hp-cd-emoji" style={{ background: d.bg }}>
-                {d.e}
-              </span>
-              <span className="mp-hp-cd-dish-text">
-                <b>{lang === 'en' ? d.en : d.ar}</b>
-                <span>
-                  {fmt(d.p)} {cur(lang)}
-                </span>
-              </span>
-              <span className="mp-hp-cd-add">{on ? <Check size={12} strokeWidth={3} /> : '+'}</span>
-            </div>
-          );
-        })}
-        <span
-          ref={btnRef}
-          className={`mp-hp-cd-btn ${picked ? 'is-ready' : ''} ${phase === 'pressBtn' ? 'is-press' : ''}`}
-        >
-          {sent ? (
-            <>
-              <Check size={13} strokeWidth={3} /> {L('انرسل', 'Sent')}
-            </>
-          ) : picked ? (
-            `${L('اطلب', 'Order')} · ${fmt(dish.p)}`
-          ) : (
-            L('اختار صنف', 'Pick a dish')
-          )}
-        </span>
+        <div className="mp-hp-oi-row">
+          <span>1× {L('برگر كلاسيك', 'Classic Burger')}</span>
+          <span>8,000</span>
+        </div>
+        <div className="mp-hp-oi-row">
+          <span>1× {L('بيتزا مارگريتا', 'Margherita Pizza')}</span>
+          <span>12,000</span>
+        </div>
+        <div className="mp-hp-oi-total">
+          <span>{L('المجموع', 'Total')}</span>
+          <b>
+            20,000 {cur(lang)}
+          </b>
+        </div>
+        <span className="mp-hp-oi-btn">{L('قبول الطلب', 'Accept')}</span>
       </div>
-
-      {/* restaurant screen */}
-      <div className="mp-hp-cd-screen">
-        <div className="mp-hp-cd-screen-head">
-          <span className="mp-hp-live-dot" />
-          <span>{L('لوحة الطلبات', 'Orders')}</span>
-        </div>
-        <div className="mp-hp-cd-screen-body">
-          <AnimatePresence mode="popLayout">
-            {sent ? (
-              <motion.div
-                key={`o${round}`}
-                className="mp-hp-cd-order"
-                initial={{ opacity: 0, y: 26, scale: 0.7 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -14, scale: 0.9 }}
-                transition={{ type: 'spring', stiffness: 380, damping: 22 }}
-              >
-                <span className="mp-hp-cd-order-tag">{L('طلب جديد!', 'New order!')}</span>
-                <span className="mp-hp-cd-order-emoji">{dish.e}</span>
-                <b>{lang === 'en' ? dish.en : dish.ar}</b>
-                <span className="mp-hp-cd-order-total">
-                  <Odometer value={dish.p} /> <small>{cur(lang)}</small>
-                </span>
-                <span className="mp-hp-cd-order-meta">{L('طاولة 4', 'Table 4')}</span>
-              </motion.div>
-            ) : (
-              <motion.div
-                key="wait"
-                className="mp-hp-cd-wait"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-              >
-                <span className="mp-hp-cd-dots">
-                  <i />
-                  <i />
-                  <i />
-                </span>
-                <span>{L('بانتظار الطلبات', 'Waiting for orders')}</span>
-              </motion.div>
-            )}
-          </AnimatePresence>
-        </div>
-      </div>
-
-      {/* the pointer */}
-      {!reduced ? (
-        <motion.div
-          className="mp-hp-cd-cursor"
-          initial={false}
-          animate={{ x: pos.x, y: pos.y, scale: pressing ? 0.82 : 1 }}
-          transition={{
-            x: { duration: moving ? 0.85 : 0.2, ease: EASE_APPLE as any },
-            y: { duration: moving ? 0.85 : 0.2, ease: EASE_APPLE as any },
-            scale: { duration: 0.14 },
-          }}
-        >
-          <svg viewBox="0 0 24 24" width="24" height="24">
-            <path d="M5 3l14 7.5-6.2 1.6L10 18.5z" fill="#121212" stroke="#fff" strokeWidth="1.6" strokeLinejoin="round" />
-          </svg>
-          {pressing ? <span key={phase} className="mp-hp-cd-ripple" /> : null}
-        </motion.div>
-      ) : null}
     </div>
   );
 };
@@ -574,8 +410,6 @@ export const PlayfulSteps: React.FC<{ onStart: () => void }> = ({ onStart }) => 
         "Your restaurant's name becomes your link. Your menu is live in a minute"
       ),
       demo: <TypingDemo />,
-      action: true,
-      wide: false,
     },
     {
       t: L('ضيف أصنافك', 'Add your dishes'),
@@ -584,8 +418,6 @@ export const PlayfulSteps: React.FC<{ onStart: () => void }> = ({ onStart }) => 
         'Categories, photos and prices. Edit from your phone and guests see it instantly'
       ),
       demo: <ItemsDemo />,
-      action: false,
-      wide: false,
     },
     {
       t: L('الزبون يطلب، وأنت تستلم', 'Guests order, you receive'),
@@ -593,9 +425,7 @@ export const PlayfulSteps: React.FC<{ onStart: () => void }> = ({ onStart }) => 
         'يصوّر الـ QR، يختار من المنيو ويطلب. والطلب يطلع عندك بلحظتها',
         'They scan the QR, pick from the menu and order. It lands on your screen right away'
       ),
-      demo: <CursorOrderDemo />,
-      action: false,
-      wide: true,
+      demo: <OrderInDemo />,
     },
   ];
   return (
@@ -607,22 +437,22 @@ export const PlayfulSteps: React.FC<{ onStart: () => void }> = ({ onStart }) => 
         <div className="mp-hp-steps">
           {steps.map((s, i) => (
             <motion.article
-              className={`mp-hp-step ${s.wide ? 'is-wide' : ''}`}
+              className="mp-hp-step"
               key={i}
               {...revealCard(reduced, i * 0.08)}
             >
               <span className="mp-hp-step-num">{i + 1}</span>
               <h3>{s.t}</h3>
               <p>{s.d}</p>
-              {s.action ? (
-                <button type="button" className="mp-hp-text-btn" onClick={onStart}>
-                  {L('سوّي المنيو', 'Create your menu')}
-                </button>
-              ) : null}
               {s.demo}
             </motion.article>
           ))}
         </div>
+        <motion.div className="mp-hp-steps-cta" {...reveal(reduced, 0.1)}>
+          <button type="button" className="mp-hp-btn" onClick={onStart}>
+            {L('سوّي المنيو', 'Create your menu')}
+          </button>
+        </motion.div>
       </div>
     </section>
   );
