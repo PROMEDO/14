@@ -599,7 +599,7 @@ export const HomePageEditorSection: React.FC<HomePageEditorSectionProps> = ({
                   [
                     ['enterNow', 'زر الدخول (للزوار)', 'ادخل الآن'],
                     ['dashboard', 'زر لوحة التحكم (للمسجلين)', 'لوحة التحكم'],
-                    ['adminDashboard', 'زر لوحة الإدارة (للأدمن)', 'لوحة تحكم الإدارة'],
+                    ['adminDashboard', 'زر لوحة الإدارة (للأدمن)', 'الإدارة'],
                     ['modalLogin', 'زر: تسجيل الدخول', 'تسجيل الدخول'],
                     ['modalSignup', 'زر: إنشاء حساب', 'إنشاء حساب مجاني'],
                     ['logout', 'زر: تسجيل الخروج', 'تسجيل الخروج'],

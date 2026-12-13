@@ -556,7 +556,7 @@ export const DEFAULT_SITE: SiteSettings = {
 };
 
 export const DEFAULT_HOME: HomeSettings = {
-  copyV: 3,
+  copyV: 4,
   featured: { enabled: true, title: '', rids: [] },
   sections: {
     hero: true,
@@ -573,7 +573,7 @@ export const DEFAULT_HOME: HomeSettings = {
     pricing: 'الأسعار',
     enterNow: 'ادخل الآن',
     dashboard: 'لوحة التحكم',
-    adminDashboard: 'لوحة تحكم الإدارة',
+    adminDashboard: 'الإدارة',
     modalLogin: 'تسجيل الدخول',
     modalSignup: 'إنشاء حساب',
     logout: 'تسجيل الخروج',
@@ -4949,15 +4949,21 @@ export async function seedInitialData(opts?: { skipSession?: boolean }) {
  * default hero + features text. The admin editor saves the upgraded copy, so later edits stick.
  */
 export function migrateHomeCopy(home: HomeSettings): HomeSettings {
-  if (!home || home.copyV === 3) return home;
+  if (!home || home.copyV === 4) return home;
+  if (home.copyV === 3) {
+    // 2026-12-14: the admin button in the homepage header is just «الإدارة»
+    const nav = home.nav;
+    const next = nav && nav.adminDashboard === 'لوحة تحكم الإدارة' ? { ...home, nav: { ...nav, adminDashboard: 'الإدارة' } } : home;
+    return { ...next, copyV: 4 };
+  }
   if (home.copyV === 2) {
     // 2026-12-12: the word «منيوك» is no longer used anywhere on the site
     const swapped = JSON.stringify(home)
       .split('منيوك برابط واحد').join('منيو مطعمك برابط واحد')
       .split('منيوك').join('المنيو');
-    return { ...(JSON.parse(swapped) as HomeSettings), copyV: 3 };
+    return migrateHomeCopy({ ...(JSON.parse(swapped) as HomeSettings), copyV: 3 });
   }
-  return {
+  return migrateHomeCopy({
     ...home,
     copyV: 3,
     hero: {
@@ -4974,5 +4980,5 @@ export function migrateHomeCopy(home: HomeSettings): HomeSettings {
       sub: DEFAULT_HOME.services.sub,
       list: DEFAULT_HOME.services.list,
     },
-  };
+  });
 }

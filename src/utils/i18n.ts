@@ -138,7 +138,7 @@ export const TRANSLATIONS: Record<SupportedLanguage, Record<string, string>> = {
     pricing: 'الأسعار',
     login: 'تسجيل الدخول',
     dashboard: 'لوحة التحكم',
-    adminDashboard: 'لوحة تحكم الإدارة',
+    adminDashboard: 'الإدارة',
     logout: 'تسجيل الخروج',
     whyTitle: 'كل ما يحتاجه مطعمك أو متجرك لبيع أكثر',
     whyLead: 'منيو سريع يفتح بلمسة واحدة، وطلبات تصل منظمة مباشرة لواتسابك بدون تعقيد.',

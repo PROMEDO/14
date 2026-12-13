@@ -220,7 +220,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const navPricingText = currentLang === 'ar' ? (navCfg.pricing || 'الأسعار') : t.pricing;
   const navEnterNowText = currentLang === 'ar' ? (navCfg.enterNow || 'ادخل الآن') : t.enterNow;
   const navDashText = currentLang === 'ar' ? (navCfg.dashboard || 'لوحة التحكم') : t.dashboard;
-  const navAdminDashText = currentLang === 'ar' ? (navCfg.adminDashboard || 'لوحة تحكم الإدارة') : t.adminDashboard;
+  const navAdminDashText = currentLang === 'ar' ? (navCfg.adminDashboard || 'الإدارة') : t.adminDashboard;
   const navLogoutText = currentLang === 'ar' ? (navCfg.logout || 'تسجيل الخروج') : (t.logout || 'Logout');
 
   useEffect(() => {
@@ -493,7 +493,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
   const dashboardLabel = session
     ? session.admin
-      ? navAdminDashText || 'لوحة تحكم الإدارة'
+      ? navAdminDashText || 'الإدارة'
       : isStoreComplete
       ? navDashText || 'لوحة التحكم'
       : t.completeSetup || 'إكمال إعداد المتجر 🚀'
