@@ -2412,3 +2412,56 @@ html[data-theme] body .home-root.mp-hp-root .mp-hp-pricing.mp-hp-pricing .mp-wa-
     gap: 10px 16px !important;
   }
 }
+
+/* About / contact / terms / privacy pop-up: icon chip, tidy check list */
+.home-root.mp-hp-root .ajax-box {
+  --soft: var(--hp-card);
+}
+.home-root.mp-hp-root .ajax-box .mp-info-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  background: var(--hp-mint);
+  color: var(--hp-green-deep);
+  border: 1.5px solid var(--hp-ink);
+}
+.home-root.mp-hp-root .ajax-box .mp-info-list {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.home-root.mp-hp-root .ajax-box .mp-info-list li {
+  position: relative;
+  padding: 10px 14px;
+  padding-inline-start: 42px;
+  background: var(--hp-card);
+  border: 1px solid var(--hp-line);
+  border-radius: 14px;
+  color: var(--hp-ink);
+  font-weight: 600;
+  line-height: 1.6;
+}
+.home-root.mp-hp-root .ajax-box .mp-info-list li::before {
+  content: '✓';
+  position: absolute;
+  inset-inline-start: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--hp-green-deep);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}

@@ -20,6 +20,10 @@ import {
   Compass,
   HelpCircle,
   Shield,
+  Info,
+  Phone,
+  Lock,
+  FileText,
 } from 'lucide-react';
 import { HomeSettings, PricingPlan, Restaurant, Session, SiteSettings, SupportedLanguage } from '../types';
 import { formatNumber, getItem, getSlugForRestaurantId, migrateHomeCopy, resolveEffectiveThemeMode, sanitizeSafeHref, setSession, waLink, waNum } from '../utils/storage';
@@ -1986,8 +1990,16 @@ export const HomeView: React.FC<HomeViewProps> = ({
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', borderBottom: '1px solid var(--line)', paddingBottom: '12px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span style={{ fontSize: '22px' }}>
-                  {activeInfoPage === 'about' ? 'ℹ️' : activeInfoPage === 'contact' ? '📞' : activeInfoPage === 'privacy' ? '🔒' : '📜'}
+                <span className="mp-info-icon" aria-hidden="true">
+                  {activeInfoPage === 'about' ? (
+                    <Info size={18} />
+                  ) : activeInfoPage === 'contact' ? (
+                    <Phone size={17} />
+                  ) : activeInfoPage === 'privacy' ? (
+                    <Lock size={17} />
+                  ) : (
+                    <FileText size={17} />
+                  )}
                 </span>
                 <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 900 }}>
                   {activeInfoPage === 'about'
@@ -2019,7 +2031,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <div style={{ fontSize: '13.5px', lineHeight: 1.75, color: 'var(--ink)' }}>
                 <p className="muted" style={{ marginBottom: '14px' }}>
                   {tr(
-                    'Menu Plus منصة سحابية متكاملة مصممة خصيصاً للمطاعم والكافيهات ومحلات الحلويات والمتاجر الإلكترونية في العراق والعالم العربي لإنشاء قوائم طعام رقمية وكتالوجات ذكية تعمل عبر باركود QR وتستقبل الطلبات مباشرة عبر واتساب بـ 0% عمولة على المبيعات.',
+                    'منصة Menu Plus منصة سحابية متكاملة، مصممة خصيصاً للمطاعم والكافيهات ومحلات الحلويات والمتاجر الإلكترونية في العراق والعالم العربي، لإنشاء قوائم طعام رقمية وكتالوجات ذكية تُفتح بباركود QR، واستقبال الطلبات مباشرة عبر واتساب بدون أي عمولة على المبيعات.',
                     'Menu Plus پلاتفۆرمێکی هەوری تەواوە بۆ چێشتخانە و کافێ و فرۆشگاکان بۆ دروستکردنی مینیۆی QR و وەرگرتنی داواکاری ڕاستەوخۆ لە واتسئاپ بەبێ هیچ کۆمیشنێک.',
                     'Menu Plus is an all-in-one cloud platform enabling restaurants, cafés, and retail stores to launch high-speed QR digital menus and receive direct WhatsApp orders with 0% sales commission.'
                   )}
@@ -2027,7 +2039,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 <h3 style={{ color: 'var(--brand-ink)', marginBottom: '6px', fontSize: '15px' }}>
                   {tr('لماذا يختار أصحاب المشاريع Menu Plus؟', 'بۆچی Menu Plus هەڵبژێرن؟', 'Why Businesses Choose Menu Plus')}
                 </h3>
-                <ul className="muted" style={{ paddingInlineStart: '18px', marginBottom: '14px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                <ul className="mp-info-list">
                   <li>{tr('سرعة فائقة في فتح المنيو على الهاتف دون الحاجة لتحميل تطبيق.', 'کردنەوەی زۆر خێرای مینیۆ بەبێ دابەزاندنی هیچ ئەپێک.', 'Instant mobile menu loading with zero app downloads.')}</li>
                   <li>{tr('إدارة مركزية للأقسام، الأسعار، العروض، والطاولات والأفرع المتعددة.', 'بەڕێوەبردنی ئاسان بۆ بەشەکان، نرخەکان، و لقە جیاوازەکان.', 'Unified cloud dashboard for items, pricing, tables, and multiple branches.')}</li>
                   <li>{tr('دعم كامل للغات العربية والكردية والإنجليزية وتخصيص كامل للهوية.', 'پشتگیری تەواوی زمانی عەرەبی، کوردی و ئینگلیزی.', 'Full Arabic, Kurdish, and English localization with custom branding.')}</li>
