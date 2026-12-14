@@ -305,6 +305,29 @@ const MemoEstoreProductCard: React.FC<EstoreProductCardProps> = React.memo(
         </div>
 
         <div className="mp-bg-card-info">
+          {(() => {
+            const rating = Number((it as any).rating || 0);
+            const ratingCount = Number((it as any).ratingCount || 0);
+            const soldCount = Number((it as any).soldCount || 0);
+            const brand = String((it as any).brand || '').trim();
+            const hasRating = rating > 0 && ratingCount > 0;
+            if (!hasRating && soldCount <= 0 && !brand) return null;
+            return (
+              <div className="mp-bg-card-meta">
+                {hasRating && (
+                  <span className="mp-bg-card-rating">
+                    <Star size={12} fill="currentColor" strokeWidth={0} />
+                    <span className="tabular-nums">{rating.toFixed(1)}</span>
+                    <span className="mp-bg-card-rating-c tabular-nums">({ratingCount})</span>
+                  </span>
+                )}
+                {soldCount > 0 && (
+                  <span className="mp-bg-card-sold tabular-nums">تم بيع {formatNumber(soldCount)}</span>
+                )}
+                {brand && <span className="mp-bg-card-brand">البائع: {brand}</span>}
+              </div>
+            );
+          })()}
           <div className="mp-bg-card-price-row">
             <span className="mp-bg-card-price tabular-nums">{priceInfo.main}</span>
             {discountPct > 0 && priceInfo.rawBefore > 0 && (
@@ -1275,46 +1298,45 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
               <section className="mp-bg-section mp-bg-container">
                 <div className="mp-bg-section-head">
                   <div>
-                    <h2>الأقسام</h2>
-                    <p>تصفح تشكيلة منتجات {rest.n} حسب القسم</p>
+                    <h2>تصفح حسب الفئة</h2>
+                    <p>كل ما تحتاجه من {rest.n} مصنّف باحتراف</p>
                   </div>
                   <button
                     type="button"
                     className="mp-bg-view-all-link"
                     onClick={() => navigateStorePage('collections')}
                   >
-                    <span>عرض جميع الكولكشنات</span>
+                    <span>عرض الكل</span>
                     <ChevronLeft size={16} />
                   </button>
                 </div>
 
-                <div className="mp-bg-cats-grid">
-                  {allCategories.map((cat) => {
-                    const count = (itemsByCatMap.get(cat.id) || []).length;
-                    const catEval = categoryEvalMap.get(cat.id);
+                <div className="mp-bg-cat-strip">
+                  {allCategories.map((cat, i) => {
+                    const catItems = itemsByCatMap.get(cat.id) || [];
+                    const thumb = cat.img || catItems.find((p) => p.img)?.img || '';
+                    const pastels = [
+                      '#F3E8FF', '#E0F2FE', '#FEF3C7', '#DCFCE7',
+                      '#FCE7F3', '#E0E7FF', '#FFE4E6', '#F0FDFA', '#FEF9C3',
+                    ];
+                    const bg = pastels[i % pastels.length];
                     return (
                       <button
                         key={cat.id}
                         type="button"
-                        className="mp-bg-cat-card"
+                        className="mp-bg-cat-pill"
                         onClick={() => navigateStorePage('section', { catId: cat.id })}
                       >
-                        <div className="mp-bg-cat-media">
-                          {cat.img ? (
-                            <img src={cat.img} alt={cat.n} loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+                        <span className="mp-bg-cat-pill-media" style={{ background: bg }}>
+                          {thumb ? (
+                            <img src={thumb} alt={cat.n} loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+                          ) : cat.emoji ? (
+                            <span className="mp-bg-cat-pill-emoji">{cat.emoji}</span>
                           ) : (
-                            <ShoppingBag size={28} strokeWidth={1.4} />
+                            <ShoppingBag size={26} strokeWidth={1.4} />
                           )}
-                        </div>
-                        <div className="mp-bg-cat-body">
-                          <b>{cat.n}</b>
-                          <span className="tabular-nums">{count} منتج</span>
-                          {catEval && !catEval.available && !catEval.outOfSchedule ? (
-                            <small className="is-off">
-                              <Ban size={10} /> غير متوفر حالياً
-                            </small>
-                          ) : null}
-                        </div>
+                        </span>
+                        <b className="mp-bg-cat-pill-label">{cat.n}</b>
                       </button>
                     );
                   })}
