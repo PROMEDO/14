@@ -7,7 +7,10 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { getRealtimeVersion, readAll, subscribeStoreChanges } from './db/store.ts';
 import { computePwaLogoVersion, getRestaurantRecordForPwa } from './pwa-icon.ts';
 import {
+  extractSubdomainFromHost,
+  getRequestHostHeader,
   injectSubdomainHtmlMeta,
+  resolveStoreBySubdomain,
   sanitizeSubdomainValue,
   type ResolvedSubdomainResult,
 } from './subdomain.ts';
@@ -1906,8 +1909,43 @@ export function createSeoAndMcpRouter(baseDomain: string): Router {
           .send(cachedXml);
       }
 
+      // A menu's own subdomain (cap.menuplus.io) is that one menu only: its sitemap
+      // lists just its root. Listing the platform pages and the other menus under
+      // that host gave Google 404 links (cap.menuplus.io/explore, /kan, ...).
+      const hostSub = extractSubdomainFromHost(getRequestHostHeader(req), baseDomain);
+      if (hostSub) {
+        const resolved = await resolveStoreBySubdomain(hostSub).catch(() => null);
+        if (!resolved?.found) {
+          return res.status(404).setHeader('Cache-Control', 'no-store').send('Not found');
+        }
+        const subXml =
+          `<?xml version="1.0" encoding="UTF-8"?>\n` +
+          `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n` +
+          `  <url>\n    <loc>${xmlEscape(`${origin}/`)}</loc>\n    <lastmod>${nowIso}</lastmod>\n` +
+          `    <changefreq>daily</changefreq>\n    <priority>1.0</priority>\n  </url>\n</urlset>`;
+        if (sitemapXmlCache.size >= 50) sitemapXmlCache.clear();
+        sitemapXmlCache.set(cacheKey, subXml);
+        return res
+          .status(200)
+          .setHeader('Content-Type', 'application/xml; charset=utf-8')
+          .setHeader('Cache-Control', 'public, max-age=1800')
+          .send(subXml);
+      }
+
       const allData = await readAll(false).catch(() => ({} as Record<string, unknown>));
       const buckets = getSnapshotBuckets(allData);
+
+      // A menu with an ACTIVE custom subdomain is listed by its new link
+      // (https://cap.menuplus.io/), the same rule the old-path redirect uses,
+      // so Google is not sent through a 302.
+      const mainBase = String(baseDomain || '').toLowerCase().replace(/^www\./, '');
+      const menuLoc = (r: Record<string, unknown> | undefined, slug: string): string => {
+        if (r && mainBase && r.subdomainCustom === true && String(r.subdomainStatus || '') === 'active') {
+          const sub = sanitizeSubdomainValue(String(r.subdomain || ''));
+          if (sub) return `https://${sub}.${mainBase}/`;
+        }
+        return `${origin}/${encodeURIComponent(slug)}`;
+      };
 
       const demoRest = buckets.restaurants.get('demo');
       const rawDemoSlug = sanitizeSubdomainValue(String(demoRest?.slug || ''));
@@ -1944,7 +1982,7 @@ export function createSeoAndMcpRouter(baseDomain: string): Router {
         { loc: `${origin}/terms`, lastmod: nowIso, priority: '0.6', changefreq: 'monthly' },
         { loc: `${origin}/privacy`, lastmod: nowIso, priority: '0.6', changefreq: 'monthly' },
         {
-          loc: `${origin}/${encodeURIComponent(demoSlug)}`,
+          loc: menuLoc(demoRest as Record<string, unknown> | undefined, demoSlug),
           lastmod: nowIso,
           priority: '0.85',
           changefreq: 'daily',
@@ -1965,7 +2003,7 @@ export function createSeoAndMcpRouter(baseDomain: string): Router {
         const id = String(r.id || k);
         if (!id || id === 'demo' || r.a === 0 || r.isBranch) continue;
         const slug = sanitizeSubdomainValue(String(r.slug || r.subdomain || '')) || id;
-        const loc = `${origin}/${encodeURIComponent(slug)}`;
+        const loc = menuLoc(r as Record<string, unknown>, slug);
         if (!seen.has(loc)) {
           seen.add(loc);
           const rawUpdated =
