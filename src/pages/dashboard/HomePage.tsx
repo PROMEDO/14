@@ -485,7 +485,7 @@ export const HomePage: React.FC = () => {
           <h1 style={{ margin: '0 0 4px', fontSize: 'clamp(21px, 3.2vw, 26px)', fontWeight: 900, color: 'var(--ink)' }}>
             {activeBranchDisplayName}
           </h1>
-          {branchesList.length > 1 && (
+          {(branchesList.length > 1 || Boolean((rest.branchName || '').trim())) && (
             <div
               style={{
                 display: 'inline-flex',
