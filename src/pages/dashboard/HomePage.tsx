@@ -485,6 +485,22 @@ export const HomePage: React.FC = () => {
           <h1 style={{ margin: '0 0 4px', fontSize: 'clamp(21px, 3.2vw, 26px)', fontWeight: 900, color: 'var(--ink)' }}>
             {activeBranchDisplayName}
           </h1>
+          {branchesList.length > 1 && (
+            <div
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                fontSize: '13.5px',
+                fontWeight: 700,
+                color: 'var(--ink-2, #94a3b8)',
+                marginBottom: '3px',
+              }}
+            >
+              <GitBranch size={14} style={{ color: 'var(--brand-ink, #34D399)', flexShrink: 0 }} />
+              <span>{activeBranchLabel}</span>
+            </div>
+          )}
           <div className="mp-home-welcome-meta" style={{ fontSize: '14.5px' }}>
             <span>
               الباقة: <b style={{ color: 'var(--brand-ink, #34D399)' }}>{activePlanName}</b>
