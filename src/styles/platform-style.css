@@ -33276,3 +33276,182 @@ h6,
 .mp-home-expiry.is-ended { background: #fdecec; border-color: #f3b4b4; color: #8a1c1c; }
 html.dark .mp-home-expiry, [data-theme='dark'] .mp-home-expiry { background: #3a2f12; border-color: #6b5420; color: #fde7b0; }
 html.dark .mp-home-expiry.is-ended, [data-theme='dark'] .mp-home-expiry.is-ended { background: #3d1c1c; border-color: #7a2f2f; color: #fecaca; }
+
+/* =====================================================================
+   Store product page (EstoreProductPage) — panorama-parity PDP
+   Scoped under .mp-pdp; inherits --pm-* theme vars from .pm-page.
+   ===================================================================== */
+.mp-pdp {
+  position: relative;
+  width: 100%;
+  max-width: 560px;
+  height: 100%;
+  max-height: 100%;
+  margin: 0 auto;
+  background: var(--pm-bg, var(--pm-card));
+  color: var(--pm-ink);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  direction: rtl;
+}
+@media (min-width: 600px) {
+  .mp-pdp { max-height: 92vh; border-radius: 20px; }
+}
+.mp-pdp-topbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--pm-line);
+  background: var(--pm-card);
+}
+.mp-pdp-iconbtn {
+  width: 38px; height: 38px; flex: 0 0 auto;
+  border-radius: 50%;
+  border: 1px solid var(--pm-line);
+  background: var(--pm-soft);
+  color: var(--pm-ink);
+  display: grid; place-items: center; cursor: pointer;
+}
+.mp-pdp-breadcrumb {
+  flex: 1 1 auto; min-width: 0;
+  display: flex; align-items: center; gap: 6px;
+  font-size: 12.5px; font-weight: 700; color: var(--pm-muted);
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.mp-pdp-bc-sep { opacity: 0.5; }
+.mp-pdp-scroll { flex: 1 1 auto; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+
+.mp-pdp-gallery { padding: 14px 14px 0; }
+.mp-pdp-mainimg {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 18px;
+  overflow: hidden;
+  border: 1px solid var(--pm-line);
+  display: grid; place-items: center;
+}
+.mp-pdp-mainimg img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mp-pdp-noimg { color: var(--pm-muted); opacity: 0.5; }
+.mp-pdp-discbadge {
+  position: absolute; top: 12px; inset-inline-start: 12px;
+  background: #e11d48; color: #fff;
+  font-size: 12px; font-weight: 900;
+  padding: 4px 9px; border-radius: 10px;
+}
+.mp-pdp-fav {
+  position: absolute; top: 12px; inset-inline-end: 12px;
+  width: 40px; height: 40px; border-radius: 50%;
+  background: rgba(255,255,255,0.92); color: #334155;
+  border: 1px solid rgba(0,0,0,0.06);
+  display: grid; place-items: center; cursor: pointer;
+}
+.mp-pdp-fav.is-on { color: #e11d48; }
+.mp-pdp-thumbs { display: flex; gap: 8px; padding: 10px 0 0; overflow-x: auto; }
+.mp-pdp-thumb {
+  flex: 0 0 auto; width: 58px; height: 58px;
+  border-radius: 12px; overflow: hidden;
+  border: 2px solid var(--pm-line); background: var(--pm-soft);
+  padding: 0; cursor: pointer;
+}
+.mp-pdp-thumb.is-active { border-color: var(--pm-brand); }
+.mp-pdp-thumb img { width: 100%; height: 100%; object-fit: cover; }
+
+.mp-pdp-info { padding: 16px 16px 20px; }
+.mp-pdp-brand { font-size: 12.5px; font-weight: 700; color: var(--pm-brand); margin-bottom: 4px; }
+.mp-pdp-title { margin: 0 0 10px; font-size: 19px; font-weight: 900; line-height: 1.4; color: var(--pm-ink); }
+.mp-pdp-meta { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.mp-pdp-rating { display: inline-flex; align-items: center; gap: 5px; background: none; border: 0; padding: 0; cursor: pointer; }
+.mp-pdp-rating-n { font-size: 12.5px; font-weight: 700; color: var(--pm-muted); }
+.mp-pdp-sold { font-size: 12px; font-weight: 700; color: var(--pm-muted); }
+.mp-pdp-stock { font-size: 12px; font-weight: 800; padding: 2px 10px; border-radius: 20px; }
+.mp-pdp-stock.ok { color: #047857; background: rgba(16,185,129,0.14); }
+.mp-pdp-stock.out { color: #b91c1c; background: rgba(239,68,68,0.14); }
+
+.mp-pdp-pricebox {
+  display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+  padding: 14px 0; margin-bottom: 4px;
+  border-top: 1px solid var(--pm-line); border-bottom: 1px solid var(--pm-line);
+}
+.mp-pdp-price { font-size: 26px; font-weight: 900; color: var(--pm-ink); }
+.mp-pdp-cur { font-size: 15px; font-weight: 800; }
+.mp-pdp-oldprice { font-size: 15px; color: var(--pm-muted); text-decoration: line-through; }
+.mp-pdp-save { font-size: 12.5px; font-weight: 800; color: #047857; background: rgba(16,185,129,0.14); padding: 3px 10px; border-radius: 20px; }
+
+.mp-pdp-section-h { font-size: 14.5px; font-weight: 900; color: var(--pm-ink); margin: 18px 0 10px; }
+.mp-pdp-variant-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.mp-pdp-variant {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 9px 14px; border-radius: 12px;
+  border: 1.5px solid var(--pm-line); background: var(--pm-card);
+  color: var(--pm-ink); font-size: 13px; font-weight: 700; cursor: pointer;
+}
+.mp-pdp-variant.is-active { border-color: var(--pm-brand); background: var(--pm-soft); }
+.mp-pdp-swatch { width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(0,0,0,0.15); }
+
+.mp-pdp-desc p { margin: 0; font-size: 13.5px; line-height: 1.75; color: var(--pm-muted); }
+.mp-pdp-specs table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.mp-pdp-specs td { padding: 9px 10px; border: 1px solid var(--pm-line); }
+.mp-pdp-spec-k { color: var(--pm-muted); font-weight: 700; width: 42%; background: var(--pm-soft); }
+.mp-pdp-spec-v { color: var(--pm-ink); font-weight: 600; }
+
+.mp-pdp-trust {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+  margin-top: 18px;
+}
+.mp-pdp-trust-item {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12px; font-weight: 700; color: var(--pm-ink);
+  background: var(--pm-soft); border: 1px solid var(--pm-line);
+  border-radius: 12px; padding: 10px 11px;
+}
+.mp-pdp-trust-ic { color: var(--pm-brand); display: grid; place-items: center; flex: 0 0 auto; }
+
+.mp-pdp-note textarea {
+  width: 100%; resize: vertical; min-height: 54px;
+  border-radius: 12px; border: 1px solid var(--pm-line);
+  background: var(--pm-card); color: var(--pm-ink);
+  padding: 10px 12px; font: inherit; font-size: 13px;
+}
+
+.mp-pdp-related-row { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 6px; }
+.mp-pdp-related-card {
+  flex: 0 0 140px; text-align: start;
+  background: var(--pm-card); border: 1px solid var(--pm-line);
+  border-radius: 14px; padding: 8px; cursor: pointer;
+}
+.mp-pdp-related-img {
+  width: 100%; aspect-ratio: 1/1; border-radius: 10px; overflow: hidden;
+  display: grid; place-items: center; color: var(--pm-muted); margin-bottom: 7px;
+}
+.mp-pdp-related-img img { width: 100%; height: 100%; object-fit: cover; }
+.mp-pdp-related-name { font-size: 12.5px; font-weight: 700; color: var(--pm-ink); line-height: 1.4; margin-bottom: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.mp-pdp-related-price { font-size: 13px; font-weight: 900; color: var(--pm-brand); }
+
+.mp-pdp-actionbar {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 14px; padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--pm-line); background: var(--pm-card);
+}
+.mp-pdp-qty {
+  display: inline-flex; align-items: center; gap: 10px;
+  border: 1px solid var(--pm-line); border-radius: 14px;
+  padding: 6px 10px; background: var(--pm-soft);
+}
+.mp-pdp-qty button { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--pm-line); background: var(--pm-card); color: var(--pm-ink); display: grid; place-items: center; cursor: pointer; }
+.mp-pdp-qty b { min-width: 20px; text-align: center; color: var(--pm-ink); }
+.mp-pdp-wa {
+  width: 48px; height: 48px; flex: 0 0 auto;
+  border-radius: 14px; background: #25D366; color: #fff;
+  display: grid; place-items: center; text-decoration: none;
+}
+.mp-pdp-add {
+  flex: 1 1 auto; border: 0; border-radius: 14px;
+  padding: 14px 16px; font-size: 14.5px; font-weight: 900; cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.mp-pdp-add:disabled { opacity: 0.5; cursor: not-allowed; }

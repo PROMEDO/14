@@ -116,6 +116,7 @@ const ShareMenuModal = lazy(() =>
 const EstoreStorefront = lazy(() =>
   import('../components/storefront/EstoreStorefront').then((m) => ({ default: m.EstoreStorefront }))
 );
+import EstoreProductPage from '../components/storefront/EstoreProductPage';
 import {
   ActiveMenuDiscount,
   applyMenuPriceDiscount,
@@ -6511,6 +6512,38 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
           ================================================================ */}
       {activeProduct && (
         <div className="pm-modal-backdrop" onClick={() => setActiveProduct(null)}>
+          {isEstore ? (
+            <EstoreProductPage
+              product={activeProduct}
+              categoryName={allCategories.find((c) => c.id === activeProduct.cat)?.n}
+              storeName={rest.n}
+              currency={currency}
+              formatNumber={formatNumber}
+              basePrice={getEstorePriceInfo(activeProduct).min}
+              beforePrice={getEstorePriceInfo(activeProduct).rawBefore}
+              unitPrice={modalUnitPrice}
+              variants={(activeProduct.sizes || [])
+                .map((s) => ({ ...s, n: getSizeLabel(s), p: getOptionPrice(s), swatch: (s as any).swatch }))
+                .filter((s) => s.n)}
+              selectedVariantName={selectedSize ? getSizeLabel(selectedSize) : null}
+              onSelectVariant={(v) => setSelectedSize(v as any)}
+              qty={modalQty}
+              setQty={setModalQty}
+              note={modalItemNote}
+              setNote={setModalItemNote}
+              onAddToCart={handleAddConfiguredToCart}
+              waHref={waLink(
+                rest.social?.whatsapp || rest.ph || '',
+                `مرحباً ${rest.n}، أريد أطلب: ${activeProduct.n}`
+              )}
+              brandColor={brandColor}
+              brandInk={brandInk}
+              isLightMenu={isLightMenu}
+              relatedItems={allItems.filter((x) => x.cat === activeProduct.cat && x.id !== activeProduct.id)}
+              onOpenProduct={openProductModal}
+              onClose={() => setActiveProduct(null)}
+            />
+          ) : (
           <motion.div
             className={`pm-sheet ${!isEstore ? 'pm-toters-product-sheet' : ''}`}
             onClick={(e) => e.stopPropagation()}
@@ -6995,6 +7028,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
               )}
             </div>
           </motion.div>
+          )}
         </div>
       )}
 

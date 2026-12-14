@@ -372,3 +372,28 @@ html body .mp-au .mp-inline-status.is-err {
     transition: none !important;
   }
 }
+
+/* Fix: login/signup inputs on the cream card must use dark ink (were inheriting
+   near-white #f8fafc from the dark base, making typed text invisible on cream). */
+html body .mp-au .mp-auth-field input,
+html body .mp-au .mp-auth-email-input,
+html body .mp-au .mp-auth-phone-input,
+html body .mp-au .pw input {
+  color: #121212 !important;
+  -webkit-text-fill-color: #121212 !important;
+  caret-color: #14b8a6;
+}
+html body .mp-au .mp-auth-field input::placeholder,
+html body .mp-au .mp-auth-email-input::placeholder,
+html body .mp-au .mp-auth-phone-input::placeholder,
+html body .mp-au .pw input::placeholder {
+  color: #9b968a !important;
+  -webkit-text-fill-color: #9b968a !important;
+  opacity: 1;
+}
+html body .mp-au .mp-auth-field input:-webkit-autofill,
+html body .mp-au .mp-auth-email-input:-webkit-autofill,
+html body .mp-au .pw input:-webkit-autofill {
+  -webkit-text-fill-color: #121212 !important;
+  transition: background-color 9999s ease-in-out 0s;
+}
