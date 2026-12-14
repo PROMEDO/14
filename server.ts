@@ -5,6 +5,7 @@
 
 import dotenv from 'dotenv';
 import crypto from 'node:crypto';
+import net from 'node:net';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import compression from 'compression';
 import fs from 'node:fs';
@@ -376,6 +377,18 @@ function isBlockedSensitivePath(rawPath: string): boolean {
 app.set('trust proxy', 1);
 app.set('etag', false);
 app.disable('x-powered-by');
+
+// The site sits behind Cloudflare, which puts the real visitor IP in CF-Connecting-IP
+// and strips any client-supplied copy of that header. `trust proxy=1` only unwraps a
+// single hop, so with Cloudflare + the host's own proxy in front, req.ip can collapse to
+// a shared upstream address (one shared rate-limit bucket) or be shifted by a spoofed
+// X-Forwarded-For. Keying the per-IP rate limiters and login lockouts off CF-Connecting-IP
+// (with req.ip as the fallback when the request did not arrive through Cloudflare) fixes both.
+function resolveClientIp(req: Request): string {
+  const cf = String(req.headers['cf-connecting-ip'] || '').trim();
+  if (cf && net.isIP(cf)) return cf;
+  return req.ip || req.socket.remoteAddress || '';
+}
 app.use((req, _res, next) => {
   if (req.url.startsWith('//')) {
     req.url = req.url.replace(/^\/{2,}/, '/');
@@ -595,7 +608,7 @@ const otpCleanupTimer = setInterval(() => {
 otpCleanupTimer.unref();
 
 function otpRateLimiter(req: Request, res: Response, next: NextFunction) {
-  const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+  const clientIp = resolveClientIp(req) || 'unknown';
   const now = Date.now();
   const cutoff = now - otpRateWindowMs;
   const recent = (otpRateBuckets.get(clientIp) || []).filter((ts) => ts > cutoff);
@@ -613,7 +626,7 @@ function otpRateLimiter(req: Request, res: Response, next: NextFunction) {
 }
 
 function loginRateLimiter(req: Request, res: Response, next: NextFunction) {
-  const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+  const clientIp = resolveClientIp(req) || 'unknown';
   const now = Date.now();
   const cutoff = now - otpRateWindowMs;
   const recent = (loginRateBuckets.get(clientIp) || []).filter((ts) => ts > cutoff);
@@ -631,7 +644,7 @@ function loginRateLimiter(req: Request, res: Response, next: NextFunction) {
 }
 
 function getLoginActorLockKey(req: Request, identifier: string): string {
-  const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+  const clientIp = resolveClientIp(req) || 'unknown';
   return `${clientIp}::${identifier.trim().toLowerCase()}`;
 }
 
@@ -677,7 +690,7 @@ const apiBucketCleanupTimer = setInterval(() => {
 apiBucketCleanupTimer.unref();
 
 function publicWriteRateLimiter(req: Request, res: Response, next: NextFunction) {
-  const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+  const clientIp = resolveClientIp(req) || 'unknown';
   const maxReq = req.authSession ? 160 : 45;
   const key = `${req.authSession ? 'auth' : 'guest'}::${clientIp}`;
   const now = Date.now();
@@ -695,7 +708,7 @@ function publicWriteRateLimiter(req: Request, res: Response, next: NextFunction)
 }
 
 function mediaProxyRateLimiter(req: Request, res: Response, next: NextFunction) {
-  const clientIp = req.ip || req.socket.remoteAddress || 'unknown';
+  const clientIp = resolveClientIp(req) || 'unknown';
   const now = Date.now();
   const cutoff = now - 60_000;
   const recent = (mediaProxyBuckets.get(clientIp) || []).filter((ts) => ts > cutoff);
@@ -1530,7 +1543,7 @@ app.post('/api/db', publicWriteRateLimiter, async (req, res) => {
       const latestRestByRid = new Map<string, Record<string, unknown>>();
       const cacheEntries: Record<string, unknown> = {};
       const actorLabel = ses?.phone || ses?.email || ses?.name || '';
-      const clientIp = req.ip || req.socket.remoteAddress || undefined;
+      const clientIp = resolveClientIp(req) || undefined;
 
       for (const draft of newOrderDrafts) {
         const currentRest = latestRestByRid.get(draft.rid) || draft.rest;
@@ -1629,7 +1642,7 @@ app.post('/api/db', publicWriteRateLimiter, async (req, res) => {
           entityId: changedSettingsKeys[0],
           actor: actorLabel,
           details: `تعديل مفاتيح الإعدادات: ${changedSettingsKeys.join(', ')}`,
-          ip: req.ip || req.socket.remoteAddress || undefined,
+          ip: resolveClientIp(req) || undefined,
           type: 'settings',
         }).catch(() => {});
       }
@@ -2525,7 +2538,7 @@ app.post('/api/auth/login', loginRateLimiter, async (req, res) => {
         entityId: identifier.slice(0, 64),
         actor: identifier.slice(0, 64),
         details: 'تجاوز حد المحاولات الفاشلة المتكررة',
-        ip: req.ip || req.socket.remoteAddress || undefined,
+        ip: resolveClientIp(req) || undefined,
         type: 'auth',
       }).catch(() => {});
       return res.status(429).json({
@@ -2634,7 +2647,7 @@ app.post('/api/auth/login', loginRateLimiter, async (req, res) => {
         entityId: staffId,
         actor: String(stf.phone || stf.email || identifier),
         details: effectiveRid ? `دخول موظف إدارة (${effectiveRid})` : 'دخول موظف إلى لوحة الإدارة',
-        ip: req.ip || req.socket.remoteAddress || undefined,
+        ip: resolveClientIp(req) || undefined,
         type: 'auth',
       }).catch(() => {});
       return res.json({
@@ -2759,7 +2772,7 @@ app.post('/api/auth/login', loginRateLimiter, async (req, res) => {
           entityId: accId,
           actor: phoneStr || identifier,
           details: effectiveRid ? `دخول إلى لوحة الإدارة (${effectiveRid})` : 'دخول إلى لوحة الإدارة فقط',
-          ip: req.ip || req.socket.remoteAddress || undefined,
+          ip: resolveClientIp(req) || undefined,
           type: 'auth',
         });
         return res.json({
@@ -2792,7 +2805,7 @@ app.post('/api/auth/login', loginRateLimiter, async (req, res) => {
         entityId: accId,
         actor: phoneStr || identifier,
         details: `دخول إلى لوحة المتجر (${effectiveRid})`,
-        ip: req.ip || req.socket.remoteAddress || undefined,
+        ip: resolveClientIp(req) || undefined,
         type: 'auth',
       });
       return res.json({
@@ -2809,7 +2822,7 @@ app.post('/api/auth/login', loginRateLimiter, async (req, res) => {
       entityId: identifier.slice(0, 64),
       actor: identifier.slice(0, 64),
       details: 'محاولة تسجيل دخول ببيانات غير صحيحة',
-      ip: req.ip || req.socket.remoteAddress || undefined,
+      ip: resolveClientIp(req) || undefined,
       type: 'auth',
     }).catch(() => {});
 
@@ -2975,7 +2988,7 @@ app.post('/api/auth/register', loginRateLimiter, async (req, res) => {
       entityId: accId,
       actor: phone,
       details: `إنشاء حساب ومتجر: ${String(newRest.n)} (${rid})`,
-      ip: req.ip || req.socket.remoteAddress || undefined,
+      ip: resolveClientIp(req) || undefined,
       type: 'auth',
     }).catch((logErr) => {
       console.warn('[Auth Register] Change log warning (account already saved):', formatStoreError(logErr));
@@ -3086,7 +3099,7 @@ async function signInGoogleAccount(
       entityId: accId,
       actor: ownerEmail,
       details: 'دخول مالك المنصة إلى لوحة الإدارة',
-      ip: req.ip || req.socket.remoteAddress || undefined,
+      ip: resolveClientIp(req) || undefined,
       type: 'auth',
     }).catch(() => {});
     return res.json({ ok: true, session: sanitizeAuthSessionForClient(ses), restaurant: null });
@@ -3137,7 +3150,7 @@ async function signInGoogleAccount(
     entityId: accId,
     actor: profile.email,
     details: `دخول إلى لوحة المتجر (${rid})`,
-    ip: req.ip || req.socket.remoteAddress || undefined,
+    ip: resolveClientIp(req) || undefined,
     type: 'auth',
   }).catch(() => {});
   return res.json({
@@ -3311,7 +3324,7 @@ app.post('/api/auth/google/register', loginRateLimiter, async (req, res) => {
       entityId: accId,
       actor: email,
       details: `إنشاء حساب ومتجر: ${projectName} (${rid})`,
-      ip: req.ip || req.socket.remoteAddress || undefined,
+      ip: resolveClientIp(req) || undefined,
       type: 'auth',
     }).catch(() => {});
 
@@ -3646,7 +3659,7 @@ app.post('/api/onboard/profile', async (req, res) => {
       entityId: rid,
       actor: ses.phone || ses.name || nextRest.n || 'شريك',
       details: `المشروع: ${nextRest.n || rid} (${rid})`,
-      ip: req.ip || req.socket.remoteAddress || undefined,
+      ip: resolveClientIp(req) || undefined,
       type: 'restaurant',
     }).catch((logErr) => {
       console.warn('[Onboard Profile] Change log warning:', formatStoreError(logErr));
@@ -3702,7 +3715,7 @@ app.post('/api/auth/impersonate', requireAdminOrStaff(), async (req, res) => {
       entityId: String(nextRid || ownRid || 'admin'),
       actor: ses.phone || ses.email || ses.name || 'admin',
       details: exitToOwn ? 'العودة إلى لوحة المنصة' : `فتح لوحة المتجر (${nextRid})`,
-      ip: req.ip || req.socket.remoteAddress || undefined,
+      ip: resolveClientIp(req) || undefined,
       type: 'auth',
     }).catch(() => {});
     return res.json({ ok: true, session: sanitizeAuthSessionForClient(updated) });
@@ -3740,7 +3753,7 @@ app.post('/api/auth/logout', async (req, res) => {
       entityId: String(ses.accountId || ses.staffId || 'session'),
       actor: ses.phone || ses.email || ses.name || 'user',
       details: 'تسجيل خروج كامل من الجلسة',
-      ip: req.ip || req.socket.remoteAddress || undefined,
+      ip: resolveClientIp(req) || undefined,
       type: 'auth',
     }).catch(() => {});
   }
@@ -3962,9 +3975,14 @@ app.post('/api/telegram/webhook', async (req, res) => {
       if (!providedSecret || !safeTimingEqual(providedSecret, expectedSecret)) {
         return res.status(401).json({ ok: false });
       }
-    } else if (getTelegramBotStatus().pollingActive) {
-      // Polling owns Telegram updates; ignore unauthenticated webhook dispatches
-      return res.json({ ok: true, ignored: 'polling_active' });
+    } else {
+      // No webhook secret configured: a webhook dispatch cannot be authenticated, so it is
+      // never processed. If polling is active it owns updates (ignore quietly, 200 so Telegram
+      // does not retry); otherwise reject outright instead of acting on an unverified update.
+      if (getTelegramBotStatus().pollingActive) {
+        return res.json({ ok: true, ignored: 'polling_active' });
+      }
+      return res.status(401).json({ ok: false, error: 'webhook secret not configured' });
     }
     const body = (req.body || {}) as {
       update_id?: unknown;
@@ -4585,7 +4603,7 @@ app.post('/api/analytics/visit', async (req, res) => {
       return res.status(400).json({ ok: false, error: 'Invalid visit scope' });
     }
 
-    const clientIp = req.ip || req.socket.remoteAddress || '';
+    const clientIp = resolveClientIp(req) || '';
     const now = Date.now();
     const cutoff = now - visitRateWindowMs;
     const recent = (visitRateBuckets.get(clientIp) || []).filter((ts) => ts > cutoff);
