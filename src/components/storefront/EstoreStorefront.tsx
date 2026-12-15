@@ -8,6 +8,11 @@
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Banknote,
+  Facebook,
+  Instagram,
+  Mail,
+  Music2,
   Ban,
   ChevronDown,
   ChevronLeft,
@@ -53,6 +58,16 @@ import type {
 } from '../../types';
 import type { ActiveMenuDiscount } from '../../data/addonsCatalog';
 import type { CategoryAvailabilityResult, ItemAvailabilityResult } from '../../utils/availability';
+import {
+  EstoreAllCatsButton,
+  EstoreConfigDrawerBody,
+  EstoreConfigFooter,
+  EstoreConfigNav,
+  EstoreHomeBlocks,
+  buildCollectionItemsMap,
+  readStoreHomeConfig,
+  type StoreCollectionDef,
+} from './EstoreHomeBlocks';
 import { formatNumber, getSite, sanitizeSafeHref, sanitizeTelNumber, waLink } from '../../utils/storage';
 import { navigateToMainSite } from '../../utils/businessDefaults';
 import { AppLogo } from '../AppLogo';
@@ -270,7 +285,7 @@ const MemoEstoreProductCard: React.FC<EstoreProductCardProps> = React.memo(
 
           {showUnavailableBadge && (
             <span className="mp-bg-unavail-ribbon">
-              {itemEval?.outOfSchedule ? 'خارج وقت التوفر' : 'غير متوفر'}
+              {itemEval?.outOfSchedule ? 'خارج وقت التوفر' : 'نفدت الكمية'}
             </span>
           )}
 
@@ -503,6 +518,19 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
   }, [catsDropdownOpen]);
 
   const catMap = useMemo(() => new Map(allCategories.map((c) => [c.id, c])), [allCategories]);
+
+  // Optional config-driven homepage + collections (store opts in via rest.storeHome).
+  const storeHomeCfg = useMemo(() => readStoreHomeConfig(rest), [rest]);
+  const colItemsMap = useMemo(
+    () => (storeHomeCfg ? buildCollectionItemsMap(allItems) : new Map<string, MenuItem[]>()),
+    [storeHomeCfg, allItems]
+  );
+  const colDefMap = useMemo(() => {
+    const list: StoreCollectionDef[] = Array.isArray((rest as any).storeCollections)
+      ? (rest as any).storeCollections
+      : [];
+    return new Map(list.filter((c) => c && c.h).map((c) => [c.h, c] as const));
+  }, [rest]);
   const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
 
   const itemsByCatMap = useMemo(() => {
@@ -578,7 +606,7 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
     for (const pool of pools) {
       for (const it of pool) {
         const img = it.img || (Array.isArray((it as any).images) ? (it as any).images[0] : '');
-        if (img && !seen.has(it.id)) {
+        if (img && !seen.has(it.id) && itemEvalMap.get(it.id)?.available !== false) {
           seen.add(it.id);
           pick.push(it);
         }
@@ -587,11 +615,12 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
       if (pick.length >= 5) break;
     }
     return pick;
-  }, [discountedItems, trendingItems, newestItems]);
+  }, [discountedItems, trendingItems, newestItems, itemEvalMap]);
 
   const shopBaseItems = useMemo(() => {
-    let list =
-      selectedCatId !== 'all' && selectedCatId !== 'discounts'
+    let list = selectedCatId.startsWith('col:')
+      ? [...(colItemsMap.get(selectedCatId.slice(4)) || [])]
+      : selectedCatId !== 'all' && selectedCatId !== 'discounts'
         ? [...(itemsByCatMap.get(selectedCatId) || [])]
         : [...allItems];
     if (onlyDiscounts || selectedCatId === 'discounts') {
@@ -609,7 +638,7 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
       );
     }
     return list;
-  }, [allItems, itemsByCatMap, selectedCatId, onlyDiscounts, trimmedQuery, catMap, priceInfoById, getPriceInfo]);
+  }, [allItems, itemsByCatMap, colItemsMap, selectedCatId, onlyDiscounts, trimmedQuery, catMap, priceInfoById, getPriceInfo]);
 
   const shopPriceBounds = useMemo(() => {
     let lo = Infinity;
@@ -650,7 +679,7 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
     const priceOf = (it: MenuItem) => priceInfoById.get(it.id)?.min ?? 0;
     switch (sortMode) {
       case 'featured':
-        list.sort((a, b) => Number(a.o ?? 0) - Number(b.o ?? 0));
+        if (!selectedCatId.startsWith('col:')) list.sort((a, b) => Number(a.o ?? 0) - Number(b.o ?? 0));
         break;
       case 'best': {
         const rank = new Map(trendingItems.map((it, i) => [it.id, i] as const));
@@ -792,8 +821,12 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
     />
   );
 
-  const renderSectionBreadcrumb = (title: string, subtitle?: string) => (
-    <div className="mp-bg-page-head is-banner" data-subtitle={subtitle ? '1' : undefined}>
+  const renderSectionBreadcrumb = (title: string, subtitle?: string, bgImg?: string) => (
+    <div
+      className={`mp-bg-page-head is-banner ${bgImg ? 'has-img' : ''}`}
+      data-subtitle={subtitle ? '1' : undefined}
+      style={bgImg ? ({ ['--mp-ban-img' as any]: `url("${bgImg.replace(/"/g, '%22')}")` } as React.CSSProperties) : undefined}
+    >
       <h1>{title}</h1>
       <div className="mp-bg-breadcrumb">
         <button type="button" onClick={() => navigateStorePage('home')}>
@@ -806,7 +839,23 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
   );
 
   const waTarget = rest.social?.whatsapp || rest.ph || '';
-  const currentCategory = catMap.get(selectedCatId);
+  const currentCollection = selectedCatId.startsWith('col:') ? colDefMap.get(selectedCatId.slice(4)) : undefined;
+  const currentCategory: any = currentCollection
+    ? { id: selectedCatId, n: currentCollection.n, img: currentCollection.img }
+    : catMap.get(selectedCatId);
+  const openCollection = (handle: string) =>
+    navigateStorePage('section', { catId: `col:${handle}`, sort: 'featured' });
+  const collectionChips = useMemo(() => {
+    const chipsCfg = (storeHomeCfg as any)?.chips as Record<string, string[]> | undefined;
+    if (!chipsCfg || !currentCollection) return [] as Array<{ t: string; h: string }>;
+    const label = (h: string) => colDefMap.get(h)?.n || h;
+    const own = chipsCfg[currentCollection.h];
+    if (Array.isArray(own) && own.length > 0) return own.map((h) => ({ t: label(h), h }));
+    const parent = Object.keys(chipsCfg).find((p) => chipsCfg[p].includes(currentCollection.h));
+    if (!parent) return [];
+    return [{ t: 'الكل', h: parent }, ...chipsCfg[parent].map((h) => ({ t: label(h), h }))];
+  }, [storeHomeCfg, currentCollection, colDefMap]);
+  const openCfgPage = (p: 'home' | 'recent' | 'trending' | 'all') => navigateStorePage(p);
 
   const navLinks: Array<{ id: StorePageId; label: string }> = [
     { id: 'home', label: 'الرئيسية' },
@@ -1049,11 +1098,30 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
         {/* Second header row: كل الفئات + navigation (panorama parity) */}
         <div className="mp-bg-header-row2">
           <div className="mp-bg-container mp-bg-header-row2-inner">
+            {storeHomeCfg?.allCats?.length ? (
+              <EstoreAllCatsButton
+                tiles={storeHomeCfg.allCats}
+                openCollection={openCollection}
+                icon={<Menu size={18} strokeWidth={2} />}
+                chevron={<ChevronDown size={15} />}
+              />
+            ) : (
             <button type="button" className="mp-bg-allcats-btn" onClick={openCatsModal}>
               <Menu size={18} strokeWidth={2} />
               <span>كل الفئات</span>
               <ChevronDown size={15} />
             </button>
+            )}
+          {storeHomeCfg?.nav?.length ? (
+            <EstoreConfigNav
+              nav={storeHomeCfg.nav}
+              activeCol={storePage === 'section' && selectedCatId.startsWith('col:') ? selectedCatId.slice(4) : ''}
+              storePage={storePage}
+              openCollection={openCollection}
+              openPage={openCfgPage}
+              chevron={<ChevronDown size={13} />}
+            />
+          ) : (
           <nav className="mp-bg-desktop-nav" aria-label="التنقل الرئيسي">
             <button
               type="button"
@@ -1129,6 +1197,7 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
                 </button>
               ))}
           </nav>
+          )}
           </div>
         </div>
 
@@ -1268,6 +1337,25 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
               </button>
             </div>
 
+            {storeHomeCfg ? (
+              <EstoreConfigDrawerBody
+                config={storeHomeCfg}
+                openCollection={openCollection}
+                openPage={openCfgPage}
+                openFavorites={() => navigateStorePage('favorites')}
+                favCount={favoriteIds.length}
+                phone={rest.ph || ''}
+                phoneHref={sanitizeTelNumber(rest.ph || '') ? `tel:${sanitizeTelNumber(rest.ph || '')}` : undefined}
+                waHref={waTarget ? waLink(waTarget) : undefined}
+                icons={{
+                  chevronDown: <ChevronDown size={15} />,
+                  chevronLeft: <ChevronLeft size={15} />,
+                  heart: <Heart size={15} />,
+                  phone: <Phone size={15} />,
+                  wa: <MessageCircle size={15} />,
+                }}
+              />
+            ) : (
             <div className="mp-bg-drawer-body">
               <div className="mp-bg-drawer-section-label">الصفحات</div>
               <div className="mp-bg-drawer-links">
@@ -1334,6 +1422,7 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
                 </button>
               </div>
             </div>
+            )}
           </aside>
         </div>
       )}
@@ -1591,6 +1680,15 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
               </div>
             )}
 
+            {storeHomeCfg ? (
+              <EstoreHomeBlocks
+                config={storeHomeCfg}
+                colItems={colItemsMap}
+                openCollection={openCollection}
+                renderProductCard={renderProductCard}
+              />
+            ) : (
+            <>
             {/* CATEGORIES SHOWCASE (الأقسام) */}
             {allCategories.length > 0 && (
               <section className="mp-bg-section mp-bg-container">
@@ -1860,6 +1958,8 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
                 )}
               </section>
             )}
+            </>
+            )}
           </>
         )}
 
@@ -1868,7 +1968,24 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
           <section className="mp-bg-section mp-bg-container">
             {renderSectionBreadcrumb(
               currentCategory ? currentCategory.n : 'كل المنتجات',
-              currentCategory?.subtitle || `تصفح جميع منتجات ${rest.n} المتاحة الآن`
+              currentCategory?.subtitle || `تصفح جميع منتجات ${rest.n} المتاحة الآن`,
+              currentCollection?.img
+            )}
+
+            {currentCollection && collectionChips.length > 0 && (
+              <div className="mp-sh-chips" role="list">
+                {collectionChips.map((c) => (
+                  <button
+                    key={c.h + c.t}
+                    type="button"
+                    role="listitem"
+                    className={`mp-sh-chip ${c.h === currentCollection.h && c.t !== 'الكل' ? 'is-active' : ''}`}
+                    onClick={() => openCollection(c.h)}
+                  >
+                    {c.t}
+                  </button>
+                ))}
+              </div>
             )}
 
             {/* Toolbar: تصفية | count | ترتيب (panorama parity) */}
@@ -2519,6 +2636,42 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
       </main>
 
       {/* 4. Multi-Column Editorial Footer (matching backgroundiraq.com footer) */}
+      {storeHomeCfg ? (
+        <EstoreConfigFooter
+          config={storeHomeCfg}
+          storeName={rest.n}
+          logo={
+            <span className="mp-bg-logo-wrap is-sm">
+              {rest.logo ? (
+                <img src={rest.logo} alt={rest.n} loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+              ) : (
+                <span>{(rest.n || 'S').slice(0, 2)}</span>
+              )}
+            </span>
+          }
+          phone={rest.ph || ''}
+          phoneHref={sanitizeTelNumber(rest.ph || '') ? `tel:${sanitizeTelNumber(rest.ph || '')}` : undefined}
+          waHref={waTarget ? waLink(waTarget) : undefined}
+          socials={[
+            { key: 'fb', href: sanitizeSafeHref(rest.social?.facebook) || '', label: 'فيسبوك', icon: <Facebook size={16} /> },
+            { key: 'ig', href: sanitizeSafeHref(rest.social?.instagram) || '', label: 'انستغرام', icon: <Instagram size={16} /> },
+            { key: 'tt', href: sanitizeSafeHref(rest.social?.tiktok) || '', label: 'تيك توك', icon: <Music2 size={16} /> },
+            { key: 'wa', href: rest.social?.whatsapp ? waLink(rest.social.whatsapp) : '', label: 'واتساب', icon: <MessageCircle size={16} /> },
+          ].filter((x) => Boolean(x.href))}
+          openCollection={openCollection}
+          openAbout={() => navigateStorePage('about')}
+          openPolicies={() => navigateStorePage('policies')}
+          openAll={() => navigateStorePage('all')}
+          openFavorites={() => navigateStorePage('favorites')}
+          icons={{
+            phone: <Phone size={15} />,
+            wa: <MessageCircle size={15} />,
+            mail: <Mail size={15} />,
+            cash: <Banknote size={15} />,
+            chevronDown: <ChevronDown size={16} />,
+          }}
+        />
+      ) : (
       <footer className="mp-bg-footer">
         <div className="mp-bg-container mp-bg-footer-grid">
           {/* Col 1: Brand Statement */}
@@ -2721,6 +2874,7 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
           </div>
         </div>
       </footer>
+      )}
 
       {/* 5. Compact Mobile Bottom Utility Navigation Bar */}
       <nav className="mp-bg-bottom-nav" aria-label="التنقل السريع">

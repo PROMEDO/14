@@ -1988,7 +1988,8 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
 
   const { itemEvalMap, allItems, itemsByCatMap } = useMemo(() => {
     const rawItems = getCollection<MenuItem>('items')
-      .filter((i) => i.rid === restaurantId && i.published !== false && i.available !== false)
+      // Stores keep sold-out products visible (shown with a "نفدت الكمية" badge), like Shopify themes.
+      .filter((i) => i.rid === restaurantId && i.published !== false && (isEstore || i.available !== false))
       .filter((i) => {
         if (i.dineInOnly) return true;
         if (!isCatalogViewOnly && orderType === 'delivery' && i.noDelivery) return false;
@@ -2001,7 +2002,11 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
     const visibleItems = rawItems.filter((i) => {
       const parentCat = rawCatById.get(i.cat);
       if (!parentCat) return false;
-      const evalRes = evaluateItemAvailability(i, parentCat, nowDate);
+      let evalRes = evaluateItemAvailability(i, parentCat, nowDate);
+      // Stores: a sold-out product stays listed (badge + disabled add) instead of disappearing.
+      if (isEstore && i.available === false && evalRes.hidden && !i.manualPause) {
+        evalRes = { ...evalRes, hidden: false, available: false };
+      }
       evalMap.set(i.id, evalRes);
       return !evalRes.hidden;
     });
@@ -2022,7 +2027,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
       allItems: visibleItems,
       itemsByCatMap: byCat,
     };
-  }, [restaurantId, isCatalogViewOnly, orderType, rawCatById, nowDate, dbRev, syncTick]);
+  }, [restaurantId, isEstore, isCatalogViewOnly, orderType, rawCatById, nowDate, dbRev, syncTick]);
 
   const rawLay = rest?.lay;
   const layout: 'grid4' | 'grid3' | 'grid' | 'list' =
