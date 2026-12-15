@@ -5,7 +5,7 @@
 
 
 import { isPastSubscriptionEnd } from '../utils/subscription';
-import { computeBuyGetGifts, describeBuyGetOffer, getLiveBuyGetOffers } from '../utils/buyGetGift';
+import { computeBuyGetGifts, describeBuyGetOffer, getLiveBuyGetOffers, offerBuyIds, offerGiftIds } from '../utils/buyGetGift';
 import React, { Suspense, lazy, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, useReducedMotion } from 'motion/react';
@@ -2005,13 +2005,15 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
 
     let visibleCats = rawCats.filter((c) => !evalMap.get(c.id)?.hidden);
     // «اطلب واحصل على هدية»: the categories of offer items come first in the menu.
-    const giftBuyIds = new Set(getLiveBuyGetOffers(addons.buyGetGift, nowMs).map((o) => String(o.buyItemId)));
-    if (giftBuyIds.size > 0) {
-      const giftCatIds = new Set(
-        getCollection<MenuItem>('items')
+    const liveGiftOffers = getLiveBuyGetOffers(addons.buyGetGift, nowMs);
+    const giftBuyIds = new Set(liveGiftOffers.flatMap((o) => offerBuyIds(o)));
+    if (liveGiftOffers.length > 0) {
+      const giftCatIds = new Set([
+        ...liveGiftOffers.map((o) => o.buyCatId).filter(Boolean) as string[],
+        ...getCollection<MenuItem>('items')
           .filter((i) => i.rid === restaurantId && giftBuyIds.has(String(i.id)))
-          .map((i) => i.cat)
-      );
+          .map((i) => i.cat),
+      ]);
       if (giftCatIds.size > 0) {
         visibleCats = [
           ...visibleCats.filter((c) => giftCatIds.has(c.id)),
@@ -2052,7 +2054,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
     });
 
     // «اطلب واحصل على هدية»: offer items come first (their category is moved to the top above).
-    const giftBuyIds = new Set(getLiveBuyGetOffers(addons.buyGetGift, nowMs).map((o) => String(o.buyItemId)));
+    const giftBuyIds = new Set(getLiveBuyGetOffers(addons.buyGetGift, nowMs).flatMap((o) => offerBuyIds(o)));
     if (giftBuyIds.size > 0) {
       const first = visibleItems.filter((i) => giftBuyIds.has(String(i.id)));
       if (first.length > 0) {
@@ -2180,21 +2182,27 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
   }, [cart]);
 
   // «اطلب واحصل على هدية»: free lines derived from the cart (never stored in it).
+  const [giftChoiceByOffer, setGiftChoiceByOffer] = useState<Record<string, string>>({});
   const buyGetGiftLines = useMemo(() => {
     if (!addons.buyGetGift?.enabled || cart.length === 0) return [];
     const byId = new Map(allItems.map((it) => [String(it.id), it] as const));
     return computeBuyGetGifts(
       addons.buyGetGift,
-      cart.map((l) => ({ itemId: l.itemId, size: l.size, qty: l.qty })),
+      cart.map((l) => ({ itemId: l.itemId, catId: byId.get(String(l.itemId))?.cat, size: l.size, qty: l.qty })),
       nowMs,
-      (id) => {
-        const it = byId.get(String(id));
-        return Boolean(it && it.available !== false);
+      {
+        itemsInCat: (catId) => allItems.filter((it) => String(it.cat) === String(catId)).map((it) => String(it.id)),
+        isAvailable: (id) => {
+          const it = byId.get(String(id));
+          return Boolean(it && it.available !== false);
+        },
+        sizesOf: (id) => (byId.get(String(id))?.sizes || []).map((x) => getSizeLabel(x)),
+        choiceOf: (offerId) => giftChoiceByOffer[offerId],
       }
     ).map((g) => {
       const it = byId.get(String(g.itemId))!;
       const sizes = it.sizes || [];
-      const sz = g.size ? sizes.find((x) => getSizeLabel(x) === g.size) : sizes[0];
+      const sz = (g.size ? sizes.find((x) => getSizeLabel(x) === g.size) : undefined) || sizes[0];
       const unitWorth = sz ? getOptionPrice(sz) : Math.max(0, Number(it.pr) || 0);
       return {
         key: `bgift:${g.offerId}:${it.id}`,
@@ -2206,9 +2214,10 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
         unitWorth,
         img: it.img,
         catName: rawCatById.get(it.cat)?.n,
+        options: g.options.map((id) => ({ id, name: byId.get(String(id))?.n || '' })),
       };
     });
-  }, [addons.buyGetGift, cart, allItems, nowMs, rawCatById]);
+  }, [addons.buyGetGift, cart, allItems, nowMs, rawCatById, giftChoiceByOffer]);
 
   const buyGetGiftCount = buyGetGiftLines.reduce((n, g) => n + g.qty, 0);
   const prevGiftCountRef = useRef(0);
@@ -2427,15 +2436,35 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
     if (live.length === 0) return [];
     const byId = new Map(allItems.map((it) => [String(it.id), it] as const));
     const nameOf = (id: string) => byId.get(String(id))?.n || '';
+    const catNameOf = (id: string) => rawCatById.get(String(id))?.n || '';
     const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
     const hr = (h: number) => `${((h + 11) % 12) + 1}${h < 12 ? 'ص' : 'م'}`;
     return live
-      .filter((o) => byId.has(String(o.buyItemId)) && byId.has(String(o.giftItemId)))
       .map((o) => {
+        const bIds = offerBuyIds(o).filter((id) => byId.has(id));
+        const gIds = offerGiftIds(o).filter((id) => byId.has(id));
+        const firstBuy = bIds[0] || (o.buyCatId ? allItems.find((it) => String(it.cat) === String(o.buyCatId))?.id : undefined);
+        const firstGift = gIds[0] || (o.giftCatId ? allItems.find((it) => String(it.cat) === String(o.giftCatId))?.id : undefined);
+        return { o, bIds, gIds, firstBuy: firstBuy ? String(firstBuy) : '', firstGift: firstGift ? String(firstGift) : '' };
+      })
+      .filter((x) => x.firstBuy && x.firstGift)
+      .map(({ o, bIds, gIds, firstBuy, firstGift }) => {
         const n = Math.max(1, Number(o.buyQty) || 1);
         const g = Math.max(1, Number(o.giftQty) || 1);
-        const same = o.buyItemId === o.giftItemId && (o.buySize || '') === (o.giftSize || '');
-        const giftSize = o.giftSize || (byId.get(String(o.giftItemId))?.sizes?.[0] ? getSizeLabel(byId.get(String(o.giftItemId))!.sizes![0]) : '');
+        const giftChoice = Boolean(o.giftCatId) || gIds.length > 1;
+        const same =
+          !o.buyCatId && !giftChoice && bIds.length === 1 && bIds[0] === gIds[0] && (o.buySize || '') === (o.giftSize || '');
+        const giftSize = o.giftSize || (!giftChoice && byId.get(firstGift)?.sizes?.[0] ? getSizeLabel(byId.get(firstGift)!.sizes![0]) : '');
+        const buyLabel = o.buyCatId
+          ? `من قسم ${catNameOf(o.buyCatId)}`
+          : bIds.length > 1
+          ? bIds.map(nameOf).join(' أو ')
+          : nameOf(firstBuy);
+        const giftLabel = o.giftCatId
+          ? `${catNameOf(o.giftCatId)} (تختار النوع)`
+          : gIds.length > 1
+          ? `${gIds.map(nameOf).join(' أو ')} (تختار)`
+          : nameOf(firstGift);
         const sched: string[] = [];
         if (Array.isArray(o.days) && o.days.length > 0 && o.days.length < 7) sched.push(o.days.map((d) => DAYS[d]).join('، '));
         if (typeof o.startHour === 'number' && typeof o.endHour === 'number' && o.startHour !== o.endHour)
@@ -2444,16 +2473,16 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
         return {
           id: o.id,
           short: same ? `\u2066${n}+${g}\u2069 مجاناً` : 'هدية مجانية',
-          title: describeBuyGetOffer({ ...o, giftSize }, nameOf),
-          buyText: `${n} × ${[nameOf(o.buyItemId), o.buySize].filter(Boolean).join(' ')}`,
-          giftText: `${g > 1 ? `${g} × ` : ''}${[nameOf(o.giftItemId), giftSize].filter(Boolean).join(' ')}`,
-          img: byId.get(String(o.giftItemId))?.img || byId.get(String(o.buyItemId))?.img,
-          buyItemId: String(o.buyItemId),
+          title: describeBuyGetOffer({ ...o, giftSize }, nameOf, catNameOf),
+          buyText: `${n} × ${[buyLabel, o.buySize].filter(Boolean).join(' ')}`,
+          giftText: `${g > 1 ? `${g} × ` : ''}${[giftLabel, giftSize].filter(Boolean).join(' ')}`,
+          img: byId.get(firstGift)?.img || byId.get(firstBuy)?.img,
+          buyItemId: firstBuy,
           scheduleText: sched.length ? sched.join(' · ') : undefined,
           earned,
         };
       });
-  }, [addons.buyGetGift, nowMs, allItems, buyGetGiftLines]);
+  }, [addons.buyGetGift, nowMs, allItems, buyGetGiftLines, rawCatById]);
 
   const handleOpenGiftOfferItem = useCallback(
     (itemId: string) => {
@@ -7786,7 +7815,26 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                           )}
                         </div>
                         <div className="mp-cart-gift-body">
-                          <b>{g.name}</b>
+                          {g.options.length > 1 ? (
+                            <label className="mp-cart-gift-choose">
+                              <span>اختر هديتك</span>
+                              <select
+                                value={g.itemId}
+                                onChange={(e) => {
+                                  const v = e.target.value;
+                                  setGiftChoiceByOffer((p) => ({ ...p, [g.offerId]: v }));
+                                }}
+                              >
+                                {g.options.map((op) => (
+                                  <option key={op.id} value={op.id}>
+                                    {op.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          ) : (
+                            <b>{g.name}</b>
+                          )}
                           <span>
                             {[g.size, g.qty > 1 ? `عدد ${g.qty}` : ''].filter(Boolean).join(' · ') || 'هدية العرض'}
                           </span>

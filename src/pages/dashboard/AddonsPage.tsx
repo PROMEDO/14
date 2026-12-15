@@ -110,6 +110,7 @@ export const AddonsPage: React.FC = () => {
     resolvedPlan,
     currency,
     allItems,
+    allCategories,
     addonsState,
     editingAddonKey,
     addonDraft,
@@ -1665,6 +1666,7 @@ export const AddonsPage: React.FC = () => {
                     offers={Array.isArray(addonDraft.offers) ? addonDraft.offers : []}
                     onChange={(next) => updateDraft((p) => ({ ...p, offers: next }))}
                     items={allItems}
+                    categories={allCategories.map((c) => ({ id: String(c.id), n: String(c.n || '') }))}
                     isStore={terms.isStore}
                   />
                 )}

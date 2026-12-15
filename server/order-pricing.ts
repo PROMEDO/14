@@ -198,6 +198,15 @@ export function recalculateOrderPricing(params: {
   let subtotal = 0;
   let origSubtotal = 0;
 
+  // Customer's gift choice per offer (only the choice is read; the gift itself is rebuilt below).
+  const giftChoiceByOffer = new Map<string, string>();
+  for (const rl of rawItems) {
+    if (!rl || typeof rl !== 'object') continue;
+    const rid0 = String((rl as Record<string, unknown>).id ?? '');
+    const m = /^bgift:([^:]+):(.+)$/.exec(rid0);
+    if (m) giftChoiceByOffer.set(m[1], m[2]);
+  }
+
   for (const rawLine of rawItems) {
     if (!rawLine || typeof rawLine !== 'object' || Array.isArray(rawLine)) {
       return { ok: false, status: 400, error: 'تنسيق أحد أصناف الطلب غير صالح.' };
@@ -365,17 +374,33 @@ export function recalculateOrderPricing(params: {
     addons.buyGetGift,
     normalizedLines
       .filter((l) => typeof l.id === 'string' && menuById.has(l.id as string))
-      .map((l) => ({ itemId: String(l.id), size: typeof l.size === 'string' ? l.size : undefined, qty: Number(l.q) || 0 })),
+      .map((l) => ({
+        itemId: String(l.id),
+        catId: menuById.get(String(l.id))?.cat,
+        size: typeof l.size === 'string' ? l.size : undefined,
+        qty: Number(l.q) || 0,
+      })),
     nowMs,
-    (itemId) => {
-      const g = menuById.get(itemId);
-      return Boolean(g && g.published !== false && g.available !== false);
+    {
+      itemsInCat: (catId) =>
+        [...menuById.values()]
+          .filter((it) => String(it.cat) === String(catId))
+          .sort((a, b) => (Number(a.o) || 0) - (Number(b.o) || 0))
+          .map((it) => String(it.id)),
+      isAvailable: (itemId) => {
+        const g = menuById.get(itemId);
+        return Boolean(g && g.published !== false && g.available !== false);
+      },
+      sizesOf: (itemId) => (menuById.get(itemId)?.sizes || []).map((sz) => getSizeLabel(sz)),
+      choiceOf: (offerId) => giftChoiceByOffer.get(offerId),
     }
   );
   for (const g of giftLines) {
     const gi = menuById.get(g.itemId);
     if (!gi) continue;
-    const sizeOpt = (gi.sizes || []).find((sz) => normalizeTextKey(getSizeLabel(sz)) === normalizeTextKey(g.size || ''));
+    const sizeOpt = g.size
+      ? (gi.sizes || []).find((sz) => normalizeTextKey(getSizeLabel(sz)) === normalizeTextKey(g.size || ''))
+      : undefined;
     const giftSize = sizeOpt ? getSizeLabel(sizeOpt) : (gi.sizes || []).length ? getSizeLabel(gi.sizes![0]) : undefined;
     const unitWorth = sizeOpt ? getOptPrice(sizeOpt) : (gi.sizes || []).length ? getOptPrice(gi.sizes![0]) : Math.max(0, Number(gi.pr) || 0);
     const catRec = gi.cat ? catById.get(gi.cat) : undefined;
