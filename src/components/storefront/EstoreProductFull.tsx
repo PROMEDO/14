@@ -7,6 +7,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Banknote,
   Check,
   ChevronDown,
@@ -26,6 +27,7 @@ import {
 } from 'lucide-react';
 import type { MenuItem, RestaurantReview } from '../../types';
 import { ProductRow } from './EstoreHomeBlocks';
+import { flyToCart } from './EstorePanoBits';
 
 export interface StorePolicyBlock {
   /** heading */
@@ -88,6 +90,8 @@ export interface EstoreProductFullProps {
   qty: number;
   setQty: React.Dispatch<React.SetStateAction<number>>;
   onAdd: () => void;
+  /** Opens the cart drawer (button turns into «عرض السلة» after adding). */
+  onViewCart?: () => void;
   waHref?: string;
   phone?: string;
   phoneHref?: string;
@@ -144,6 +148,7 @@ const EstoreProductFull: React.FC<EstoreProductFullProps> = ({
   qty,
   setQty,
   onAdd,
+  onViewCart,
   waHref,
   phone,
   phoneHref,
@@ -162,6 +167,8 @@ const EstoreProductFull: React.FC<EstoreProductFullProps> = ({
     return product.img ? [product.img] : [];
   }, [product]);
   const [active, setActive] = useState(0);
+  const [addState, setAddState] = useState<'idle' | 'busy' | 'added'>('idle');
+  useEffect(() => setAddState('idle'), [product.id]);
   const [descOpen, setDescOpen] = useState(false);
   const [descLong, setDescLong] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
@@ -230,10 +237,41 @@ const EstoreProductFull: React.FC<EstoreProductFullProps> = ({
     }
   };
 
+  const handleAdd = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (addState === 'added' && onViewCart) {
+      onViewCart();
+      return;
+    }
+    if (addState === 'busy') return;
+    const btn = e.currentTarget;
+    setAddState('busy');
+    window.setTimeout(() => {
+      onAdd();
+      flyToCart(btn, images[0] || product.img);
+      window.setTimeout(() => setAddState('added'), 650);
+    }, 450);
+  };
   const addBtn = (
-    <button type="button" className="mp-pfx-add" onClick={onAdd} disabled={!available}>
-      <ShoppingCart size={17} />
-      <span>{available ? 'أضف إلى السلة' : 'نفدت الكمية'}</span>
+    <button
+      type="button"
+      className={`mp-pfx-add ${addState === 'added' ? 'is-added' : ''} ${addState === 'busy' ? 'is-busy' : ''}`}
+      onClick={handleAdd}
+      disabled={!available}
+      aria-busy={addState === 'busy'}
+    >
+      {addState === 'busy' ? (
+        <span className="mp-pfx-spin" aria-hidden />
+      ) : addState === 'added' && onViewCart ? (
+        <>
+          <span>عرض السلة</span>
+          <ArrowLeft size={17} />
+        </>
+      ) : (
+        <>
+          <ShoppingCart size={17} />
+          <span>{available ? 'أضف إلى السلة' : 'نفدت الكمية'}</span>
+        </>
+      )}
     </button>
   );
 

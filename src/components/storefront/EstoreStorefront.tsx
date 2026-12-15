@@ -17,6 +17,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  UserRound,
   Check,
   Clock,
   Flame,
@@ -72,6 +73,7 @@ import {
 import { formatNumber, getSite, sanitizeSafeHref, sanitizeTelNumber, submitReviewToServer, waLink } from '../../utils/storage';
 import EstoreProductFull from './EstoreProductFull';
 import EstoreLiveSearch from './EstoreLiveSearch';
+import { PanoAnnounceBar, PanoHeroBanners, PanoWordmark, flyToCart, usePanoFonts } from './EstorePanoBits';
 import { navigateToMainSite } from '../../utils/businessDefaults';
 import { AppLogo } from '../AppLogo';
 import { AppSelect } from '../AppSelect';
@@ -151,6 +153,8 @@ export interface EstoreStorefrontProps {
   onSwitchToTable?: () => void;
   /** Full-page product view (config-driven stores only). */
   productPage?: EstoreProductPageState | null;
+  /** Config stores: the checkout page shown inside the store layout. */
+  checkout?: { node: React.ReactNode; onClose: () => void } | null;
   /** Unknown sub-path under the store link: show the store's own 404 until the visitor navigates. */
   notFound?: boolean;
 }
@@ -160,6 +164,7 @@ export interface EstoreProductPageState {
   qty: number;
   setQty: React.Dispatch<React.SetStateAction<number>>;
   onAdd: () => void;
+  onViewCart?: () => void;
   onClose: () => void;
 }
 
@@ -250,6 +255,8 @@ interface EstoreProductCardProps {
   onOpenProduct: (it: MenuItem) => void;
   onQuickAdd: (it: MenuItem, e?: React.MouseEvent) => void;
   onDecrement: (itemId: string, e?: React.MouseEvent) => void;
+  /** Config stores: fly the product to the cart icon on quick add. */
+  fly?: boolean;
 }
 
 const MemoEstoreProductCard: React.FC<EstoreProductCardProps> = React.memo(
@@ -265,6 +272,7 @@ const MemoEstoreProductCard: React.FC<EstoreProductCardProps> = React.memo(
     onOpenProduct,
     onQuickAdd,
     onDecrement,
+    fly,
   }) => {
     const unavailable = !displayOnly && (itemEval ? !itemEval.available : false);
     const showUnavailableBadge =
@@ -344,7 +352,11 @@ const MemoEstoreProductCard: React.FC<EstoreProductCardProps> = React.memo(
                 type="button"
                 className={`mp-bg-cart-btn ${qty > 0 ? 'is-in-cart' : ''}`}
                 disabled={unavailable}
-                onClick={(e) => onQuickAdd(it, e)}
+                onClick={(e) => {
+                  const btn = e.currentTarget;
+                  onQuickAdd(it, e);
+                  if (fly && !hasRequiredChoices) flyToCart(btn, it.img);
+                }}
                 aria-label={`أضف ${it.n} للسلة`}
               >
                 {unavailable ? (
@@ -459,6 +471,7 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
   onRegisterLoyalty,
   onSwitchToTable,
   productPage,
+  checkout,
   notFound = false,
 }) => {
   const [storePage, setStorePage] = useState<StorePageId>('home');
@@ -561,6 +574,9 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
 
   // Optional config-driven homepage + collections (store opts in via rest.storeHome).
   const storeHomeCfg = useMemo(() => readStoreHomeConfig(rest), [rest]);
+  usePanoFonts(Boolean(storeHomeCfg));
+  const [annClosed, setAnnClosed] = useState(false);
+  const pzBrand = storeHomeCfg?.brand?.ar ? storeHomeCfg.brand : null;
   const colItemsMap = useMemo(
     () => (storeHomeCfg ? buildCollectionItemsMap(allItems) : new Map<string, MenuItem[]>()),
     [storeHomeCfg, allItems]
@@ -837,6 +853,7 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
     opts?: { catId?: string; sort?: ProductSortMode; discountOnly?: boolean }
   ) => {
     productPage?.onClose();
+    checkout?.onClose();
     leaveNotFound();
     setStorePage(nextPage);
     if (opts?.catId !== undefined) {
@@ -896,6 +913,7 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
       onOpenProduct={openProductModal}
       onQuickAdd={quickAddOrOpenModal}
       onDecrement={decrementItemFromCart}
+      fly={Boolean(storeHomeCfg)}
     />
   );
 
@@ -1043,6 +1061,7 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
         qty={productPage.qty}
         setQty={productPage.setQty}
         onAdd={productPage.onAdd}
+        onViewCart={productPage.onViewCart}
         waHref={waTarget ? waLink(waTarget, `مرحباً ${rest.n}، أريد أستفسر عن: ${p.n}`) : undefined}
         phone={rest.ph || undefined}
         phoneHref={tel ? `tel:${tel}` : undefined}
@@ -1094,8 +1113,18 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
   const isCountdownActive = Boolean(addons.countdownTimer?.enabled);
 
   return (
-    <div className="mp-bg-store-root" dir="rtl">
+    <div className={`mp-bg-store-root ${storeHomeCfg ? 'is-pano' : ''}`} dir="rtl">
       {/* 1. Dark Top Announcement & Store Controls Bar (#242424 matching backgroundiraq.com) */}
+      {storeHomeCfg?.announce?.length ? (
+        annClosed ? null : (
+          <PanoAnnounceBar
+            items={storeHomeCfg.announce}
+            onOpen={(col) => (col === 'all' ? navigateStorePage('all', { catId: 'all' }) : openCollection(col))}
+            onClose={() => setAnnClosed(true)}
+            closeIcon={<X size={16} strokeWidth={1.8} />}
+          />
+        )
+      ) : (
       <div className="mp-bg-announcement-bar">
         <div className="mp-bg-container mp-bg-announcement-inner">
           <div className="mp-bg-announce-left">
@@ -1199,6 +1228,7 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
           </div>
         </div>
       </div>
+      )}
 
       {/* 2. Sticky Light Minimalist Header (matching backgroundiraq.com desktop & mobile header) */}
       <header className="mp-bg-header">
@@ -1219,6 +1249,9 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
               className="mp-bg-brand"
               onClick={() => navigateStorePage('home')}
             >
+              {pzBrand ? (
+                <PanoWordmark name={pzBrand.ar || rest.n} logo={pzBrand.logo} />
+              ) : (<>
               <div className="mp-bg-logo-wrap">
                 {rest.logo ? (
                   <img src={rest.logo} alt={rest.n} decoding="async" referrerPolicy="no-referrer" />
@@ -1248,6 +1281,7 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
                   ) : null;
                 })()}
               </div>
+              </>)}
             </button>
           </div>
 
@@ -1313,6 +1347,7 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
               <button
                 type="button"
                 className="mp-bg-icon-btn is-cart"
+                data-pz-cart-target=""
                 onClick={openCart}
                 aria-label="سلة التسوق"
                 title="سلة التسوق"
@@ -1542,7 +1577,13 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
           role="dialog"
           aria-modal="true"
         >
-          <aside className="mp-bg-drawer" onClick={(e) => e.stopPropagation()}>
+          {storeHomeCfg && (
+            <button type="button" className="mp-pz-drawer-x" onClick={() => setMobileNavOpen(false)} aria-label="إغلاق القائمة">
+              <X size={22} strokeWidth={1.8} />
+            </button>
+          )}
+          <aside className={`mp-bg-drawer ${storeHomeCfg ? 'is-pano' : ''}`} onClick={(e) => e.stopPropagation()}>
+            {!storeHomeCfg && (
             <div className="mp-bg-drawer-head">
               <div className="mp-bg-drawer-brand">
                 <div className="mp-bg-logo-wrap is-sm">
@@ -1565,6 +1606,7 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
                 <X size={20} />
               </button>
             </div>
+            )}
 
             {storeHomeCfg ? (
               <EstoreConfigDrawerBody
@@ -1706,11 +1748,18 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
 
       {/* 3. Main Page Router */}
       <main className="mp-bg-main">
-        {productPageNode ? productPageNode : notFoundNode ? notFoundNode : (<>
+        {checkout?.node ? checkout.node : productPageNode ? productPageNode : notFoundNode ? notFoundNode : (<>
         {storePage === 'home' && (
           <>
             {/* HERO — light product-forward carousel (panorama parity) */}
-            {heroSlides.length > 0 ? (
+            {storeHomeCfg?.hero?.length ? (
+              <PanoHeroBanners
+                slides={storeHomeCfg.hero}
+                onOpen={openCollection}
+                prevIcon={<ChevronRight size={18} />}
+                nextIcon={<ChevronLeft size={18} />}
+              />
+            ) : heroSlides.length > 0 ? (
               (() => {
                 const active = bannerIdx % heroSlides.length;
                 const hp = heroSlides[active];
@@ -3108,6 +3157,52 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
       )}
 
       {/* 5. Compact Mobile Bottom Utility Navigation Bar */}
+      {storeHomeCfg ? (
+      <nav className="mp-bg-bottom-nav is-pano" aria-label="التنقل السريع">
+        <button
+          type="button"
+          className={`mp-bg-bnav-btn ${storePage === 'home' && !productPageNode ? 'is-active' : ''}`}
+          onClick={() => navigateStorePage('home')}
+        >
+          <Home size={20} strokeWidth={1.7} />
+          <span>الرئيسية</span>
+        </button>
+        <button
+          type="button"
+          className={`mp-bg-bnav-btn ${storePage === 'collections' ? 'is-active' : ''}`}
+          onClick={() => navigateStorePage('collections')}
+        >
+          <LayoutGrid size={20} strokeWidth={1.7} />
+          <span>الفئات</span>
+        </button>
+        <button type="button" className="mp-bg-bnav-btn" onClick={openSearchPanel}>
+          <Search size={20} strokeWidth={1.7} />
+          <span>بحث</span>
+        </button>
+        {!isCatalogViewOnly && (
+          <button
+            type="button"
+            className={`mp-bg-bnav-btn ${totalCount > 0 ? 'has-items' : ''}`}
+            data-pz-cart-target=""
+            onClick={openCart}
+          >
+            <div className="mp-bg-bnav-icon-wrap">
+              <ShoppingCart size={20} strokeWidth={1.7} />
+              <span className="mp-bg-bnav-badge tabular-nums">{totalCount}</span>
+            </div>
+            <span>السلة</span>
+          </button>
+        )}
+        <button
+          type="button"
+          className={`mp-bg-bnav-btn ${storePage === 'favorites' ? 'is-active' : ''}`}
+          onClick={() => navigateStorePage('favorites')}
+        >
+          <UserRound size={20} strokeWidth={1.7} />
+          <span>حسابي</span>
+        </button>
+      </nav>
+      ) : (
       <nav className="mp-bg-bottom-nav" aria-label="التنقل السريع">
         <button
           type="button"
@@ -3178,6 +3273,7 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
           </button>
         )}
       </nav>
+      )}
     </div>
   );
 });

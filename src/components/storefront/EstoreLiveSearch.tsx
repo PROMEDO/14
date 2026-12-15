@@ -121,6 +121,7 @@ const EstoreLiveSearch: React.FC<EstoreLiveSearchProps> = ({
           submit();
         }}
       >
+        <Search className="mp-shs-ico" size={20} strokeWidth={2} aria-hidden />
         <input
           ref={inputRef}
           type="search"

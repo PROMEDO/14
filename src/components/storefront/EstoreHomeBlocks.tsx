@@ -71,6 +71,14 @@ export interface StoreHomeConfig {
     email?: string;
     address?: string;
   };
+  /** Announcement bar messages (marquee), each optionally linking to a collection. */
+  announce?: Array<{ t: string; col?: string }>;
+  /** Home hero banners: desktop + mobile image, linking to a collection. */
+  hero?: Array<{ dk: string; mb?: string; col?: string; alt?: string }>;
+  /** Header wordmark (Arabic store name next to the round mark). */
+  brand?: { ar?: string; logo?: string };
+  /** Drawer «هل تحتاج مساعدة؟» contacts. */
+  help?: { phone?: string; wa?: string };
 }
 
 export function readStoreHomeConfig(rest: any): StoreHomeConfig | null {

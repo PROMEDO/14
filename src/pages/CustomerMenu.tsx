@@ -49,6 +49,7 @@ import {
   Users,
   Utensils,
   X,
+  Tag,
 } from 'lucide-react';
 import {
   Category,
@@ -119,6 +120,7 @@ const EstoreStorefront = lazy(() =>
   import('../components/storefront/EstoreStorefront').then((m) => ({ default: m.EstoreStorefront }))
 );
 import EstoreProductPage from '../components/storefront/EstoreProductPage';
+import EstoreCheckout from '../components/storefront/EstoreCheckout';
 import {
   ActiveMenuDiscount,
   applyMenuPriceDiscount,
@@ -1545,6 +1547,19 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
 
   const [cartOpen, setCartOpen] = useState(false);
   const [checkoutStep, setCheckoutStep] = useState<'cart' | 'details' | 'done'>('cart');
+  // Config stores (panomobile parity): checkout is a page inside the store, not a drawer step.
+  const [estoreCheckoutOpen, setEstoreCheckoutOpen] = useState(false);
+  const [customerLandmark, setCustomerLandmark] = useState('');
+  // After a successful order from the checkout page, show the confirmation in the cart drawer.
+  useEffect(() => {
+    if (estoreCheckoutOpen && checkoutStep === 'done') {
+      setEstoreCheckoutOpen(false);
+      setCartOpen(true);
+    }
+  }, [estoreCheckoutOpen, checkoutStep]);
+  useEffect(() => {
+    if (estoreCheckoutOpen && cart.length === 0 && checkoutStep !== 'done') setEstoreCheckoutOpen(false);
+  }, [estoreCheckoutOpen, cart.length, checkoutStep]);
   const [selectedAreaIdx, setSelectedAreaIdx] = useState<number>(-1);
   const [selectedCityIdx, setSelectedCityIdx] = useState<number>(0);
   const [unlistedAreaSelected, setUnlistedAreaSelected] = useState<boolean>(false);
@@ -2480,9 +2495,9 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
           },
         ];
       });
-      showToast(`تمت إضافة "${it.n}" للسلة`);
+      if (!estoreFullPdp) showToast(`تمت إضافة "${it.n}" للسلة`);
     },
-    [isDisplayOnlyItem, itemEvalMap, rawCatById, nowDate, showToast, openProductModal, activeMenuDiscount, getItemOriginalBaseUnit]
+    [isDisplayOnlyItem, itemEvalMap, rawCatById, nowDate, showToast, openProductModal, activeMenuDiscount, getItemOriginalBaseUnit, estoreFullPdp]
   );
 
   const decrementItemFromCart = useCallback((itemId: string, e?: React.MouseEvent) => {
@@ -2584,17 +2599,13 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
       ];
     });
 
-    showToast(`تمت إضافة ${modalQty} × ${activeProduct.n} للسلة`);
     if (estoreFullPdp) {
-      // Full product page stays open; the cart drawer slides in (panomobile behaviour).
+      // Full product page stays open: the product flies to the cart and the button turns
+      // into «عرض السلة» (panomobile behaviour) — no toast, no auto-opened drawer.
       setModalQty(1);
-      if (!isCatalogViewOnly) {
-        setCheckoutTriedSubmit(false);
-        setCheckoutStep('cart');
-        setCartOpen(true);
-      }
       return;
     }
+    showToast(`تمت إضافة ${modalQty} × ${activeProduct.n} للسلة`);
     setActiveProduct(null);
   };
 
@@ -2716,18 +2727,27 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
     }
 
     if (orderType === 'delivery' && deliveryZones.length > 0 && !activeZone && !unlistedAreaSelected) {
+      if (estoreCheckoutOpen) {
+        showToast('يرجى اختيار المحافظة');
+        return;
+      }
       setZoneDropdownOpen(true);
       showToast('يرجى الضغط على "اختر منطقة التوصيل" وتحديد منطقتك');
       return;
     }
 
-    if (orderType === 'delivery' && !gpsCoords && !gpsAttempted) {
+    if (estoreCheckoutOpen && orderType === 'delivery' && customerAddress.trim().length < 2) {
+      showToast('يرجى كتابة المنطقة أو الحي');
+      return;
+    }
+
+    if (!estoreCheckoutOpen && orderType === 'delivery' && !gpsCoords && !gpsAttempted) {
       gpsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       showToast('يرجى الضغط على زر "تحديد موقعي الحالي" أولاً لتحديد موقعك');
       return;
     }
 
-    if (orderType === 'delivery' && !gpsCoords && gpsAttempted && customerAddress.trim().length < 5) {
+    if (!estoreCheckoutOpen && orderType === 'delivery' && !gpsCoords && gpsAttempted && customerAddress.trim().length < 5) {
       gpsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       showToast('يرجى كتابة عنوانك التفصيلي بوضوح');
       return;
@@ -2823,7 +2843,12 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
             : undefined,
         city: orderType === 'delivery' && !isUnlistedDeliveryArea ? activeCity?.name : undefined,
         deliveryFee: orderType === 'delivery' && !isUnlistedDeliveryArea ? effectiveDeliveryFee : 0,
-        address: orderType === 'delivery' ? customerAddress.trim() || (gpsCoords ? 'تحديد الموقع عبر GPS' : '') : undefined,
+        address:
+          orderType === 'delivery'
+            ? (estoreCheckoutOpen && customerLandmark.trim()
+                ? `${customerAddress.trim()} — أقرب نقطة دالة: ${customerLandmark.trim()}`
+                : customerAddress.trim()) || (gpsCoords ? 'تحديد الموقع عبر GPS' : '')
+            : undefined,
         lat: gpsCoords?.lat,
         lng: gpsCoords?.lng,
         table: tableVal,
@@ -2978,8 +3003,10 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
           ? `${activeZone.area} - ${activeCity.name}`
           : activeZone?.area || activeCity?.name || '';
         const addrText = customerAddress.trim();
+        const landmarkText = estoreCheckoutOpen ? customerLandmark.trim() : '';
         if (areaFallback) customerBlock.push(`المنطقة: ${areaFallback}`);
         if (addrText) customerBlock.push(`العنوان التفصيلي: ${addrText}`);
+        if (landmarkText) customerBlock.push(`أقرب نقطة دالة: ${landmarkText}`);
       }
       if (cu.n) customerBlock.push(`الزبون: ${cu.n}`);
       if (cu.ph) customerBlock.push(`الهاتف: ${cu.ph}`);
@@ -3390,6 +3417,44 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
             promoTickets={promoTickets}
             onRegisterLoyalty={handleRegisterLoyaltyCustomer}
             onSwitchToTable={handleSwitchToTableOrder}
+            checkout={
+              estoreFullPdp && estoreCheckoutOpen && !isCatalogViewOnly
+                ? {
+                    onClose: () => setEstoreCheckoutOpen(false),
+                    node: (
+                      <EstoreCheckout
+                        lines={cart.map((l) => ({ key: l.key, name: l.name, qty: l.qty, unitPrice: l.unitPrice, img: l.img }))}
+                        subtotal={subtotal}
+                        formatMoney={fmtMoney}
+                        zones={deliveryZones.map((z) => ({ area: String(z.area || '').trim(), fee: Number(z.fee) || 0 }))}
+                        zoneIdx={unlistedAreaSelected ? -1 : selectedAreaIdx}
+                        setZoneIdx={(i) => {
+                          setUnlistedAreaSelected(false);
+                          setSelectedAreaIdx(i);
+                          setSelectedCityIdx(0);
+                        }}
+                        name={customerName}
+                        setName={setCustomerName}
+                        phone={customerPhone}
+                        setPhone={setCustomerPhone}
+                        area={customerAddress}
+                        setArea={setCustomerAddress}
+                        landmark={customerLandmark}
+                        setLandmark={setCustomerLandmark}
+                        notes={customerNotes}
+                        setNotes={setCustomerNotes}
+                        submitting={isSubmittingOrder}
+                        onSubmit={() => void handleSubmitOrder({ preventDefault() {} } as React.FormEvent)}
+                        onBackToCart={() => {
+                          setEstoreCheckoutOpen(false);
+                          setCheckoutStep('cart');
+                          setCartOpen(true);
+                        }}
+                      />
+                    ),
+                  }
+                : null
+            }
             productPage={
               estoreFullPdp && activeProduct
                 ? {
@@ -3397,6 +3462,12 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                     qty: modalQty,
                     setQty: setModalQty,
                     onAdd: handleAddConfiguredToCart,
+                    onViewCart: () => {
+                      if (isCatalogViewOnly) return;
+                      setCheckoutTriedSubmit(false);
+                      setCheckoutStep('cart');
+                      setCartOpen(true);
+                    },
                     onClose: () => setActiveProduct(null),
                   }
                 : null
@@ -8052,6 +8123,22 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                         <b className="tabular-nums">{fmtMoney(subtotal)}</b>
                       </div>
                       {(() => {
+                        const saved = cart.reduce(
+                          (acc, l) =>
+                            acc + (typeof l.origUnitPrice === 'number' && l.origUnitPrice > l.unitPrice ? (l.origUnitPrice - l.unitPrice) * l.qty : 0),
+                          0
+                        );
+                        return saved > 0 ? (
+                          <div className="mp-cd-saved">
+                            <span>
+                              <Tag size={14} />
+                              قمت بتوفير
+                            </span>
+                            <b className="tabular-nums">{fmtMoney(saved)}</b>
+                          </div>
+                        ) : null;
+                      })()}
+                      {(() => {
                         const t = (rest as any)?.storeHome?.pdp?.trust?.[0];
                         return t ? (
                           <div className="mp-cd-ship">
@@ -8083,6 +8170,14 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                       setZoneDropdownOpen(false);
                       setZoneSearchQuery('');
                       setGpsErrorMsg('');
+                      if (estoreFullPdp) {
+                        if (orderType !== 'delivery' && enabledTypes.includes('delivery')) setOrderType('delivery');
+                        setCartOpen(false);
+                        setActiveProduct(null);
+                        setEstoreCheckoutOpen(true);
+                        window.scrollTo({ top: 0 });
+                        return;
+                      }
                       setCheckoutStep('details');
                     }}
                     className={`pm-cart-complete-btn ${orderLimitBlocked ? 'blocked' : ''}`}
