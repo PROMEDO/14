@@ -12,6 +12,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Check,
   Clock,
   Flame,
   GitBranch,
@@ -144,7 +145,26 @@ type StorePageId =
   | 'about'
   | 'policies';
 
-type ProductSortMode = 'newest' | 'price_asc' | 'price_desc' | 'name_asc';
+type ProductSortMode =
+  | 'featured'
+  | 'best'
+  | 'name_asc'
+  | 'name_desc'
+  | 'price_asc'
+  | 'price_desc'
+  | 'oldest'
+  | 'newest';
+
+const SORT_OPTIONS: Array<{ value: ProductSortMode; label: string }> = [
+  { value: 'featured', label: 'مميز' },
+  { value: 'best', label: 'الأكثر مبيعًا' },
+  { value: 'name_asc', label: 'أبجديًا، أ-ي' },
+  { value: 'name_desc', label: 'أبجديًا، ي-أ' },
+  { value: 'price_asc', label: 'السعر، من الأقل للأعلى' },
+  { value: 'price_desc', label: 'السعر، من الأعلى للأقل' },
+  { value: 'oldest', label: 'التاريخ، من الأقدم للأحدث' },
+  { value: 'newest', label: 'التاريخ، من الأحدث للأقدم' },
+];
 
 const DAY_LABELS_AR = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
@@ -294,10 +314,7 @@ const MemoEstoreProductCard: React.FC<EstoreProductCardProps> = React.memo(
                     <span className="tabular-nums">{qty}</span>
                   </>
                 ) : (
-                  <>
-                    <ShoppingBag size={15} strokeWidth={2} />
-                    <span>أضف للسلة</span>
-                  </>
+                  <Plus size={18} strokeWidth={2.4} />
                 )}
               </button>
             </div>
@@ -306,12 +323,16 @@ const MemoEstoreProductCard: React.FC<EstoreProductCardProps> = React.memo(
 
         <div className="mp-bg-card-info">
           {(() => {
+            const brand = String((it as any).brand || '').trim();
+            return brand ? <span className="mp-bg-card-brand">{brand}</span> : null;
+          })()}
+          <h3 className="mp-bg-card-title">{it.n}</h3>
+          {(() => {
             const rating = Number((it as any).rating || 0);
             const ratingCount = Number((it as any).ratingCount || 0);
             const soldCount = Number((it as any).soldCount || 0);
-            const brand = String((it as any).brand || '').trim();
             const hasRating = rating > 0 && ratingCount > 0;
-            if (!hasRating && soldCount <= 0 && !brand) return null;
+            if (!hasRating && soldCount <= 0) return null;
             return (
               <div className="mp-bg-card-meta">
                 {hasRating && (
@@ -324,17 +345,15 @@ const MemoEstoreProductCard: React.FC<EstoreProductCardProps> = React.memo(
                 {soldCount > 0 && (
                   <span className="mp-bg-card-sold tabular-nums">تم بيع {formatNumber(soldCount)}</span>
                 )}
-                {brand && <span className="mp-bg-card-brand">البائع: {brand}</span>}
               </div>
             );
           })()}
-          <div className="mp-bg-card-price-row">
+          <div className={`mp-bg-card-price-row ${discountPct > 0 ? 'is-sale' : ''}`}>
             <span className="mp-bg-card-price tabular-nums">{priceInfo.main}</span>
             {discountPct > 0 && priceInfo.rawBefore > 0 && (
               <s className="mp-bg-card-old-price tabular-nums">{formatMoney(priceInfo.rawBefore)}</s>
             )}
           </div>
-          <h3 className="mp-bg-card-title">{it.n}</h3>
           {showUnavailableBadge && (
             <span className="pm-item-unavailable-label">غير متوفر حالياً</span>
           )}
@@ -409,6 +428,12 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
 
   const [sortMode, setSortMode] = useState<ProductSortMode>('newest');
   const [onlyDiscounts, setOnlyDiscounts] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [sortOpen, setSortOpen] = useState(false);
+  const [stockIn, setStockIn] = useState(false);
+  const [stockOut, setStockOut] = useState(false);
+  const [priceMin, setPriceMin] = useState<number | null>(null);
+  const [priceMax, setPriceMax] = useState<number | null>(null);
   const [inlineQuery, setInlineQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
@@ -564,7 +589,7 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
     return pick;
   }, [discountedItems, trendingItems, newestItems]);
 
-  const shopFilteredItems = useMemo(() => {
+  const shopBaseItems = useMemo(() => {
     let list =
       selectedCatId !== 'all' && selectedCatId !== 'discounts'
         ? [...(itemsByCatMap.get(selectedCatId) || [])]
@@ -583,24 +608,110 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
           (catMap.get(it.cat)?.n || '').toLowerCase().includes(trimmedQuery)
       );
     }
-    if (sortMode === 'newest') {
-      list.reverse();
-    } else if (sortMode === 'price_asc') {
-      list.sort((a, b) => (priceInfoById.get(a.id)?.min ?? 0) - (priceInfoById.get(b.id)?.min ?? 0));
-    } else if (sortMode === 'price_desc') {
-      list.sort((a, b) => (priceInfoById.get(b.id)?.min ?? 0) - (priceInfoById.get(a.id)?.min ?? 0));
-    } else if (sortMode === 'name_asc') {
-      list.sort((a, b) => a.n.localeCompare(b.n, 'ar'));
+    return list;
+  }, [allItems, itemsByCatMap, selectedCatId, onlyDiscounts, trimmedQuery, catMap, priceInfoById, getPriceInfo]);
+
+  const shopPriceBounds = useMemo(() => {
+    let lo = Infinity;
+    let hi = 0;
+    for (const it of shopBaseItems) {
+      const m = priceInfoById.get(it.id)?.min ?? 0;
+      if (m < lo) lo = m;
+      if (m > hi) hi = m;
+    }
+    return { lo: Number.isFinite(lo) ? Math.floor(lo) : 0, hi: Math.ceil(hi) };
+  }, [shopBaseItems, priceInfoById]);
+
+  const isItemInStock = useCallback(
+    (it: MenuItem) => {
+      const ev = itemEvalMap.get(it.id);
+      return !(ev && !ev.available);
+    },
+    [itemEvalMap]
+  );
+
+  const shopStockCounts = useMemo(() => {
+    let inS = 0;
+    let out = 0;
+    for (const it of shopBaseItems) {
+      if (isItemInStock(it)) inS++;
+      else out++;
+    }
+    return { inS, out };
+  }, [shopBaseItems, isItemInStock]);
+
+  const shopFilteredItems = useMemo(() => {
+    let list = [...shopBaseItems];
+    if (stockIn !== stockOut) {
+      list = list.filter((it) => (stockIn ? isItemInStock(it) : !isItemInStock(it)));
+    }
+    if (priceMin != null) list = list.filter((it) => (priceInfoById.get(it.id)?.min ?? 0) >= priceMin);
+    if (priceMax != null) list = list.filter((it) => (priceInfoById.get(it.id)?.min ?? 0) <= priceMax);
+    const priceOf = (it: MenuItem) => priceInfoById.get(it.id)?.min ?? 0;
+    switch (sortMode) {
+      case 'featured':
+        list.sort((a, b) => Number(a.o ?? 0) - Number(b.o ?? 0));
+        break;
+      case 'best': {
+        const rank = new Map(trendingItems.map((it, i) => [it.id, i] as const));
+        list.sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9));
+        break;
+      }
+      case 'name_asc':
+        list.sort((a, b) => a.n.localeCompare(b.n, 'ar'));
+        break;
+      case 'name_desc':
+        list.sort((a, b) => b.n.localeCompare(a.n, 'ar'));
+        break;
+      case 'price_asc':
+        list.sort((a, b) => priceOf(a) - priceOf(b));
+        break;
+      case 'price_desc':
+        list.sort((a, b) => priceOf(b) - priceOf(a));
+        break;
+      case 'oldest':
+        break;
+      case 'newest':
+      default:
+        list.reverse();
     }
     return list;
-  }, [allItems, itemsByCatMap, selectedCatId, onlyDiscounts, trimmedQuery, catMap, sortMode, priceInfoById, getPriceInfo]);
+  }, [shopBaseItems, stockIn, stockOut, priceMin, priceMax, sortMode, priceInfoById, trendingItems, isItemInStock]);
+
+  const activeFilterCount =
+    (stockIn ? 1 : 0) + (stockOut ? 1 : 0) + (priceMin != null || priceMax != null ? 1 : 0) + (onlyDiscounts ? 1 : 0);
+
+  const clearShopFilters = () => {
+    setStockIn(false);
+    setStockOut(false);
+    setPriceMin(null);
+    setPriceMax(null);
+    setOnlyDiscounts(false);
+  };
+
+  useEffect(() => {
+    if (!filterOpen && !sortOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setFilterOpen(false);
+        setSortOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    const prevOverflow = document.body.style.overflow;
+    if (filterOpen) document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [filterOpen, sortOpen]);
 
   const [visibleGridLimit, setVisibleGridLimit] = useState(48);
   const loadMoreRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setVisibleGridLimit(48);
-  }, [storePage, selectedCatId, onlyDiscounts, trimmedQuery, sortMode]);
+  }, [storePage, selectedCatId, onlyDiscounts, trimmedQuery, sortMode, stockIn, stockOut, priceMin, priceMax]);
 
   useEffect(() => {
     const el = loadMoreRef.current;
@@ -646,6 +757,12 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
     setCatsDropdownOpen(false);
     setMobileNavOpen(false);
     setSearchFocused(false);
+    setFilterOpen(false);
+    setSortOpen(false);
+    setStockIn(false);
+    setStockOut(false);
+    setPriceMin(null);
+    setPriceMax(null);
     scrollToTop();
   };
 
@@ -676,16 +793,15 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
   );
 
   const renderSectionBreadcrumb = (title: string, subtitle?: string) => (
-    <div className="mp-bg-page-head">
+    <div className="mp-bg-page-head is-banner" data-subtitle={subtitle ? '1' : undefined}>
+      <h1>{title}</h1>
       <div className="mp-bg-breadcrumb">
         <button type="button" onClick={() => navigateStorePage('home')}>
           الرئيسية
         </button>
-        <span>/</span>
+        <ChevronLeft size={13} aria-hidden />
         <span>{title}</span>
       </div>
-      <h1>{title}</h1>
-      {subtitle && <p>{subtitle}</p>}
     </div>
   );
 
@@ -1755,79 +1871,243 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
               currentCategory?.subtitle || `تصفح جميع منتجات ${rest.n} المتاحة الآن`
             )}
 
-            {/* Filter & Sort Controls */}
-            <div className="mp-bg-shop-toolbar">
-              <div className="mp-bg-filter-cats">
+            {/* Toolbar: تصفية | count | ترتيب (panorama parity) */}
+            <div className="mp-bg-shop-bar">
+              <button type="button" className="mp-bg-shop-filter-btn" onClick={() => setFilterOpen(true)}>
+                <SlidersHorizontal size={16} />
+                <span>تصفية</span>
+                {activeFilterCount > 0 && (
+                  <span className="mp-bg-shop-filter-count tabular-nums">{activeFilterCount}</span>
+                )}
+              </button>
+
+              <span className="mp-bg-shop-count">
+                <b className="tabular-nums">{formatNumber(shopFilteredItems.length)}</b> منتج
+              </span>
+
+              <div className="mp-bg-shop-sort">
                 <button
                   type="button"
-                  className={`mp-bg-filter-chip ${selectedCatId === 'all' && !onlyDiscounts ? 'is-active' : ''}`}
-                  onClick={() => {
-                    setSelectedCatId('all');
-                    setOnlyDiscounts(false);
-                  }}
+                  className="mp-bg-shop-sort-btn"
+                  onClick={() => setSortOpen((o) => !o)}
+                  aria-haspopup="listbox"
+                  aria-expanded={sortOpen}
                 >
-                  الكل ({allItems.length})
+                  <span className="mp-bg-shop-sort-k">ترتيب</span>
+                  <span className="mp-bg-shop-sort-v">{SORT_OPTIONS.find((o) => o.value === sortMode)?.label || ''}</span>
+                  <ChevronDown size={14} className={sortOpen ? 'is-rotated' : ''} />
                 </button>
-                {discountedItems.length > 0 && (
-                  <button
-                    type="button"
-                    className={`mp-bg-filter-chip ${onlyDiscounts || selectedCatId === 'discounts' ? 'is-active' : ''}`}
-                    onClick={() => {
-                      setOnlyDiscounts((v) => !v);
-                      if (selectedCatId === 'discounts') setSelectedCatId('all');
-                    }}
-                  >
-                    <Percent size={13} />
-                    <span>التخفيضات ({discountedItems.length})</span>
-                  </button>
+                {sortOpen && (
+                  <>
+                    <div className="mp-bg-sheet-overlay is-sort" onClick={() => setSortOpen(false)} />
+                    <div className="mp-bg-sort-panel" role="listbox" aria-label="ترتيب حسب">
+                      <div className="mp-bg-sort-panel-head">
+                        <b>ترتيب حسب</b>
+                        <button type="button" onClick={() => setSortOpen(false)} aria-label="إغلاق">
+                          <X size={20} />
+                        </button>
+                      </div>
+                      {SORT_OPTIONS.map((o) => (
+                        <button
+                          key={o.value}
+                          type="button"
+                          role="option"
+                          aria-selected={sortMode === o.value}
+                          className={`mp-bg-sort-opt ${sortMode === o.value ? 'is-active' : ''}`}
+                          onClick={() => {
+                            setSortMode(o.value);
+                            setSortOpen(false);
+                          }}
+                        >
+                          <span>{o.label}</span>
+                          {sortMode === o.value && <Check size={16} />}
+                        </button>
+                      ))}
+                    </div>
+                  </>
                 )}
-                {allCategories.map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    className={`mp-bg-filter-chip ${selectedCatId === cat.id ? 'is-active' : ''}`}
-                    onClick={() => setSelectedCatId(cat.id)}
-                  >
-                    {cat.n}
-                  </button>
-                ))}
-              </div>
-
-              <div className="mp-bg-sort-wrap">
-                <div className="mp-bg-inline-filter-search">
-                  <Search size={15} />
-                  <input
-                    type="search"
-                    value={inlineQuery}
-                    onChange={(e) => setInlineQuery(e.target.value)}
-                    placeholder="ابحث بالاسم..."
-                  />
-                  {inlineQuery && (
-                    <button type="button" onClick={() => setInlineQuery('')} aria-label="مسح">
-                      <X size={13} />
-                    </button>
-                  )}
-                </div>
-
-                <div className="mp-bg-sort-select-wrap">
-                  <SlidersHorizontal size={14} />
-                  <AppSelect
-                    title="ترتيب المنتجات"
-                    aria-label="ترتيب المنتجات"
-                    variant="compact"
-                    value={sortMode}
-                    onChange={(val) => setSortMode(val as ProductSortMode)}
-                    options={[
-                      { value: 'newest', label: 'الأحدث' },
-                      { value: 'price_asc', label: 'الأقل سعراً' },
-                      { value: 'price_desc', label: 'الأعلى سعراً' },
-                      { value: 'name_asc', label: 'الاسم (أ - ي)' },
-                    ]}
-                    style={{ border: 'none', background: 'transparent', padding: '0 4px', minHeight: '28px', minWidth: '110px' }}
-                  />
-                </div>
               </div>
             </div>
+
+            {(trimmedQuery || onlyDiscounts) && (
+              <div className="mp-bg-shop-active">
+                {trimmedQuery && (
+                  <button type="button" className="mp-bg-shop-active-chip" onClick={() => setInlineQuery('')}>
+                    <span>البحث: «{inlineQuery.trim()}»</span>
+                    <X size={13} />
+                  </button>
+                )}
+                {onlyDiscounts && (
+                  <button type="button" className="mp-bg-shop-active-chip" onClick={() => setOnlyDiscounts(false)}>
+                    <span>التخفيضات فقط</span>
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+            )}
+
+            {filterOpen && (
+              <div className="mp-bg-filter-layer" role="dialog" aria-modal="true" aria-label="تصفية">
+                <div className="mp-bg-sheet-overlay" onClick={() => setFilterOpen(false)} />
+                <aside className="mp-bg-filter-drawer">
+                  <div className="mp-bg-filter-head">
+                    <b>تصفية</b>
+                    <button type="button" onClick={() => setFilterOpen(false)} aria-label="إغلاق">
+                      <X size={20} />
+                    </button>
+                  </div>
+                  <div className="mp-bg-filter-body">
+                    {shopStockCounts.out > 0 && (
+                    <div className="mp-bg-filter-group">
+                      <h4>المخزون</h4>
+                      <label className="mp-bg-filter-check">
+                        <input type="checkbox" checked={stockIn} onChange={(e) => setStockIn(e.target.checked)} />
+                        <span>
+                          متوفر في المخزون (<span className="tabular-nums">{shopStockCounts.inS}</span>)
+                        </span>
+                      </label>
+                      <label className="mp-bg-filter-check">
+                        <input type="checkbox" checked={stockOut} onChange={(e) => setStockOut(e.target.checked)} />
+                        <span>
+                          غير متوفر (<span className="tabular-nums">{shopStockCounts.out}</span>)
+                        </span>
+                      </label>
+                    </div>
+                    )}
+
+                    <div className="mp-bg-filter-group">
+                      <h4>السعر</h4>
+                      {(() => {
+                        const { lo, hi } = shopPriceBounds;
+                        const span = Math.max(1, hi - lo);
+                        const step = span > 20000 ? 250 : 1;
+                        const curMin = Math.max(lo, Math.min(priceMin ?? lo, hi));
+                        const curMax = Math.min(hi, Math.max(priceMax ?? hi, lo));
+                        const pLo = ((curMin - lo) / span) * 100;
+                        const pHi = ((curMax - lo) / span) * 100;
+                        return (
+                          <>
+                            <div
+                              className="mp-bg-range"
+                              style={{ ['--lo' as any]: `${pLo}%`, ['--hi' as any]: `${pHi}%` }}
+                            >
+                              <span className="mp-bg-range-fill" />
+                              <input
+                                type="range"
+                                min={lo}
+                                max={hi}
+                                step={step}
+                                value={curMin}
+                                disabled={hi <= lo}
+                                aria-label="أقل سعر"
+                                onChange={(e) => {
+                                  const v = Math.min(Number(e.target.value), curMax);
+                                  setPriceMin(v <= lo ? null : v);
+                                }}
+                              />
+                              <input
+                                type="range"
+                                min={lo}
+                                max={hi}
+                                step={step}
+                                value={curMax}
+                                disabled={hi <= lo}
+                                aria-label="أعلى سعر"
+                                onChange={(e) => {
+                                  const v = Math.max(Number(e.target.value), curMin);
+                                  setPriceMax(v >= hi ? null : v);
+                                }}
+                              />
+                            </div>
+                            <div className="mp-bg-range-inputs">
+                              <label>
+                                <span>{currency}</span>
+                                <input
+                                  type="number"
+                                  inputMode="numeric"
+                                  min={0}
+                                  value={priceMin ?? ''}
+                                  placeholder={String(lo)}
+                                  aria-label="من"
+                                  onChange={(e) => setPriceMin(e.target.value === '' ? null : Number(e.target.value))}
+                                />
+                              </label>
+                              <span className="mp-bg-range-sep">-</span>
+                              <label>
+                                <span>{currency}</span>
+                                <input
+                                  type="number"
+                                  inputMode="numeric"
+                                  min={0}
+                                  value={priceMax ?? ''}
+                                  placeholder={String(hi)}
+                                  aria-label="إلى"
+                                  onChange={(e) => setPriceMax(e.target.value === '' ? null : Number(e.target.value))}
+                                />
+                              </label>
+                            </div>
+                          </>
+                        );
+                      })()}
+                    </div>
+
+                    {discountedItems.length > 0 && (
+                      <div className="mp-bg-filter-group">
+                        <h4>العروض</h4>
+                        <label className="mp-bg-filter-check">
+                          <input
+                            type="checkbox"
+                            checked={onlyDiscounts}
+                            onChange={(e) => setOnlyDiscounts(e.target.checked)}
+                          />
+                          <span>
+                            التخفيضات فقط (<span className="tabular-nums">{discountedItems.length}</span>)
+                          </span>
+                        </label>
+                      </div>
+                    )}
+
+                    {allCategories.length > 0 && (
+                      <div className="mp-bg-filter-group">
+                        <h4>القسم</h4>
+                        <label className="mp-bg-filter-check">
+                          <input
+                            type="radio"
+                            name="mp-shop-cat"
+                            checked={selectedCatId === 'all' || selectedCatId === 'discounts'}
+                            onChange={() => setSelectedCatId('all')}
+                          />
+                          <span>
+                            الكل (<span className="tabular-nums">{allItems.length}</span>)
+                          </span>
+                        </label>
+                        {allCategories.map((cat) => (
+                          <label key={cat.id} className="mp-bg-filter-check">
+                            <input
+                              type="radio"
+                              name="mp-shop-cat"
+                              checked={selectedCatId === cat.id}
+                              onChange={() => setSelectedCatId(cat.id)}
+                            />
+                            <span>
+                              {cat.n} (<span className="tabular-nums">{(itemsByCatMap.get(cat.id) || []).length}</span>)
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div className="mp-bg-filter-foot">
+                    <button type="button" className="mp-bg-filter-clear" onClick={clearShopFilters}>
+                      مسح الكل
+                    </button>
+                    <button type="button" className="mp-bg-filter-apply" onClick={() => setFilterOpen(false)}>
+                      عرض <span className="tabular-nums">{formatNumber(shopFilteredItems.length)}</span> منتج
+                    </button>
+                  </div>
+                </aside>
+              </div>
+            )}
 
             {shopFilteredItems.length === 0 ? (
               <div className="mp-bg-empty-state">
@@ -1840,7 +2120,7 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
                   onClick={() => {
                     setInlineQuery('');
                     setSelectedCatId('all');
-                    setOnlyDiscounts(false);
+                    clearShopFilters();
                   }}
                 >
                   عرض جميع المنتجات
