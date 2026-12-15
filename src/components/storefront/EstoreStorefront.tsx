@@ -348,6 +348,7 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
   rest,
   allCategories,
   allItems,
+  currency,
   categoryEvalMap,
   itemEvalMap,
   getPriceInfo,
@@ -543,6 +544,25 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
   const favoriteItems = useMemo(() => {
     return allItems.filter((it) => favoriteSet.has(it.id));
   }, [allItems, favoriteSet]);
+
+  // Featured products for the light hero carousel (discounted first, then trending/newest).
+  const heroSlides = useMemo(() => {
+    const seen = new Set<string>();
+    const pick: MenuItem[] = [];
+    const pools = [discountedItems, trendingItems, newestItems];
+    for (const pool of pools) {
+      for (const it of pool) {
+        const img = it.img || (Array.isArray((it as any).images) ? (it as any).images[0] : '');
+        if (img && !seen.has(it.id)) {
+          seen.add(it.id);
+          pick.push(it);
+        }
+        if (pick.length >= 5) break;
+      }
+      if (pick.length >= 5) break;
+    }
+    return pick;
+  }, [discountedItems, trendingItems, newestItems]);
 
   const shopFilteredItems = useMemo(() => {
     let list =
@@ -750,7 +770,36 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
                 <EstoreLiveCountdown endHour={addons.countdownTimer?.endHour} />
               </>
             ) : (
-              cleanStoreTagline || `أهلاً بكم في ${rest.n} — تسوق الآن واستلم طلبك بكل سهولة`
+              (() => {
+                const msgs: string[] = [
+                  cleanStoreTagline || `أهلاً بكم في ${rest.n} — تسوق الآن واستلم طلبك بكل سهولة`,
+                ];
+                let maxPct = 0;
+                for (const it of discountedItems) {
+                  const p = priceInfoById.get(it.id);
+                  if (p && p.rawBefore > 0 && p.rawBefore > p.min) {
+                    maxPct = Math.max(maxPct, Math.round(((p.rawBefore - p.min) / p.rawBefore) * 100));
+                  }
+                }
+                if (maxPct > 0) msgs.push(`خصم يصل إلى ${maxPct}% على منتجات مختارة`);
+                if (freeDeliveryEnabled && freeDeliveryMin)
+                  msgs.push(`توصيل مجاني للطلبات فوق ${formatNumber(freeDeliveryMin)} ${currency}`);
+                if (waTarget) msgs.push('اطلب بسهولة عبر واتساب');
+                const loop = [...msgs, ...msgs, ...msgs, ...msgs];
+                return (
+                  <div className="mp-bg-ticker" aria-label="إعلانات المتجر">
+                    <div className="mp-bg-ticker-track">
+                      {[0, 1].map((half) => (
+                        <div className="mp-bg-ticker-half" key={half} aria-hidden={half === 1}>
+                          {loop.map((m, i) => (
+                            <span className="mp-bg-ticker-item" key={i}>{m}</span>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()
             )}
           </div>
 
@@ -825,7 +874,70 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
             </button>
           </div>
 
-          {/* Center Desktop Navigation Links + Interactive Categories Dropdown */}
+          {/* Prominent header search (panorama parity) */}
+          <button
+            type="button"
+            className="mp-bg-header-search"
+            onClick={openSearchPanel}
+            aria-label="بحث عن منتج"
+          >
+            <span className="mp-bg-header-search-ph">
+              {inlineQuery ? inlineQuery : `ابحث عن "${allCategories[0]?.n || 'منتج'}"`}
+            </span>
+            <span className="mp-bg-header-search-btn">
+              <Search size={16} strokeWidth={2.2} />
+              <span>بحث</span>
+            </span>
+          </button>
+
+          {/* End Utility Icons: Search, Wishlist, Cart */}
+          <div className="mp-bg-header-actions">
+            <button
+              type="button"
+              className={`mp-bg-icon-btn is-search ${searchOpen ? 'is-active' : ''}`}
+              onClick={() => (searchOpen ? setSearchOpen(false) : openSearchPanel())}
+              aria-label="بحث عن منتج"
+              title="بحث"
+            >
+              {searchOpen ? <X size={19} strokeWidth={1.8} /> : <Search size={19} strokeWidth={1.8} />}
+            </button>
+
+            <button
+              type="button"
+              className={`mp-bg-icon-btn ${storePage === 'favorites' ? 'is-active' : ''}`}
+              onClick={() => navigateStorePage('favorites')}
+              aria-label="المفضلات"
+              title="المفضلات"
+            >
+              <Heart size={19} strokeWidth={1.8} />
+              {favoriteIds.length > 0 && (
+                <span className="mp-bg-icon-badge tabular-nums">{favoriteIds.length}</span>
+              )}
+            </button>
+
+            {!isCatalogViewOnly && (
+              <button
+                type="button"
+                className="mp-bg-icon-btn is-cart"
+                onClick={openCart}
+                aria-label="سلة التسوق"
+                title="سلة التسوق"
+              >
+                <ShoppingBag size={19} strokeWidth={1.8} />
+                <span className="mp-bg-icon-badge is-dark tabular-nums">{totalCount}</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Second header row: كل الفئات + navigation (panorama parity) */}
+        <div className="mp-bg-header-row2">
+          <div className="mp-bg-container mp-bg-header-row2-inner">
+            <button type="button" className="mp-bg-allcats-btn" onClick={openCatsModal}>
+              <Menu size={18} strokeWidth={2} />
+              <span>كل الفئات</span>
+              <ChevronDown size={15} />
+            </button>
           <nav className="mp-bg-desktop-nav" aria-label="التنقل الرئيسي">
             <button
               type="button"
@@ -901,44 +1013,6 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
                 </button>
               ))}
           </nav>
-
-          {/* End Utility Icons: Search, Wishlist, Cart */}
-          <div className="mp-bg-header-actions">
-            <button
-              type="button"
-              className={`mp-bg-icon-btn ${searchOpen ? 'is-active' : ''}`}
-              onClick={() => (searchOpen ? setSearchOpen(false) : openSearchPanel())}
-              aria-label="بحث عن منتج"
-              title="بحث"
-            >
-              {searchOpen ? <X size={19} strokeWidth={1.8} /> : <Search size={19} strokeWidth={1.8} />}
-            </button>
-
-            <button
-              type="button"
-              className={`mp-bg-icon-btn ${storePage === 'favorites' ? 'is-active' : ''}`}
-              onClick={() => navigateStorePage('favorites')}
-              aria-label="المفضلات"
-              title="المفضلات"
-            >
-              <Heart size={19} strokeWidth={1.8} />
-              {favoriteIds.length > 0 && (
-                <span className="mp-bg-icon-badge tabular-nums">{favoriteIds.length}</span>
-              )}
-            </button>
-
-            {!isCatalogViewOnly && (
-              <button
-                type="button"
-                className="mp-bg-icon-btn is-cart"
-                onClick={openCart}
-                aria-label="سلة التسوق"
-                title="سلة التسوق"
-              >
-                <ShoppingBag size={19} strokeWidth={1.8} />
-                <span className="mp-bg-icon-badge is-dark tabular-nums">{totalCount}</span>
-              </button>
-            )}
           </div>
         </div>
 
@@ -1200,8 +1274,116 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
       <main className="mp-bg-main">
         {storePage === 'home' && (
           <>
-            {/* HERO SLIDER (Exact backgroundiraq slider-hero pattern) */}
-            {coverImages.length > 0 && (
+            {/* HERO — light product-forward carousel (panorama parity) */}
+            {heroSlides.length > 0 ? (
+              (() => {
+                const active = bannerIdx % heroSlides.length;
+                const hp = heroSlides[active];
+                const hpImg =
+                  hp.img || (Array.isArray((hp as any).images) ? (hp as any).images[0] : '');
+                const hpInfo = priceInfoById.get(hp.id);
+                return (
+                  <section className="mp-bg-hero-section is-lite" aria-label="واجهة المتجر">
+                    <div className="mp-bg-hero-wrap mp-bg-hero-lite">
+                      <div className="mp-bg-container mp-bg-hero-lite-inner">
+                        <div className="mp-bg-hero-lite-text">
+                          <span className="mp-bg-hero-eyebrow">{rest.n}</span>
+                          <h1 className="mp-bg-hero-title">{hp.n}</h1>
+                          {hpInfo && (
+                            <div className="mp-bg-hero-price">
+                              <span className="mp-bg-hero-price-main tabular-nums">{hpInfo.main}</span>
+                              {hpInfo.rawBefore > hpInfo.min && (
+                                <span className="mp-bg-hero-price-old tabular-nums">
+                                  {formatNumber(hpInfo.rawBefore)} {currency}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          <div className="mp-bg-hero-cta-row">
+                            <button
+                              type="button"
+                              className="mp-bg-btn-solid"
+                              onClick={() => openProductModal(hp)}
+                            >
+                              <span>اشتري الآن</span>
+                              <ArrowLeft size={16} />
+                            </button>
+                            {discountedItems.length > 0 ? (
+                              <button
+                                type="button"
+                                className="mp-bg-btn-outline-dark"
+                                onClick={() => navigateStorePage('discounts')}
+                              >
+                                <span>التخفيضات ({discountedItems.length})</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                className="mp-bg-btn-outline-dark"
+                                onClick={() => navigateStorePage('all')}
+                              >
+                                <span>تصفّح الكل</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="mp-bg-hero-lite-visual">
+                          <span className="mp-bg-hero-blob" aria-hidden />
+                          <span className="mp-bg-hero-deco-dots" aria-hidden />
+                          {hpImg ? (
+                            <img
+                              key={hpImg}
+                              src={hpImg}
+                              alt={hp.n}
+                              className="mp-bg-hero-lite-img"
+                              decoding="async"
+                              referrerPolicy="no-referrer"
+                            />
+                          ) : (
+                            <ShoppingBag size={88} strokeWidth={1.1} />
+                          )}
+                        </div>
+                      </div>
+
+                      {heroSlides.length > 1 && (
+                        <>
+                          <button
+                            type="button"
+                            className="mp-bg-hero-arrow is-next"
+                            onClick={() =>
+                              setBannerIdx((i) => (i - 1 + heroSlides.length) % heroSlides.length)
+                            }
+                            aria-label="السابق"
+                          >
+                            <ChevronRight size={20} />
+                          </button>
+                          <button
+                            type="button"
+                            className="mp-bg-hero-arrow is-prev"
+                            onClick={() => setBannerIdx((i) => (i + 1) % heroSlides.length)}
+                            aria-label="التالي"
+                          >
+                            <ChevronLeft size={20} />
+                          </button>
+                          <div className="mp-bg-hero-dots">
+                            {heroSlides.map((_, idx) => (
+                              <button
+                                key={idx}
+                                type="button"
+                                className={`mp-bg-hero-dot ${idx === active ? 'is-active' : ''}`}
+                                onClick={() => setBannerIdx(idx)}
+                                aria-label={`عرض ${idx + 1}`}
+                              />
+                            ))}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </section>
+                );
+              })()
+            ) : coverImages.length > 0 ? (
               <section className="mp-bg-hero-section" aria-label="واجهة المتجر">
                 <div className="mp-bg-hero-wrap">
                   {coverImages.map((imgUrl, idx) => (
@@ -1279,7 +1461,7 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
                   )}
                 </div>
               </section>
-            )}
+            ) : null}
 
             {/* PROMO TICKETS STRIP (Only shown when corresponding addons are active) */}
             {promoTickets.length > 0 && (
