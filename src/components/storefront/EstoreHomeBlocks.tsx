@@ -122,7 +122,7 @@ const ViewAll: React.FC<{ onClick: () => void }> = ({ onClick }) => (
   </button>
 );
 
-const ProductRow: React.FC<{
+export const ProductRow: React.FC<{
   items: MenuItem[];
   keyPrefix: string;
   renderProductCard: BlocksProps['renderProductCard'];

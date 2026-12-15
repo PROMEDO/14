@@ -43,6 +43,8 @@ import {
   Star,
   Store,
   Trash2,
+  StickyNote,
+  Banknote,
   Truck,
   Users,
   Utensils,
@@ -142,6 +144,8 @@ import {
 
 interface PublicMenuViewProps {
   restaurantId: string;
+  /** Unknown sub-path under a store link (e.g. /slug/xyz): stores with a config home show their own 404. */
+  storeNotFound?: boolean;
   session: Session | null;
   onNavigate: (hash: string) => void;
   showToast: (msg: string) => void;
@@ -781,6 +785,7 @@ const MemoGridItemCard = React.memo<MemoCustomerItemProps>(
 
 const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
   restaurantId,
+  storeNotFound = false,
   session,
   onNavigate,
   showToast,
@@ -896,6 +901,10 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
     [terms.pickupLabel, terms.dineInOrBranchNote]
   );
   const isEstore = terms.isStore;
+  // Config-driven stores (rest.storeHome) show products as a full page inside the storefront.
+  const estoreFullPdp = Boolean(isEstore && Array.isArray((rest as any)?.storeHome?.blocks) && (rest as any).storeHome.blocks.length);
+  const [cartNoteSheetOpen, setCartNoteSheetOpen] = useState(false);
+  const [alsoBoughtIdx, setAlsoBoughtIdx] = useState(0);
   const resolvedThemePreset = isEstore ? 'estore' : rest?.themePreset;
   const resolvedThemeMode = isEstore ? 'light' : rest?.themeMode;
   const activeTheme = getMenuThemeById(resolvedThemePreset, resolvedThemeMode);
@@ -2407,7 +2416,8 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
   const openProductModal = useCallback(
     (it: MenuItem) => {
       const itemEval = itemEvalMap.get(it.id) || evaluateItemAvailability(it, rawCatById.get(it.cat), nowDate);
-      if (!itemEval.available && !isDisplayOnlyItem(it)) {
+      // Config-driven stores open sold-out products too (full page shows «نفدت الكمية»).
+      if (!itemEval.available && !isDisplayOnlyItem(it) && !estoreFullPdp) {
         showToast(itemEval.reasonText || 'هذا الصنف غير متوفر حالياً');
         return;
       }
@@ -2422,7 +2432,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
       setModalItemNote('');
       setAllergensOpen(false);
     },
-    [itemEvalMap, rawCatById, nowDate, isDisplayOnlyItem, showToast]
+    [itemEvalMap, rawCatById, nowDate, isDisplayOnlyItem, showToast, estoreFullPdp]
   );
 
   const quickAddOrOpenModal = useCallback(
@@ -2575,6 +2585,16 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
     });
 
     showToast(`تمت إضافة ${modalQty} × ${activeProduct.n} للسلة`);
+    if (estoreFullPdp) {
+      // Full product page stays open; the cart drawer slides in (panomobile behaviour).
+      setModalQty(1);
+      if (!isCatalogViewOnly) {
+        setCheckoutTriedSubmit(false);
+        setCheckoutStep('cart');
+        setCartOpen(true);
+      }
+      return;
+    }
     setActiveProduct(null);
   };
 
@@ -3135,6 +3155,14 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
       />
     );
   }
+  if (storeNotFound && !estoreFullPdp) {
+    return (
+      <UnavailablePage
+        site={getSite()}
+        onNavigate={(p) => navigateToMainSite(p, onNavigate, getSite())}
+      />
+    );
+  }
   if (isMenuExpired && !isOwner) {
     return (
       <UnavailablePage
@@ -3307,6 +3335,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
           }
         >
           <EstoreStorefront
+            notFound={storeNotFound}
             rest={rest}
             currency={currency}
             allCategories={allCategories}
@@ -3361,6 +3390,17 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
             promoTickets={promoTickets}
             onRegisterLoyalty={handleRegisterLoyaltyCustomer}
             onSwitchToTable={handleSwitchToTableOrder}
+            productPage={
+              estoreFullPdp && activeProduct
+                ? {
+                    product: activeProduct,
+                    qty: modalQty,
+                    setQty: setModalQty,
+                    onAdd: handleAddConfiguredToCart,
+                    onClose: () => setActiveProduct(null),
+                  }
+                : null
+            }
           />
         </Suspense>
       ) : (
@@ -6515,7 +6555,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
       {/* ================================================================
           MODAL 1: PRODUCT DETAIL SHEET (Sizes, Choices, Extras, Allergens)
           ================================================================ */}
-      {activeProduct && (
+      {activeProduct && !estoreFullPdp && (
         <div className="pm-modal-backdrop" onClick={() => setActiveProduct(null)}>
           {isEstore ? (
             <EstoreProductPage
@@ -7041,9 +7081,9 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
           MODAL 2: MULTI-STEP CART & CHECKOUT DRAWER (Sticky "متابعة الطلب")
           ================================================================ */}
       {cartOpen && !isCatalogViewOnly && (
-        <div className="pm-modal-backdrop" onClick={() => setCartOpen(false)}>
+        <div className={`pm-modal-backdrop ${estoreFullPdp ? 'mp-cd-bg' : ''}`} onClick={() => setCartOpen(false)}>
           <motion.div
-            className="pm-sheet pm-cart-sheet"
+            className={`pm-sheet pm-cart-sheet ${estoreFullPdp ? 'mp-cd' : ''}`}
             onClick={(e) => e.stopPropagation()}
             {...dashModalMotion(prefersReducedMotion)}
           >
@@ -7068,6 +7108,8 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                     ? 'تم تأكيد طلبك'
                     : checkoutStep === 'details'
                     ? 'إكمال بيانات الطلب'
+                    : estoreFullPdp
+                    ? 'سلة التسوق'
                     : totalCount > 0
                     ? `سلة الطلبات (${totalCount})`
                     : 'سلة الطلبات'}
@@ -7338,7 +7380,47 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                     }}
                   >
                     {cart.map((line) =>
-                      !isEstore ? (
+                      estoreFullPdp ? (
+                        <div key={line.key} className="mp-cd-line">
+                          <div className="mp-cd-line-img">
+                            {line.img ? (
+                              <img src={line.img} alt={line.name} loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+                            ) : null}
+                          </div>
+                          <div className="mp-cd-line-body">
+                            <b className="mp-cd-line-name">{line.name}</b>
+                            {(line.size || line.choices.length > 0 || line.extras.length > 0) && (
+                              <span className="mp-cd-line-meta">
+                                {[line.size, ...line.choices, ...line.extras].filter(Boolean).join(' · ')}
+                              </span>
+                            )}
+                            <span className="mp-cd-line-price tabular-nums">{fmtMoney(line.unitPrice * line.qty)}</span>
+                            <div className="mp-cd-line-act">
+                              <div className="mp-cd-qty">
+                                <button type="button" onClick={() => updateCartLineQty(line.key, 1)} aria-label="زيادة الكمية">
+                                  <Plus size={14} />
+                                </button>
+                                <b className="tabular-nums">{line.qty}</b>
+                                <button
+                                  type="button"
+                                  onClick={() => updateCartLineQty(line.key, -1)}
+                                  aria-label={line.qty <= 1 ? 'حذف المنتج' : 'إنقاص الكمية'}
+                                >
+                                  {line.qty <= 1 ? <Trash2 size={13} /> : <Minus size={14} />}
+                                </button>
+                              </div>
+                              <button
+                                type="button"
+                                className="mp-cd-del"
+                                onClick={() => updateCartLineQty(line.key, -line.qty)}
+                                aria-label="حذف المنتج"
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ) : !isEstore ? (
                         <div key={line.key} className="pm-toters-cart-row">
                           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0, flex: 1 }}>
@@ -7575,8 +7657,62 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                     );
                   })()}
 
+                  {estoreFullPdp && (() => {
+                    const inCart = new Set(cart.map((l) => l.itemId));
+                    const also = allItems
+                      .filter((it) => !inCart.has(it.id) && itemEvalMap.get(it.id)?.available !== false && it.img)
+                      .sort((a, b) => Number((b as any).soldCount || 0) - Number((a as any).soldCount || 0))
+                      .slice(0, 6);
+                    const cur = also.length ? also[alsoBoughtIdx % also.length] : null;
+                    const curInfo = cur ? getEstorePriceInfo(cur) : null;
+                    return (
+                      <>
+                        <div className="mp-cd-tools">
+                          <button type="button" onClick={() => setCartNoteSheetOpen(true)}>
+                            <StickyNote size={15} />
+                            <span>{customerNotes.trim() ? 'تعديل ملاحظة الطلب' : 'ملاحظة للطلب'}</span>
+                          </button>
+                        </div>
+                        {cur && curInfo ? (
+                          <div className="mp-cd-also">
+                            <h4>اشترى العملاء أيضاً</h4>
+                            <button
+                              type="button"
+                              className="mp-cd-also-item"
+                              onClick={() => {
+                                setCartOpen(false);
+                                openProductModal(cur);
+                              }}
+                            >
+                              <img src={cur.img} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                              <span>
+                                <span className="mp-cd-also-name">{cur.n}</span>
+                                <b className="tabular-nums">{fmtMoney(curInfo.min)}</b>
+                              </span>
+                            </button>
+                            {also.length > 1 && (
+                              <div className="mp-cd-also-nav">
+                                <button type="button" aria-label="السابق" onClick={() => setAlsoBoughtIdx((i) => (i - 1 + also.length) % also.length)}>
+                                  <ChevronLeft size={16} style={{ transform: 'rotate(180deg)' }} />
+                                </button>
+                                <span className="mp-cd-also-dots">
+                                  {also.map((x, i) => (
+                                    <i key={x.id} className={i === alsoBoughtIdx % also.length ? 'is-on' : ''} />
+                                  ))}
+                                </span>
+                                <button type="button" aria-label="التالي" onClick={() => setAlsoBoughtIdx((i) => (i + 1) % also.length)}>
+                                  <ChevronLeft size={16} />
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        ) : null}
+                      </>
+                    );
+                  })()}
+
                   {/* General Order Note Bar */}
-                  <div className="pm-cart-note-wrap">
+                  <div className={`pm-cart-note-wrap ${estoreFullPdp ? 'mp-cd-hide' : ''}`}>
                     <input
                       id="pm-order-general-note"
                       type="text"
@@ -7724,6 +7860,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
 
                   {/* Totals Card */}
                   <div
+                    className={estoreFullPdp ? 'mp-cd-hide' : undefined}
                     style={{
                       background: 'var(--pm-soft)',
                       border: '1px solid var(--pm-line)',
@@ -7908,6 +8045,23 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
 
                 {/* Sticky Pinned Bottom Footer */}
                 <div className="pm-cart-footer">
+                  {estoreFullPdp && (
+                    <div className="mp-cd-sum">
+                      <div className="mp-cd-sum-row">
+                        <span>المجموع الفرعي</span>
+                        <b className="tabular-nums">{fmtMoney(subtotal)}</b>
+                      </div>
+                      {(() => {
+                        const t = (rest as any)?.storeHome?.pdp?.trust?.[0];
+                        return t ? (
+                          <div className="mp-cd-ship">
+                            <Truck size={14} />
+                            <span>{[t.t, t.s].filter(Boolean).join(' ')}</span>
+                          </div>
+                        ) : null;
+                      })()}
+                    </div>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -7933,10 +8087,35 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                     }}
                     className={`pm-cart-complete-btn ${orderLimitBlocked ? 'blocked' : ''}`}
                   >
-                    <span className="pm-cta-label">اكمل الطلب</span>
-                    <span className="pm-cta-price tabular-nums">{fmtMoney(finalTotal)}</span>
+                    <span className="pm-cta-label">{estoreFullPdp ? 'إتمام الطلب' : 'اكمل الطلب'}</span>
+                    {!estoreFullPdp && <span className="pm-cta-price tabular-nums">{fmtMoney(finalTotal)}</span>}
                   </button>
+                  {estoreFullPdp && (
+                    <div className="mp-cd-cod">
+                      <span>
+                        <Banknote size={14} />
+                        الدفع عند الاستلام
+                      </span>
+                    </div>
+                  )}
                 </div>
+                {estoreFullPdp && cartNoteSheetOpen && (
+                  <div className="mp-cd-sheet-bg" onClick={() => setCartNoteSheetOpen(false)}>
+                    <div className="mp-cd-sheet" onClick={(e) => e.stopPropagation()}>
+                      <label htmlFor="mp-cd-note">إضافة ملاحظة للطلب</label>
+                      <textarea
+                        id="mp-cd-note"
+                        value={customerNotes}
+                        onChange={(e) => setCustomerNotes(e.target.value)}
+                        placeholder="كيف يمكننا مساعدتك؟"
+                        rows={4}
+                      />
+                      <button type="button" onClick={() => setCartNoteSheetOpen(false)}>
+                        اغلاق
+                      </button>
+                    </div>
+                  </div>
+                )}
               </>
             ) : (
               /* STEP 2: CLEAN SYMMETRICAL CHECKOUT FORM WITH PINNED TOP DELIVERY ZONE & PINNED FOOTER */
@@ -8062,7 +8241,24 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                         </button>
 
                         {zoneDropdownOpen && (
-                          <div className="pm-zone-rows-wrap">
+                          <div
+                            className={estoreFullPdp ? 'mp-gov-bg' : 'mp-gov-pass'}
+                            onClick={estoreFullPdp ? () => setZoneDropdownOpen(false) : undefined}
+                          >
+                          <div
+                            className={`pm-zone-rows-wrap ${estoreFullPdp ? 'mp-gov' : ''}`}
+                            onClick={estoreFullPdp ? (e) => e.stopPropagation() : undefined}
+                            role={estoreFullPdp ? 'dialog' : undefined}
+                            aria-modal={estoreFullPdp ? true : undefined}
+                          >
+                            {estoreFullPdp && (
+                              <div className="mp-gov-head">
+                                <h3>اختر المحافظة</h3>
+                                <button type="button" aria-label="إغلاق" onClick={() => setZoneDropdownOpen(false)}>
+                                  <X size={15} />
+                                </button>
+                              </div>
+                            )}
                             <div className="pm-zone-search-wrap">
                               <div className="pm-zone-search-box">
                                 <Search size={15} className="pm-zone-search-ico" aria-hidden="true" />
@@ -8071,7 +8267,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                                   className="pm-zone-search-input"
                                   value={zoneSearchQuery}
                                   onChange={(e) => setZoneSearchQuery(e.target.value)}
-                                  placeholder="ابحث عن منطقتك أو حيّك..."
+                                  placeholder={estoreFullPdp ? 'ابحث عن محافظتك' : 'ابحث عن منطقتك أو حيّك...'}
                                   aria-label="ابحث عن منطقة التوصيل"
                                   autoComplete="off"
                                 />
@@ -8159,6 +8355,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                                 <span className="pm-zone-unlisted-sub">مع الكاشير</span>
                               </button>
                             </div>
+                          </div>
                           </div>
                         )}
 
@@ -10328,6 +10525,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
 
 export const PublicMenuView: React.FC<PublicMenuViewProps> = ({
   restaurantId,
+  storeNotFound = false,
   session,
   onNavigate,
   showToast,
@@ -10562,6 +10760,7 @@ export const PublicMenuView: React.FC<PublicMenuViewProps> = ({
         <PublicMenuContent
           key={`${effectiveRestaurantId}_${hasChosenBranch ? 'chosen' : 'pending'}`}
           restaurantId={effectiveRestaurantId}
+          storeNotFound={storeNotFound}
           session={session}
           onNavigate={onNavigate}
           showToast={showToast}

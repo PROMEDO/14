@@ -1473,6 +1473,43 @@ export function createAdminRouter(): Router {
         return clean;
       };
 
+      // Login credentials set from the admin panel must be unique, or sign-in would pick the wrong account.
+      const reqEmail =
+        body.email !== undefined ? String(body.email || '').trim().toLowerCase().slice(0, 160) : undefined;
+      if (reqEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(reqEmail)) {
+        return res.status(400).json({ success: false, error: 'صيغة البريد الإلكتروني غير صحيحة' });
+      }
+      const findCredentialConflict = async (
+        email: string,
+        phone: string,
+        ownAccountId?: string
+      ): Promise<string> => {
+        const phoneKeys = phone && phone.replace(/\D/g, '').length >= 7 ? normalizePhoneMatchSet(phone) : new Set<string>();
+        const sameEmail = (v: unknown) => Boolean(email) && String(v || '').trim().toLowerCase() === email;
+        const samePhone = (v: unknown) => {
+          if (!phoneKeys.size || !v) return false;
+          for (const k of normalizePhoneMatchSet(String(v))) if (phoneKeys.has(k)) return true;
+          return false;
+        };
+        for (const acc of accountsRes.items) {
+          if (ownAccountId && acc.id === ownAccountId) continue;
+          const a = acc as Record<string, unknown>;
+          if ([a.email, a.em, a.googleEmail, a.username, a.e, a.u].some(sameEmail)) {
+            return 'البريد الإلكتروني مستخدم بحساب آخر';
+          }
+          if ([a.phone, a.ph, a.username].some(samePhone)) {
+            return 'رقم الهاتف مستخدم بحساب آخر';
+          }
+        }
+        const staffRes = await readPrefixFromStore<StoredStaffRecord>('staff/');
+        for (const stf of staffRes.items) {
+          if (sameEmail(stf.email) || samePhone(stf.phone) || samePhone(stf.email)) {
+            return 'البريد أو الهاتف مستخدم بحساب موظف';
+          }
+        }
+        return '';
+      };
+
       const resolvePlanPayload = (currentRest?: StoredRestaurantRecord) => {
         const reqPlanId = body.planId !== undefined ? String(body.planId || '').trim() : undefined;
         const reqPlanName = body.planName !== undefined ? String(body.planName || '').trim() : undefined;
@@ -1576,12 +1613,57 @@ export function createAdminRouter(): Router {
             : {}),
         };
 
+        // A menu without a login account: email / password from the panel create one linked to this menu.
+        const caseAPassword = body.newPassword !== undefined ? String(body.newPassword || '').trim() : '';
+        let caseAAccount: (StoredAccountRecord & { id: string }) | null = null;
+        if (caseAPassword || reqEmail) {
+          if (!caseAPassword || caseAPassword.length < 8) {
+            return res.status(400).json({
+              success: false,
+              error: 'لإنشاء دخول لهذا المنيو اكتب كلمة مرور من 8 خانات على الأقل',
+            });
+          }
+          if (!reqEmail && nextPhone.replace(/\D/g, '').length < 7) {
+            return res.status(400).json({ success: false, error: 'اكتب رقم هاتف أو بريد إلكتروني لتسجيل الدخول' });
+          }
+          const conflict = await findCredentialConflict(reqEmail || '', nextPhone);
+          if (conflict) return res.status(409).json({ success: false, error: conflict });
+          const pwHash = hashCredential(nextPhone || reqEmail || rid, caseAPassword);
+          caseAAccount = {
+            id: generateUid('acc_'),
+            n: nextOwner || nextProjectName || nextPhone,
+            ...(nextPhone ? { phone: nextPhone, ph: nextPhone, username: nextPhone } : {}),
+            ...(reqEmail ? { em: reqEmail, email: reqEmail } : {}),
+            projectName: nextProjectName,
+            projectType: nextProjectType,
+            rid,
+            r: 'partner',
+            role: 'partner',
+            admin: false,
+            active: true,
+            isActive: true,
+            pw: pwHash,
+            passwordHash: pwHash,
+            at: todayIsoDate(),
+            created: todayIsoDate(),
+          } as StoredAccountRecord & { id: string };
+        }
+
         const saveRestRes = await upsertRecordInStore(`restaurants/${rid}`, updatedRest);
         if (!saveRestRes.ok) {
           return res.status(502).json({
             success: false,
             error: saveRestRes.error || 'تعذر تحديث بيانات المشروع في قاعدة البيانات',
           });
+        }
+        if (caseAAccount) {
+          const saveAcc = await upsertRecordInStore(`accounts/${caseAAccount.id}`, caseAAccount);
+          if (!saveAcc.ok || (dbGuard.configured && !saveAcc.persisted)) {
+            return res.status(502).json({
+              success: false,
+              error: saveAcc.error || getLastMysqlError() || 'تعذر حفظ حساب الدخول في قاعدة البيانات',
+            });
+          }
         }
 
         // Propagate active status, verification and plan fields to any child branches
@@ -1606,7 +1688,7 @@ export function createAdminRouter(): Router {
         }
 
         const telegramUsers = await listTelegramUsers(false);
-        const { accounts } = buildAdminAccountsView([], [updatedRest], telegramUsers);
+        const { accounts } = buildAdminAccountsView(caseAAccount ? [caseAAccount] : [], [updatedRest], telegramUsers);
         return res.json({
           success: true,
           account: accounts[0],
@@ -1634,6 +1716,10 @@ export function createAdminRouter(): Router {
 
         if (newPassword && newPassword.length < 8) {
           return res.status(400).json({ success: false, error: 'كلمة المرور يجب أن تكون 8 خانات على الأقل (أرقام أو أحرف أو رموز)' });
+        }
+        {
+          const conflict = await findCredentialConflict(reqEmail || '', body.phone !== undefined ? nextPhone : '');
+          if (conflict) return res.status(409).json({ success: false, error: conflict });
         }
 
         const rid = generateUid('r_');
@@ -1679,6 +1765,7 @@ export function createAdminRouter(): Router {
           telegramVerified: true,
           at: todayIsoDate(),
           created: todayIsoDate(),
+          ...(reqEmail ? { em: reqEmail, email: reqEmail } : {}),
           ...(newPassword ? { pw: hashCredential(nextPhone, newPassword), username: nextPhone } : {}),
         };
 
@@ -1760,6 +1847,15 @@ export function createAdminRouter(): Router {
           success: false,
           error: 'كلمة المرور يجب أن تكون 8 خانات على الأقل (أرقام أو أحرف أو رموز)',
         });
+      }
+
+      if (body.email !== undefined || body.phone !== undefined) {
+        const conflict = await findCredentialConflict(
+          body.email !== undefined ? nextEmail : '',
+          body.phone !== undefined ? nextPhone : '',
+          id
+        );
+        if (conflict) return res.status(409).json({ success: false, error: conflict });
       }
 
       const hashIdentifier =
@@ -1925,6 +2021,14 @@ export function createAdminRouter(): Router {
         ...(nextName ? { n: nextName } : {}),
         ...(nextPhone ? { phone: nextPhone, ph: nextPhone } : {}),
         ...(nextEmail ? { em: nextEmail } : {}),
+        ...(body.email !== undefined && nextEmail ? { email: nextEmail } : {}),
+        // username held the old phone → follow the new phone so the old number stops signing in
+        ...(body.phone !== undefined &&
+        nextPhone &&
+        existing.username &&
+        String(existing.username).trim() === String(existing.phone || existing.ph || '').trim()
+          ? { username: nextPhone }
+          : {}),
         ...(isPrimaryOwnerAcc
           ? { projectName: 'إدارة المنصة' }
           : nextProjectName

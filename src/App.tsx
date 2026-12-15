@@ -42,6 +42,7 @@ import {
   migrateLegacyHashToPath,
   normalizeRouteTarget,
   parsePathRoute,
+  getStoreNotFoundSlug,
 } from './utils/router';
 import { detectClientSubdomain, getSubdomainBaseDomain, sanitizeSlug } from './utils/businessDefaults';
 import { checkAndNotifyPendingOrders, playBellTone, unlockBellAudio } from './utils/orderBell';
@@ -1344,6 +1345,13 @@ export default function App() {
     [showToast]
   );
 
+  // Unknown sub-path under a store link → that store renders its own 404 (generic page otherwise).
+  const storeNotFoundTarget = useMemo(() => {
+    if (route.page !== 'not_found' || isAdminHost()) return '';
+    if (subdomainRestaurantId) return subdomainRestaurantId;
+    return getStoreNotFoundSlug(window.location.pathname);
+  }, [route, subdomainRestaurantId]);
+
   const resolvedMenuTargetId = useMemo(() => {
     if (route.page !== 'menu') return '';
     return resolveRestaurantByIdOrSlug(route.restaurantId)?.id || route.restaurantId;
@@ -1486,7 +1494,17 @@ export default function App() {
         )}
 
         {route.page === 'not_found' && (
-          <UnavailablePage site={site} onNavigate={handleNavigate} />
+          storeNotFoundTarget ? (
+            <PublicMenuView
+              restaurantId={resolveRestaurantByIdOrSlug(storeNotFoundTarget)?.id || storeNotFoundTarget}
+              storeNotFound
+              session={session}
+              onNavigate={handleNavigate}
+              showToast={showToast}
+            />
+          ) : (
+            <UnavailablePage site={site} onNavigate={handleNavigate} />
+          )
         )}
       </Suspense>
     </div>

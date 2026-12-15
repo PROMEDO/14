@@ -559,3 +559,16 @@ export function migrateLegacyHashToPath(): boolean {
   window.history.replaceState(null, '', nextUrl);
   return true;
 }
+
+/** First path segment of an unknown sub-path under a public store link (/slug/xyz), or '' if it isn't one. */
+export function getStoreNotFoundSlug(pathname: string): string {
+  const segs = String(pathname || '').split('?')[0].split('/').filter(Boolean);
+  if (segs.length < 2) return '';
+  const root = segs[0];
+  if (RESERVED_TOP_SEGMENTS.has(root.toLowerCase()) || segs[1].toLowerCase() === 'dashboard') return '';
+  try {
+    return decodeURIComponent(root);
+  } catch {
+    return '';
+  }
+}

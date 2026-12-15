@@ -21,6 +21,11 @@ import {
   EyeOff,
   Globe,
   KeyRound,
+  ChevronLeft,
+  Lock,
+  Mail,
+  Phone,
+  User,
   Link2,
   Loader2,
   Pencil,
@@ -76,7 +81,7 @@ interface UnifiedPartnersAccountsSectionProps {
 }
 
 type UnifiedFilter = 'all' | 'newest' | 'highest' | 'incomplete' | 'admin' | 'expired';
-type ActionModalView = 'menu' | 'plan' | 'edit' | 'links' | 'subdomain' | 'delete';
+type ActionModalView = 'menu' | 'plan' | 'login' | 'project' | 'links' | 'subdomain' | 'delete';
 
 const EMPTY_STATS: AccountsStats = {
   total: 0,
@@ -214,6 +219,7 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
   const [grantPlanId, setGrantPlanId] = useState('');
   const [grantDurationDays, setGrantDurationDays] = useState<number>(30);
   const [grantIsPaid, setGrantIsPaid] = useState(true);
+  const [grantExtend, setGrantExtend] = useState(true);
 
   // Edit account & project details inside action modal
   const [editPhone, setEditPhone] = useState('');
@@ -222,6 +228,8 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
   const [editOwnerName, setEditOwnerName] = useState('');
   const [editRole, setEditRole] = useState<'admin' | 'partner'>('partner');
   const [editNewPassword, setEditNewPassword] = useState('');
+  const [editEmail, setEditEmail] = useState('');
+  const [showEditPassword, setShowEditPassword] = useState(false);
 
   // Edit Menu Slug, Subdomain & Socials inside action modal
   const [editSlug, setEditSlug] = useState('');
@@ -308,6 +316,9 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
     setEditOwnerName(item.name || '');
     setEditRole(item.role === 'admin' ? 'admin' : 'partner');
     setEditNewPassword('');
+    setEditEmail(item.email && item.email.includes('@') ? item.email : '');
+    setShowEditPassword(false);
+    setGrantExtend(true);
 
     setEditSlug(item.slug || '');
     setEditInstagram(item.social?.instagram || '');
@@ -337,6 +348,7 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
         planName: chosenPlan?.n || 'الباقة المحددة',
         isPaid: grantIsPaid,
         durationDays: safeDays,
+        extendFromCurrent: Boolean(grantExtend && actionTarget.expiresAt && actionTarget.expiresAt > today()),
         active: true,
         projectName: editProjectName.trim() || actionTarget.projectName || actionTarget.name,
         projectType: editProjectType,
@@ -362,43 +374,120 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
     }
   };
 
-  const handleSaveAccountDetails = async (e: React.FormEvent) => {
+  const afterAccountSaved = async (account: ManagedAccountRecord) => {
+    await syncFromServer();
+    await loadData(true);
+    onRefresh();
+    setActionTarget(account);
+    setActionView('menu');
+    showToast('تم تطبيق التغيرات');
+  };
+
+  const handleSaveLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!actionTarget || !canEditPartnerProfile) return;
-
-    if (editNewPassword.trim() && editNewPassword.trim().length < 8) {
-      setModalError('كلمة المرور الجديدة يجب أن تكون 8 خانات على الأقل (أرقام أو أحرف أو رموز)');
+    const phone = editPhone.trim();
+    const email = editEmail.trim().toLowerCase();
+    const password = editNewPassword.trim();
+    const noAccountYet = actionTarget.source === 'restaurant';
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setModalError('صيغة البريد الإلكتروني غير صحيحة');
       return;
     }
+    if (password && password.length < 8) {
+      setModalError('كلمة المرور لازم تكون 8 خانات على الأقل');
+      return;
+    }
+    if (noAccountYet && !password) {
+      setModalError('اكتب كلمة مرور حتى ينربط حساب دخول بهذا المنيو');
+      return;
+    }
+    if (!phone && !email) {
+      setModalError('لازم يكون عنده رقم هاتف أو إيميل للدخول');
+      return;
+    }
+    const oldPhone = actionTarget.phone === '-' ? '' : actionTarget.phone || '';
+    const oldEmail = (actionTarget.email || '').trim().toLowerCase();
+    const payload: Parameters<typeof updateAccountApi>[1] = {};
+    if (phone !== oldPhone) payload.phone = phone;
+    if (email && (email !== oldEmail || noAccountYet)) payload.email = email;
+    if (password) payload.newPassword = password;
+    if (!Object.keys(payload).length) {
+      setActionView('menu');
+      return;
+    }
+    setIsSavingAction(true);
+    setModalError('');
+    try {
+      const res = await updateAccountApi(actionTarget.id, payload);
+      logActivity(
+        session.phone || session.email || 'المدير',
+        'تعديل بيانات الدخول',
+        `${res.account.projectName || res.account.phone}${password ? ' (كلمة مرور جديدة)' : ''}`,
+        'restaurant'
+      );
+      setEditNewPassword('');
+      await afterAccountSaved(res.account);
+    } catch (err: unknown) {
+      setModalError(err instanceof Error ? err.message : 'تعذر حفظ بيانات الدخول');
+    } finally {
+      setIsSavingAction(false);
+    }
+  };
 
+  const handleSaveProject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!actionTarget || !canEditPartnerProfile) return;
     setIsSavingAction(true);
     setModalError('');
     try {
       const res = await updateAccountApi(actionTarget.id, {
-        phone: editPhone.trim(),
         projectName: editProjectName.trim(),
         projectType: editProjectType,
         name: editOwnerName.trim(),
-        ...(actionTarget.isProtected || actionTarget.role === 'telegram_only' ? {} : { role: editRole }),
-        ...(editNewPassword.trim() ? { newPassword: editNewPassword.trim() } : {}),
+        ...(actionTarget.isProtected || actionTarget.role === 'telegram_only' || actionTarget.source !== 'account'
+          ? {}
+          : { role: editRole }),
       });
-
       logActivity(
         session.phone || session.email || 'المدير',
-        'تعديل حساب ومشروع',
-        `تم تحديث بيانات: ${res.account.projectName || res.account.phone}`,
+        'تعديل بيانات المشروع',
+        `${res.account.projectName || res.account.phone}`,
         'restaurant'
       );
-
-      await syncFromServer();
-      await loadData(true);
-      onRefresh();
-      setActionTarget(res.account);
-      setEditNewPassword('');
-      setActionView('menu');
-      showToast('تم تطبيق التغيرات');
+      await afterAccountSaved(res.account);
     } catch (err: unknown) {
-      setModalError(err instanceof Error ? err.message : 'تعذر حفظ تعديلات الحساب');
+      setModalError(err instanceof Error ? err.message : 'تعذر حفظ بيانات المشروع');
+    } finally {
+      setIsSavingAction(false);
+    }
+  };
+
+  const handleQuickExtend = async (days: number) => {
+    if (!actionTarget || (!canEditPartnerPlan && !canExtendSubscription)) return;
+    const plan =
+      plans.find((pl) => (actionTarget.planId && pl.id === actionTarget.planId) || pl.n === actionTarget.planName) ||
+      plans[0];
+    setIsSavingAction(true);
+    setModalError('');
+    try {
+      const res = await updateAccountApi(actionTarget.id, {
+        planId: plan?.id || actionTarget.planId,
+        planName: plan?.n || actionTarget.planName,
+        isPaid: Boolean(actionTarget.isPaid ?? (plan ? Number(plan.pr || 0) > 0 : false)),
+        durationDays: days,
+        extendFromCurrent: true,
+        active: true,
+      });
+      logActivity(
+        session.phone || session.email || 'المدير',
+        'تمديد الاشتراك',
+        `+${days} يوم لـ ${res.account.projectName || res.account.phone}`,
+        'plan'
+      );
+      await afterAccountSaved(res.account);
+    } catch (err: unknown) {
+      setModalError(err instanceof Error ? err.message : 'تعذر تمديد الاشتراك');
     } finally {
       setIsSavingAction(false);
     }
@@ -935,61 +1024,134 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
     </>
   );
 
+  const isSelfTarget = Boolean(
+    actionTarget && (actionTarget.isCurrentUser || (session.accountId && actionTarget.id === session.accountId))
+  );
+  const targetMenuUrl = actionTarget?.rid
+    ? actionTarget.subdomain
+      ? `https://${actionTarget.subdomain}.menuplus.io`
+      : `https://menuplus.io/${
+          actionTarget.rid === 'demo' && (!actionTarget.slug || actionTarget.slug === 'cap-burger')
+            ? 'cap'
+            : actionTarget.slug || actionTarget.rid
+        }`
+    : '';
+  const targetWaPhone = (() => {
+    const d = normalizePhoneDigitsForCheck(actionTarget?.projectPhone || actionTarget?.phone || '');
+    return d.length >= 10 ? `964${d.replace(/^0/, '')}` : '';
+  })();
+  const grantBaseIso =
+    grantExtend && actionTarget?.expiresAt && actionTarget.expiresAt > todayStr ? actionTarget.expiresAt : todayStr;
+  const grantEndIso = (() => {
+    const dt = new Date(`${grantBaseIso.slice(0, 10)}T00:00:00Z`);
+    dt.setUTCDate(dt.getUTCDate() + Math.max(1, Math.min(3650, Number(grantDurationDays) || 30)));
+    return dt.toISOString().slice(0, 10);
+  })();
+  const VIEW_TITLES: Record<ActionModalView, string> = {
+    menu: '',
+    plan: 'الباقة والمدة',
+    login: 'بيانات الدخول',
+    project: 'بيانات المشروع',
+    links: 'رابط المنيو والسوشيال',
+    subdomain: 'السب دومين',
+    delete: 'حذف الحساب',
+  };
+
+  const renderActRow = (opts: {
+    key: string;
+    icon: React.ReactNode;
+    label: string;
+    hint?: string;
+    onClick: () => void;
+    tone?: 'default' | 'good' | 'danger';
+    disabled?: boolean;
+    end?: React.ReactNode;
+  }) => (
+    <button
+      key={opts.key}
+      type="button"
+      className={`mp-ax-row is-${opts.tone || 'default'}`}
+      onClick={opts.onClick}
+      disabled={opts.disabled}
+    >
+      <span className="mp-ax-row-ico">{opts.icon}</span>
+      <span className="mp-ax-row-txt">
+        <b>{opts.label}</b>
+        {opts.hint ? <small>{opts.hint}</small> : null}
+      </span>
+      {opts.end ?? <ChevronLeft size={16} className="mp-ax-row-chev" />}
+    </button>
+  );
+
   const actionModalContent =
     actionTarget && typeof document !== 'undefined'
       ? createPortal(
           <div className="mp-act-backdrop" onClick={() => setActionTarget(null)}>
             <div
-              className="mp-act-modal-box"
+              className="mp-act-modal-box mp-ax"
               dir="rtl"
               onClick={(e) => e.stopPropagation()}
               role="dialog"
               aria-modal="true"
+              aria-label={`إدارة ${actionTarget.projectName || actionTarget.name}`}
             >
-              {/* Modal Header */}
-              <div className="mp-act-modal-head">
-                <div className="mp-act-modal-title-wrap">
-                  <h3>
-                    <VerifiedPartnerName
-                      name={actionTarget.projectName || actionTarget.name}
-                      verified={Boolean(actionTarget.verifiedPartner)}
-                      badgeSize={17}
-                    />
-                  </h3>
-                  <div className="mp-act-modal-sub">
-                    <span className="tabular-nums" dir="ltr">
-                      {actionTarget.phone}
-                    </span>
-                    {actionTarget.planName && <span>· {actionTarget.planName}</span>}
-                  </div>
-                </div>
-                <div className="mp-act-modal-head-btns">
-                  {actionView !== 'menu' && (
-                    <button
-                      type="button"
-                      className="btn s mp-act-head-btn"
-                      onClick={() => {
-                        setModalError('');
-                        setActionView('menu');
-                      }}
-                    >
-                      <ArrowRight size={14} />
-                      <span>رجوع</span>
-                    </button>
-                  )}
+              <div className="mp-ax-head">
+                {actionView !== 'menu' ? (
                   <button
                     type="button"
-                    className="btn s mp-act-head-close"
-                    onClick={() => setActionTarget(null)}
-                    aria-label="إغلاق"
+                    className="mp-ax-icon-btn"
+                    aria-label="رجوع"
+                    onClick={() => {
+                      setModalError('');
+                      setActionView('menu');
+                    }}
                   >
-                    <X size={16} />
+                    <ArrowRight size={17} />
                   </button>
+                ) : (
+                  <span className="mp-ax-avatar" aria-hidden="true">
+                    {(actionTarget.projectName || actionTarget.name || '؟').trim().charAt(0)}
+                  </span>
+                )}
+                <div className="mp-ax-head-txt">
+                  {actionView === 'menu' ? (
+                    <>
+                      <h3>
+                        <VerifiedPartnerName
+                          name={actionTarget.projectName || actionTarget.name}
+                          verified={Boolean(actionTarget.verifiedPartner)}
+                          badgeSize={16}
+                        />
+                      </h3>
+                      <div className="mp-ax-head-sub">
+                        <span className={`mp-ax-dot ${actionTarget.active ? 'is-on' : 'is-off'}`} />
+                        <span>{actionTarget.active ? 'نشط' : 'موقوف'}</span>
+                        <span className="mp-ax-sep">·</span>
+                        <span className="tabular-nums" dir="ltr">
+                          {actionTarget.phone && actionTarget.phone !== '-' ? actionTarget.phone : actionTarget.email || '—'}
+                        </span>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <h3>{VIEW_TITLES[actionView]}</h3>
+                      <div className="mp-ax-head-sub">
+                        <span>{actionTarget.projectName || actionTarget.name}</span>
+                      </div>
+                    </>
+                  )}
                 </div>
+                <button
+                  type="button"
+                  className="mp-ax-icon-btn"
+                  onClick={() => setActionTarget(null)}
+                  aria-label="إغلاق"
+                >
+                  <X size={17} />
+                </button>
               </div>
 
-              {/* Modal Scrollable Body */}
-              <div className="mp-act-modal-body">
+              <div className="mp-act-modal-body mp-ax-body">
                 {modalError && (
                   <div className="mp-act-error" role="alert">
                     <AlertCircle size={15} style={{ flexShrink: 0 }} />
@@ -997,188 +1159,228 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
                   </div>
                 )}
 
-                {/* VIEW 0: ACTION BUTTONS MENU */}
+                {/* MENU */}
                 {actionView === 'menu' && (
-                  <div className="mp-act-menu-stack">
+                  <div className="mp-ax-menu">
+                    {actionTarget.role !== 'admin' && (
+                      <div className="mp-ax-summary">
+                        <div>
+                          <small>الباقة</small>
+                          <b>{actionTarget.planName || '—'}</b>
+                        </div>
+                        <div>
+                          <small>الاشتراك</small>
+                          {actionTarget.expiresAt ? (
+                            (() => {
+                              const left = describeTimeLeft(actionTarget.expiresAt, todayStr);
+                              return <b className={left.bad ? 'is-bad' : ''}>{left.text}</b>;
+                            })()
+                          ) : (
+                            <b>—</b>
+                          )}
+                        </div>
+                        <div>
+                          <small>الدخول</small>
+                          <b className={actionTarget.hasPassword ? '' : 'is-bad'}>
+                            {actionTarget.hasPassword
+                              ? 'بكلمة مرور'
+                              : actionTarget.source === 'restaurant'
+                              ? 'بدون حساب'
+                              : 'بدون كلمة مرور'}
+                          </b>
+                        </div>
+                      </div>
+                    )}
+
                     {!actionTarget.isProtected &&
                       actionTarget.role !== 'admin' &&
                       (canEditPartnerPlan || canExtendSubscription) && (
-                        <button
-                          type="button"
-                          className="mp-act-primary-cta"
-                          onClick={() => setActionView('plan')}
-                        >
-                          <span className="mp-act-primary-cta-main">
-                            <span className="mp-act-primary-cta-ico">
-                              <Crown size={17} />
-                            </span>
-                            <span>ترقية / تغيير الباقة والمدة</span>
-                          </span>
-                          <span className="mp-act-primary-cta-badge">إدارة الاشتراك</span>
-                        </button>
-                      )}
-
-                    <div className="mp-act-tile-grid">
-                      {canEditPartnerProfile && (
-                        <button
-                          type="button"
-                          className="mp-act-tile-btn"
-                          onClick={() => setActionView('edit')}
-                        >
-                          <span className="mp-act-tile-btn-ico">
-                            <Pencil size={15} />
-                          </span>
-                          <span>تعديل البيانات وكلمة المرور</span>
-                        </button>
-                      )}
-
-                      {actionTarget.rid && canEditPartnerLinks && (
-                        <button
-                          type="button"
-                          className="mp-act-tile-btn"
-                          onClick={() => setActionView('links')}
-                        >
-                          <span className="mp-act-tile-btn-ico">
-                            <Link2 size={15} />
-                          </span>
-                          <span>رابط المنيو والسوشيال ميديا</span>
-                        </button>
-                      )}
-
-                      {actionTarget.rid && canEditPartnerLinks && (
-                        <button
-                          type="button"
-                          className="mp-act-tile-btn"
-                          data-testid="action-create-subdomain"
-                          onClick={() => {
-                            setModalError('');
-                            setActionView('subdomain');
-                          }}
-                        >
-                          <span className="mp-act-tile-btn-ico">
-                            <Globe size={15} />
-                          </span>
-                          <span>{actionTarget.subdomain ? 'السب دومين الخاص' : 'إنشاء سب دومين'}</span>
-                        </button>
-                      )}
-
-                      {actionTarget.rid && canImpersonatePartner && (
-                        <button
-                          type="button"
-                          className="mp-act-tile-btn"
-                          onClick={() => {
-                            const rid = actionTarget.rid!;
-                            setActionTarget(null);
-                            void handleImpersonate(rid);
-                          }}
-                        >
-                          <span className="mp-act-tile-btn-ico">
-                            <KeyRound size={15} />
-                          </span>
-                          <span>فتح لوحة تحكم الحساب</span>
-                        </button>
-                      )}
-
-                      {actionTarget.rid && (canEditPartnerProfile || canManagePartners) && (
-                        <button
-                          type="button"
-                          className="mp-act-tile-btn"
-                          disabled={isSavingAction}
-                          onClick={() => void handleToggleVerifyPartner()}
-                          style={
-                            actionTarget.verifiedPartner
-                              ? {
-                                  borderColor: 'rgba(16, 185, 129, 0.45)',
-                                  background: 'rgba(16, 185, 129, 0.1)',
-                                }
-                              : undefined
-                          }
-                        >
-                          <span className="mp-act-tile-btn-ico">
-                            <img
-                              src="/assets/verified-badge.png"
-                              alt="توثيق شريك"
-                              style={{ width: '18px', height: '18px', objectFit: 'contain' }}
-                            />
-                          </span>
-                          <span>
-                            {actionTarget.verifiedPartner ? 'توثيق شريك (موثق ✓ — إلغاء)' : 'توثيق شريك'}
-                          </span>
-                        </button>
-                      )}
-
-                      {actionTarget.rid && (
-                        <button
-                          type="button"
-                          className="mp-act-tile-btn"
-                          onClick={() => {
-                            const slugOrRid =
-                              actionTarget.rid === 'demo' && (!actionTarget.slug || actionTarget.slug === 'cap-burger')
-                                ? 'cap'
-                                : actionTarget.slug || actionTarget.rid!;
-                            setActionTarget(null);
-                            onNavigate(`/${slugOrRid}`);
-                          }}
-                        >
-                          <span className="mp-act-tile-btn-ico">
-                            <Eye size={15} />
-                          </span>
-                          <span>معاينة المنيو العام</span>
-                        </button>
-                      )}
-                    </div>
-
-                    {((!actionTarget.isProtected &&
-                      actionTarget.role !== 'telegram_only' &&
-                      canSuspendPartner) ||
-                      (!actionTarget.isProtected &&
-                        !(
-                          actionTarget.isCurrentUser ||
-                          (session.accountId && actionTarget.id === session.accountId)
-                        ) &&
-                        canDeletePartner)) && (
-                      <>
-                        <div className="mp-act-divider" />
-                        <div className="mp-act-danger-grid">
-                          {!actionTarget.isProtected &&
-                            actionTarget.role !== 'telegram_only' &&
-                            canSuspendPartner && (
-                              <button
-                                type="button"
-                                className={`mp-act-danger-btn${actionTarget.active ? '' : ' is-restore'}`}
-                                disabled={isSavingAction}
-                                onClick={() => void handleToggleSuspend()}
-                              >
-                                {actionTarget.active ? <Ban size={15} /> : <CheckCircle2 size={15} />}
-                                <span>{actionTarget.active ? 'إيقاف الحساب مؤقتاً' : 'تفعيل الحساب'}</span>
-                              </button>
-                            )}
-
-                          {!actionTarget.isProtected &&
-                            !(
-                              actionTarget.isCurrentUser ||
-                              (session.accountId && actionTarget.id === session.accountId)
-                            ) &&
-                            canDeletePartner && (
-                              <button
-                                type="button"
-                                className="mp-act-danger-btn"
-                                onClick={() => {
-                                  setConfirmRealOwnerDelete(false);
-                                  setActionView('delete');
-                                }}
-                              >
-                                <Trash2 size={15} />
-                                <span>حذف الحساب نهائياً</span>
-                              </button>
-                            )}
+                        <div className="mp-ax-group">
+                          <div className="mp-ax-group-title">الاشتراك</div>
+                          {renderActRow({
+                            key: 'plan',
+                            icon: <Crown size={17} />,
+                            label: 'تغيير الباقة والمدة',
+                            hint: 'اختر الباقة وحدد عدد الأيام',
+                            onClick: () => {
+                              setModalError('');
+                              setActionView('plan');
+                            },
+                          })}
+                          {renderActRow({
+                            key: 'extend',
+                            icon: <RefreshCw size={17} />,
+                            label: 'تمديد 30 يوم على نفس الباقة',
+                            hint: actionTarget.expiresAt ? `ينتهي حالياً ${actionTarget.expiresAt}` : undefined,
+                            disabled: isSavingAction,
+                            onClick: () => void handleQuickExtend(30),
+                            end: isSavingAction ? <Loader2 size={15} className="animate-spin" /> : undefined,
+                          })}
                         </div>
-                      </>
+                      )}
+
+                    {canEditPartnerProfile && (
+                      <div className="mp-ax-group">
+                        <div className="mp-ax-group-title">الحساب</div>
+                        {actionTarget.role !== 'telegram_only' &&
+                          renderActRow({
+                            key: 'login',
+                            icon: <KeyRound size={17} />,
+                            label: 'بيانات الدخول',
+                            hint: 'الإيميل ورقم الهاتف وكلمة المرور',
+                            onClick: () => {
+                              setModalError('');
+                              setActionView('login');
+                            },
+                          })}
+                        {renderActRow({
+                          key: 'project',
+                          icon: <Pencil size={17} />,
+                          label: 'بيانات المشروع',
+                          hint: 'الاسم والنوع وصاحب الحساب',
+                          onClick: () => {
+                            setModalError('');
+                            setActionView('project');
+                          },
+                        })}
+                        {actionTarget.rid &&
+                          renderActRow({
+                            key: 'verify',
+                            icon: <BadgeCheck size={17} />,
+                            label: 'توثيق شريك',
+                            hint: actionTarget.verifiedPartner
+                              ? 'موثّق — اضغط للإلغاء'
+                              : 'تظهر علامة التوثيق بجانب الاسم',
+                            tone: actionTarget.verifiedPartner ? 'good' : 'default',
+                            disabled: isSavingAction,
+                            onClick: () => void handleToggleVerifyPartner(),
+                            end: (
+                              <span
+                                className={`mp-ax-switch ${actionTarget.verifiedPartner ? 'is-on' : ''}`}
+                                aria-hidden="true"
+                              />
+                            ),
+                          })}
+                      </div>
                     )}
 
-                    {(actionTarget.isProtected ||
-                      actionTarget.isCurrentUser ||
-                      (session.accountId && actionTarget.id === session.accountId)) && (
+                    {actionTarget.rid && (
+                      <div className="mp-ax-group">
+                        <div className="mp-ax-group-title">المنيو</div>
+                        <div className="mp-ax-quick">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const slugOrRid =
+                                actionTarget.rid === 'demo' && (!actionTarget.slug || actionTarget.slug === 'cap-burger')
+                                  ? 'cap'
+                                  : actionTarget.slug || actionTarget.rid!;
+                              setActionTarget(null);
+                              onNavigate(`/${slugOrRid}`);
+                            }}
+                          >
+                            <Eye size={17} />
+                            <span>معاينة</span>
+                          </button>
+                          {canImpersonatePartner && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const rid = actionTarget.rid!;
+                                setActionTarget(null);
+                                void handleImpersonate(rid);
+                              }}
+                            >
+                              <Settings size={17} />
+                              <span>لوحة التحكم</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!navigator.clipboard) {
+                                showToast(targetMenuUrl);
+                                return;
+                              }
+                              void navigator.clipboard
+                                .writeText(targetMenuUrl)
+                                .then(() => showToast('تم نسخ رابط المنيو'))
+                                .catch(() => showToast(targetMenuUrl));
+                            }}
+                          >
+                            <Copy size={17} />
+                            <span>نسخ الرابط</span>
+                          </button>
+                          {targetWaPhone && (
+                            <a href={`https://wa.me/${targetWaPhone}`} target="_blank" rel="noopener noreferrer">
+                              <Send size={17} />
+                              <span>واتساب</span>
+                            </a>
+                          )}
+                        </div>
+                        {canEditPartnerLinks &&
+                          renderActRow({
+                            key: 'links',
+                            icon: <Link2 size={17} />,
+                            label: 'رابط المنيو والسوشيال',
+                            hint: targetMenuUrl.replace(/^https:\/\//, ''),
+                            onClick: () => {
+                              setModalError('');
+                              setActionView('links');
+                            },
+                          })}
+                        {canEditPartnerLinks &&
+                          renderActRow({
+                            key: 'subdomain',
+                            icon: <Globe size={17} />,
+                            label: actionTarget.subdomain ? 'السب دومين' : 'إنشاء سب دومين',
+                            hint: actionTarget.subdomain
+                              ? `${actionTarget.subdomain}.menuplus.io`
+                              : 'رابط خاص مثل name.menuplus.io',
+                            onClick: () => {
+                              setModalError('');
+                              setActionView('subdomain');
+                            },
+                          })}
+                      </div>
+                    )}
+
+                    {!actionTarget.isProtected &&
+                      ((actionTarget.role !== 'telegram_only' && canSuspendPartner) ||
+                        (!isSelfTarget && canDeletePartner)) && (
+                        <div className="mp-ax-group">
+                          <div className="mp-ax-group-title">منطقة الخطر</div>
+                          {actionTarget.role !== 'telegram_only' &&
+                            canSuspendPartner &&
+                            renderActRow({
+                              key: 'suspend',
+                              icon: actionTarget.active ? <Ban size={17} /> : <CheckCircle2 size={17} />,
+                              label: actionTarget.active ? 'إيقاف الحساب مؤقتاً' : 'تفعيل الحساب',
+                              hint: actionTarget.active
+                                ? 'يتوقف المنيو والدخول لحد ما تفعّله'
+                                : 'يرجع المنيو والدخول يشتغلون',
+                              tone: actionTarget.active ? 'danger' : 'good',
+                              disabled: isSavingAction,
+                              onClick: () => void handleToggleSuspend(),
+                            })}
+                          {!isSelfTarget &&
+                            canDeletePartner &&
+                            renderActRow({
+                              key: 'delete',
+                              icon: <Trash2 size={17} />,
+                              label: 'حذف الحساب نهائياً',
+                              hint: 'يحذف الحساب والمنيو، وما يرجع',
+                              tone: 'danger',
+                              onClick: () => {
+                                setConfirmRealOwnerDelete(false);
+                                setModalError('');
+                                setActionView('delete');
+                              },
+                            })}
+                        </div>
+                      )}
+
+                    {(actionTarget.isProtected || isSelfTarget) && (
                       <div className="mp-act-protected-note">
                         <Shield size={14} style={{ flexShrink: 0 }} />
                         <span>
@@ -1191,235 +1393,297 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
                   </div>
                 )}
 
-                {/* VIEW 1: GRANT PLAN & DURATION */}
+                {/* PLAN */}
                 {actionView === 'plan' && (
-                  <div className="mp-act-subview">
-                    <div className="mp-act-form-grid">
-                      <div className="f mp-act-field">
-                        <span>اختر الباقة</span>
-                        <AppSelect
-                          title="اختر الباقة"
-                          value={grantPlanId}
-                          onChange={(val) => {
-                            setGrantPlanId(val);
-                            const pl = plans.find((x) => x.id === val || x.n === val);
-                            if (pl) setGrantIsPaid(pl.pr > 0);
-                          }}
-                          options={plans.map((pl) => ({
-                            value: pl.id,
-                            label: pl.n,
-                            hint: `${formatNumber(pl.pr)} د.ع`,
-                          }))}
-                        />
-                      </div>
+                  <div className="mp-ax-form">
+                    <div className="mp-ax-label">الباقة</div>
+                    <div className="mp-ax-plans" role="radiogroup" aria-label="اختر الباقة">
+                      {plans.map((pl) => {
+                        const on = grantPlanId === pl.id;
+                        return (
+                          <button
+                            key={pl.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={on}
+                            className={`mp-ax-plan ${on ? 'is-on' : ''}`}
+                            onClick={() => {
+                              setGrantPlanId(pl.id);
+                              setGrantIsPaid(Number(pl.pr || 0) > 0);
+                            }}
+                          >
+                            <span className="mp-ax-radio">{on ? <Check size={12} strokeWidth={3} /> : null}</span>
+                            <b>{pl.n}</b>
+                            <small className="tabular-nums">
+                              {Number(pl.pr || 0) > 0 ? `${formatNumber(pl.pr)} د.ع` : 'مجانية'}
+                            </small>
+                          </button>
+                        );
+                      })}
+                    </div>
 
-                      <label className="f mp-act-field">
-                        <span>المدة بالأيام</span>
+                    <div className="mp-ax-label">المدة</div>
+                    <div className="mp-ax-chips">
+                      {DURATION_PRESETS.map((preset) => (
+                        <button
+                          key={preset.days}
+                          type="button"
+                          className={grantDurationDays === preset.days ? 'is-on' : ''}
+                          onClick={() => setGrantDurationDays(preset.days)}
+                        >
+                          {preset.label.replace(/\s*\(.*\)/, '')}
+                        </button>
+                      ))}
+                      <label className="mp-ax-days">
                         <input
                           type="number"
                           min={1}
                           max={3650}
                           dir="ltr"
+                          inputMode="numeric"
                           value={grantDurationDays}
-                          onChange={(e) => setGrantDurationDays(Math.max(1, Number(e.target.value) || 30))}
+                          onChange={(e) =>
+                            setGrantDurationDays(Math.max(1, Math.min(3650, Number(e.target.value) || 1)))
+                          }
+                          aria-label="عدد الأيام"
                         />
+                        <span>يوم</span>
                       </label>
                     </div>
 
-                    <div className="mp-act-presets">
-                      {DURATION_PRESETS.map((preset) => (
-                        <button
-                          key={preset.days}
-                          type="button"
-                          className={`mp-act-preset-btn${grantDurationDays === preset.days ? ' is-active' : ''}`}
-                          onClick={() => setGrantDurationDays(preset.days)}
-                        >
-                          {preset.label}
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="mp-act-footer is-split">
-                      <label className="mp-act-check">
+                    <div className="mp-ax-toggles">
+                      {actionTarget.expiresAt && actionTarget.expiresAt > todayStr && (
+                        <label className="mp-ax-toggle">
+                          <input
+                            type="checkbox"
+                            checked={grantExtend}
+                            onChange={(e) => setGrantExtend(e.target.checked)}
+                          />
+                          <span className="mp-ax-switch" aria-hidden="true" />
+                          <span>أضف المدة فوق الاشتراك الحالي</span>
+                        </label>
+                      )}
+                      <label className="mp-ax-toggle">
                         <input
                           type="checkbox"
                           checked={grantIsPaid}
                           onChange={(e) => setGrantIsPaid(e.target.checked)}
                         />
-                        <span>تصنيف الاشتراك: مدفوع</span>
+                        <span className="mp-ax-switch" aria-hidden="true" />
+                        <span>اشتراك مدفوع</span>
                       </label>
-
-                      <button
-                        type="button"
-                        className="btn p mp-act-submit"
-                        disabled={isSavingAction}
-                        onClick={() => void handleGrantPlanAndDuration()}
-                      >
-                        {isSavingAction ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
-                        <span>تفعيل الباقة ({grantDurationDays} يوم)</span>
-                      </button>
                     </div>
+
+                    <div className="mp-ax-note">
+                      ينتهي الاشتراك في <b className="tabular-nums">{grantEndIso}</b>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="mp-ax-submit"
+                      disabled={isSavingAction || !grantPlanId}
+                      onClick={() => void handleGrantPlanAndDuration()}
+                    >
+                      {isSavingAction ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
+                      <span>تفعيل الباقة</span>
+                    </button>
                   </div>
                 )}
 
-                {/* VIEW 2: EDIT ACCOUNT & PROJECT DETAILS */}
-                {actionView === 'edit' && (
-                  <form className="mp-act-subview" onSubmit={(e) => void handleSaveAccountDetails(e)}>
-                    <div className="mp-act-form-grid">
-                      <label className="f mp-act-field">
-                        <span>رقم الهاتف</span>
+                {/* LOGIN */}
+                {actionView === 'login' && (
+                  <form className="mp-ax-form" onSubmit={(e) => void handleSaveLogin(e)}>
+                    {actionTarget.source === 'restaurant' && (
+                      <div className="mp-ax-info">
+                        هذا المنيو ما عنده حساب دخول. اكتب رقم هاتف أو إيميل مع كلمة مرور، وينربط حساب جديد بهذا المنيو.
+                      </div>
+                    )}
+                    <label className="mp-ax-field">
+                      <span>رقم الهاتف</span>
+                      <div className="mp-ax-input">
+                        <Phone size={16} />
                         <input
                           type="tel"
                           dir="ltr"
+                          inputMode="tel"
+                          autoComplete="off"
                           value={editPhone}
                           onChange={(e) => setEditPhone(e.target.value)}
-                          placeholder="0770..."
+                          placeholder="07xxxxxxxxx"
                         />
-                      </label>
+                      </div>
+                    </label>
+                    <label className="mp-ax-field">
+                      <span>البريد الإلكتروني</span>
+                      <div className="mp-ax-input">
+                        <Mail size={16} />
+                        <input
+                          type="email"
+                          dir="ltr"
+                          autoComplete="off"
+                          value={editEmail}
+                          onChange={(e) => setEditEmail(e.target.value)}
+                          placeholder="name@example.com"
+                        />
+                      </div>
+                    </label>
+                    <label className="mp-ax-field">
+                      <span>
+                        {actionTarget.source === 'restaurant' || !actionTarget.hasPassword
+                          ? 'كلمة المرور'
+                          : 'كلمة مرور جديدة (اتركها فارغة للإبقاء)'}
+                      </span>
+                      <div className="mp-ax-input">
+                        <Lock size={16} />
+                        <input
+                          type={showEditPassword ? 'text' : 'password'}
+                          dir="ltr"
+                          autoComplete="new-password"
+                          value={editNewPassword}
+                          onChange={(e) => setEditNewPassword(e.target.value)}
+                          placeholder="8 خانات على الأقل"
+                        />
+                        <button
+                          type="button"
+                          className="mp-ax-in-btn"
+                          aria-label={showEditPassword ? 'إخفاء' : 'إظهار'}
+                          onClick={() => setShowEditPassword((v) => !v)}
+                        >
+                          {showEditPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                        <button
+                          type="button"
+                          className="mp-ax-in-btn"
+                          aria-label="توليد كلمة مرور"
+                          title="توليد كلمة مرور"
+                          onClick={() => {
+                            setEditNewPassword(generateStrongPassword(10));
+                            setShowEditPassword(true);
+                          }}
+                        >
+                          <Wand2 size={15} />
+                        </button>
+                      </div>
+                    </label>
+                    <div className="mp-ax-note">يقدر يسجّل دخول بالهاتف أو الإيميل مع كلمة المرور هاي.</div>
+                    <button type="submit" className="mp-ax-submit" disabled={isSavingAction}>
+                      {isSavingAction ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
+                      <span>حفظ بيانات الدخول</span>
+                    </button>
+                  </form>
+                )}
 
-                      <label className="f mp-act-field">
-                        <span>اسم المشروع</span>
+                {/* PROJECT */}
+                {actionView === 'project' && (
+                  <form className="mp-ax-form" onSubmit={(e) => void handleSaveProject(e)}>
+                    <label className="mp-ax-field">
+                      <span>اسم المشروع</span>
+                      <div className="mp-ax-input">
+                        <Building2 size={16} />
                         <input
                           type="text"
                           value={editProjectName}
                           onChange={(e) => setEditProjectName(e.target.value)}
                           placeholder="اسم المطعم أو المتجر"
                         />
-                      </label>
-
-                      <div className="f mp-act-field">
-                        <span>نوع المشروع</span>
-                        <AppSelect
-                          title="نوع المشروع"
-                          value={editProjectType}
-                          onChange={(val) => setEditProjectType(val)}
-                          options={PROJECT_TYPE_OPTIONS.map((opt) => ({
-                            value: opt.value,
-                            label: opt.label,
-                          }))}
-                        />
                       </div>
-
-                      <label className="f mp-act-field">
-                        <span>اسم صاحب الحساب</span>
+                    </label>
+                    <label className="mp-ax-field">
+                      <span>اسم صاحب الحساب</span>
+                      <div className="mp-ax-input">
+                        <User size={16} />
                         <input
                           type="text"
                           value={editOwnerName}
                           onChange={(e) => setEditOwnerName(e.target.value)}
                           placeholder="الاسم الكامل"
                         />
-                      </label>
-
-                      {!actionTarget.isProtected && actionTarget.role !== 'telegram_only' && (
-                        <div className="f mp-act-field">
-                          <span>صلاحية الحساب</span>
-                          <AppSelect
-                            title="صلاحية الحساب"
-                            value={editRole}
-                            onChange={(val) => setEditRole(val as 'admin' | 'partner')}
-                            options={[
-                              { value: 'partner', label: 'شريك متجر' },
-                              { value: 'admin', label: 'مدير منصة' },
-                            ]}
-                          />
-                        </div>
+                      </div>
+                    </label>
+                    <div className="mp-ax-label">نوع المشروع</div>
+                    <div className="mp-ax-chips">
+                      {PROJECT_TYPE_OPTIONS.map((opt) => (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          className={editProjectType === opt.value ? 'is-on' : ''}
+                          onClick={() => setEditProjectType(opt.value)}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
+                    </div>
+                    {!actionTarget.isProtected &&
+                      actionTarget.role !== 'telegram_only' &&
+                      actionTarget.source === 'account' && (
+                        <>
+                          <div className="mp-ax-label">الصلاحية</div>
+                          <div className="mp-ax-chips">
+                            <button
+                              type="button"
+                              className={editRole === 'partner' ? 'is-on' : ''}
+                              onClick={() => setEditRole('partner')}
+                            >
+                              شريك متجر
+                            </button>
+                            <button
+                              type="button"
+                              className={editRole === 'admin' ? 'is-on' : ''}
+                              onClick={() => setEditRole('admin')}
+                            >
+                              مدير منصة
+                            </button>
+                          </div>
+                        </>
                       )}
-
-                      <label className="f mp-act-field">
-                        <span>كلمة مرور جديدة (اختياري)</span>
-                        <input
-                          type="password"
-                          dir="ltr"
-                          value={editNewPassword}
-                          onChange={(e) => setEditNewPassword(e.target.value)}
-                          placeholder="اتركه فارغاً للإبقاء"
-                        />
-                      </label>
-                    </div>
-
-                    <div className="mp-act-footer">
-                      <button type="submit" className="btn p mp-act-submit" disabled={isSavingAction}>
-                        {isSavingAction ? <Loader2 size={14} className="animate-spin" /> : null}
-                        <span>حفظ التعديلات</span>
-                      </button>
-                    </div>
+                    <button type="submit" className="mp-ax-submit" disabled={isSavingAction}>
+                      {isSavingAction ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
+                      <span>حفظ</span>
+                    </button>
                   </form>
                 )}
 
-                {/* VIEW 3: EDIT MENU SLUG, SUBDOMAIN & SOCIAL LINKS */}
+                {/* LINKS */}
                 {actionView === 'links' && (
-                  <form className="mp-act-subview" onSubmit={(e) => void handleSavePartnerLinks(e)}>
-                    <div className="mp-act-form-grid">
-                      <label className="f mp-act-field">
-                        <span>معرّف الرابط (Slug)</span>
+                  <form className="mp-ax-form" onSubmit={(e) => void handleSavePartnerLinks(e)}>
+                    <label className="mp-ax-field">
+                      <span>رابط المنيو</span>
+                      <div className="mp-ax-input is-prefixed" dir="ltr">
+                        <em>menuplus.io/</em>
                         <input
                           type="text"
                           dir="ltr"
                           value={editSlug}
-                          onChange={(e) =>
-                            setEditSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))
-                          }
+                          onChange={(e) => setEditSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
                           placeholder="my-store"
                         />
+                      </div>
+                    </label>
+                    {(
+                      [
+                        ['انستغرام', editInstagram, setEditInstagram, 'https://instagram.com/...'],
+                        ['فيسبوك', editFacebook, setEditFacebook, 'https://facebook.com/...'],
+                        ['تيك توك', editTiktok, setEditTiktok, 'https://tiktok.com/@...'],
+                        ['إكس', editX, setEditX, 'https://x.com/...'],
+                        ['واتساب', editWhatsapp, setEditWhatsapp, '07xxxxxxxxx'],
+                      ] as const
+                    ).map(([label, val, setter, ph]) => (
+                      <label key={label} className="mp-ax-field">
+                        <span>{label}</span>
+                        <div className="mp-ax-input">
+                          <input dir="ltr" value={val} onChange={(e) => setter(e.target.value)} placeholder={ph} />
+                        </div>
                       </label>
-                      <label className="f mp-act-field">
-                        <span>انستغرام (Instagram)</span>
-                        <input
-                          dir="ltr"
-                          value={editInstagram}
-                          onChange={(e) => setEditInstagram(e.target.value)}
-                          placeholder="https://instagram.com/..."
-                        />
-                      </label>
-                      <label className="f mp-act-field">
-                        <span>فيسبوك (Facebook)</span>
-                        <input
-                          dir="ltr"
-                          value={editFacebook}
-                          onChange={(e) => setEditFacebook(e.target.value)}
-                          placeholder="https://facebook.com/..."
-                        />
-                      </label>
-                      <label className="f mp-act-field">
-                        <span>تيك توك (TikTok)</span>
-                        <input
-                          dir="ltr"
-                          value={editTiktok}
-                          onChange={(e) => setEditTiktok(e.target.value)}
-                          placeholder="https://tiktok.com/@..."
-                        />
-                      </label>
-                      <label className="f mp-act-field">
-                        <span>إكس / تويتر (X)</span>
-                        <input
-                          dir="ltr"
-                          value={editX}
-                          onChange={(e) => setEditX(e.target.value)}
-                          placeholder="https://x.com/..."
-                        />
-                      </label>
-                      <label className="f mp-act-field is-full">
-                        <span>واتساب التواصل</span>
-                        <input
-                          dir="ltr"
-                          value={editWhatsapp}
-                          onChange={(e) => setEditWhatsapp(e.target.value)}
-                          placeholder="0770..."
-                        />
-                      </label>
-                    </div>
-
-                    <div className="mp-act-footer">
-                      <button type="submit" className="btn p mp-act-submit" disabled={isSavingAction}>
-                        {isSavingAction ? <Loader2 size={14} className="animate-spin" /> : null}
-                        <span>حفظ الرابط والتواصل</span>
-                      </button>
-                    </div>
+                    ))}
+                    <button type="submit" className="mp-ax-submit" disabled={isSavingAction}>
+                      {isSavingAction ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
+                      <span>حفظ</span>
+                    </button>
                   </form>
                 )}
 
                 {actionView === 'subdomain' && actionTarget.rid && (
-                  <div className="mp-act-subview">
+                  <div className="mp-ax-form">
                     <CustomSubdomainPanel
                       mode="admin"
                       rid={actionTarget.rid}
@@ -1429,7 +1693,9 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
                         logActivity(
                           session.phone || session.email || 'المدير',
                           'سب دومين خاص',
-                          `${actionTarget.projectName || actionTarget.phone} -> ${state.subdomain ? `${state.subdomain}.menuplus.io` : 'حذف السب دومين'}`,
+                          `${actionTarget.projectName || actionTarget.phone} -> ${
+                            state.subdomain ? `${state.subdomain}.menuplus.io` : 'حذف السب دومين'
+                          }`,
                           'restaurant'
                         );
                         setActionTarget((prev) => (prev ? { ...prev, subdomain: state.subdomain } : prev));
@@ -1439,97 +1705,65 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
                   </div>
                 )}
 
-                {/* VIEW 4: CONFIRM PHYSICAL DELETE */}
+                {/* DELETE */}
                 {actionView === 'delete' &&
                   (() => {
                     const isRealMenuOwner = Boolean(
                       actionTarget.hasOwnedMenu ||
-                        (actionTarget.role === 'partner' &&
-                          actionTarget.rid &&
-                          actionTarget.rid !== 'demo')
+                        (actionTarget.role === 'partner' && actionTarget.rid && actionTarget.rid !== 'demo')
                     );
-                    const isSelfRegistered = Boolean(actionTarget.isSelfRegisteredMenuOwner);
-
                     return (
-                      <div className="mp-danger-banner">
-                        <div className="mp-danger-head">
-                          <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: '2px' }} />
+                      <div className="mp-ax-form">
+                        <div className="mp-ax-danger">
+                          <AlertTriangle size={20} />
                           <div>
-                            <div style={{ fontSize: '14px', fontWeight: 800 }}>
+                            <b>{isRealMenuOwner ? 'هذا الحساب عنده منيو حقيقي' : 'متأكد تريد تحذف هذا الحساب؟'}</b>
+                            <p>
                               {isRealMenuOwner
-                                ? 'تأكيد أخير: هذا الحساب يمتلك منيو حقيقي'
-                                : 'هل أنت متأكد من الحذف النهائي لهذا الحساب؟'}
-                            </div>
-                            <div style={{ fontSize: '12.5px', opacity: 0.9, marginTop: '3px', lineHeight: 1.55 }}>
-                              {isRealMenuOwner
-                                ? isSelfRegistered
-                                  ? 'هذا الزبون سجّل بنفسه ويمتلك منيو فعلي في المنصة.'
-                                  : 'يوجد مشروع ومنيو مرتبط بهذا الحساب سيتم حذفه نهائياً.'
-                                : 'سيتم حذف الحساب والمتجر من المنصة فقط مع الإبقاء على توثيق الرقم في قاعدة بيانات تيليجرام.'}
-                            </div>
+                                ? 'راح ينحذف الحساب والمنيو وكل الأصناف نهائياً وما يرجعون.'
+                                : 'راح ينحذف الحساب من المنصة نهائياً.'}
+                            </p>
                           </div>
                         </div>
-
                         {isRealMenuOwner && (
                           <>
-                            <div className="mp-danger-meta">
+                            <div className="mp-ax-summary">
                               <div>
-                                <span className="muted" style={{ display: 'block', fontSize: '11.5px' }}>
-                                  المشروع
-                                </span>
+                                <small>المشروع</small>
                                 <b>{actionTarget.projectName || actionTarget.restaurantName || actionTarget.name}</b>
                               </div>
                               <div>
-                                <span className="muted" style={{ display: 'block', fontSize: '11.5px' }}>
-                                  الباقة
-                                </span>
-                                <b>{actionTarget.planName || 'الباقة الاقتصادية'}</b>
+                                <small>الأصناف</small>
+                                <b className="tabular-nums">{actionTarget.itemsCount ?? '—'}</b>
                               </div>
-                              <div style={{ gridColumn: '1 / -1' }}>
-                                <span className="muted" style={{ display: 'block', fontSize: '11.5px' }}>
-                                  حالة المنيو
-                                </span>
-                                <b>{actionTarget.done === 1 ? 'مكتمل ومفعّل' : 'قيد الإعداد'}</b>
-                                {typeof actionTarget.itemsCount === 'number' && (
-                                  <span className="muted tabular-nums">
-                                    {` · ${actionTarget.catsCount || 0} قسم · ${actionTarget.itemsCount} صنف · ${actionTarget.ordersCount || 0} طلب`}
-                                  </span>
-                                )}
+                              <div>
+                                <small>الطلبات</small>
+                                <b className="tabular-nums">{actionTarget.ordersCount ?? '—'}</b>
                               </div>
                             </div>
-
-                            <label className={`mp-confirm-check${confirmRealOwnerDelete ? ' is-checked' : ''}`}>
+                            <label className="mp-ax-toggle">
                               <input
                                 type="checkbox"
                                 checked={confirmRealOwnerDelete}
                                 onChange={(e) => setConfirmRealOwnerDelete(e.target.checked)}
                               />
-                              <span>أؤكد أن هذا الحساب ليس مهماً لي وأريد حذفه مع المنيو نهائياً</span>
+                              <span className="mp-ax-switch" aria-hidden="true" />
+                              <span>أؤكد الحذف النهائي للحساب والمنيو</span>
                             </label>
                           </>
                         )}
-
-                        <div className="mp-act-footer">
-                          <button
-                            type="button"
-                            className="btn s"
-                            onClick={() => {
-                              setConfirmRealOwnerDelete(false);
-                              setActionView('menu');
-                            }}
-                          >
+                        <div className="mp-ax-btns">
+                          <button type="button" className="mp-ax-ghost" onClick={() => setActionView('menu')}>
                             إلغاء
                           </button>
                           <button
                             type="button"
-                            className="btn s p d"
+                            className="mp-ax-submit is-danger"
                             disabled={isDeleting || (isRealMenuOwner && !confirmRealOwnerDelete)}
                             onClick={() => void handleConfirmDelete()}
                           >
-                            {isDeleting ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
-                            <span>
-                              {isRealMenuOwner ? 'تأكيد الحذف النهائي للمشروع والحساب' : 'تأكيد الحذف النهائي'}
-                            </span>
+                            {isDeleting ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
+                            <span>حذف نهائي</span>
                           </button>
                         </div>
                       </div>

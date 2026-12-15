@@ -3770,6 +3770,9 @@ app.post('/api/reviews', otpRateLimiter, async (req, res) => {
     const name = String(body.name || 'زبون').trim().slice(0, 60) || 'زبون';
     const rate = Math.max(1, Math.min(5, Math.round(Number(body.rate || 5))));
     const comment = String(body.comment || '').trim().slice(0, 500);
+    // Optional product id (store product reviews); ids are short slugs like "ls_12".
+    const item = String(body.item || '').trim().slice(0, 64);
+    const safeItem = /^[A-Za-z0-9_-]+$/.test(item) ? item : '';
     if (!rid || !comment) {
       return res.status(400).json({ ok: false, error: 'يرجى كتابة التقييم قبل الإرسال.' });
     }
@@ -3786,6 +3789,7 @@ app.post('/api/reviews', otpRateLimiter, async (req, res) => {
       rate,
       comment,
       at: Date.now(),
+      ...(safeItem ? { item: safeItem } : {}),
     };
     const dbGuard = await checkMysqlWriteReady();
     if (!dbGuard.ok) {

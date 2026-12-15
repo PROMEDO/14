@@ -64,11 +64,14 @@ import {
   EstoreConfigFooter,
   EstoreConfigNav,
   EstoreHomeBlocks,
+  ProductRow,
   buildCollectionItemsMap,
   readStoreHomeConfig,
   type StoreCollectionDef,
 } from './EstoreHomeBlocks';
-import { formatNumber, getSite, sanitizeSafeHref, sanitizeTelNumber, waLink } from '../../utils/storage';
+import { formatNumber, getSite, sanitizeSafeHref, sanitizeTelNumber, submitReviewToServer, waLink } from '../../utils/storage';
+import EstoreProductFull from './EstoreProductFull';
+import EstoreLiveSearch from './EstoreLiveSearch';
 import { navigateToMainSite } from '../../utils/businessDefaults';
 import { AppLogo } from '../AppLogo';
 import { AppSelect } from '../AppSelect';
@@ -146,7 +149,30 @@ export interface EstoreStorefrontProps {
     phone: string
   ) => Promise<{ ok: boolean; customer?: LoyaltyCustomer; error?: string }>;
   onSwitchToTable?: () => void;
+  /** Full-page product view (config-driven stores only). */
+  productPage?: EstoreProductPageState | null;
+  /** Unknown sub-path under the store link: show the store's own 404 until the visitor navigates. */
+  notFound?: boolean;
 }
+
+export interface EstoreProductPageState {
+  product: MenuItem;
+  qty: number;
+  setQty: React.Dispatch<React.SetStateAction<number>>;
+  onAdd: () => void;
+  onClose: () => void;
+}
+
+function normalizeArSearch(v: string): string {
+  return String(v || '')
+    .toLowerCase()
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ة/g, 'ه')
+    .replace(/ى/g, 'ي');
+}
+
+const NF_BEST_COL = 'الاكثر-مبيعاً';
 
 type StorePageId =
   | 'home'
@@ -432,8 +458,22 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
   onSelectCatId,
   onRegisterLoyalty,
   onSwitchToTable,
+  productPage,
+  notFound = false,
 }) => {
   const [storePage, setStorePage] = useState<StorePageId>('home');
+  const [nfActive, setNfActive] = useState(notFound);
+  const leaveNotFound = () => {
+    if (!nfActive) return;
+    setNfActive(false);
+    try {
+      const segs = window.location.pathname.split('/').filter(Boolean);
+      const base = (window as any).__MENUPLUS_SUBDOMAIN__ ? '/' : `/${segs[0] || ''}`;
+      window.history.replaceState(window.history.state, '', base);
+    } catch {
+      /* ignore */
+    }
+  };
   const [internalCatId, setInternalCatId] = useState<string>('all');
   const selectedCatId = controlledCatId !== undefined ? controlledCatId : internalCatId;
   const setSelectedCatId = (nextId: string) => {
@@ -555,15 +595,49 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
 
   const deferredQuery = useDeferredValue(inlineQuery);
   const trimmedQuery = deferredQuery.trim().toLowerCase();
-  const inlineMatches = useMemo(() => {
-    if (!trimmedQuery) return [];
-    return allItems.filter(
-      (it) =>
+  // Config stores: every word must match the name / brand / category (Arabic-normalised), like Shopify search.
+  const queryTokens = useMemo(
+    () => (storeHomeCfg && trimmedQuery ? normalizeArSearch(trimmedQuery).split(/\s+/).filter(Boolean) : []),
+    [storeHomeCfg, trimmedQuery]
+  );
+  const itemMatchesQuery = useCallback(
+    (it: MenuItem) => {
+      if (!trimmedQuery) return true;
+      if (queryTokens.length) {
+        const hay = normalizeArSearch(`${it.n} ${(it as any).brand || ''} ${catMap.get(it.cat)?.n || ''}`);
+        return queryTokens.every((t) => hay.includes(t));
+      }
+      return (
         it.n.toLowerCase().includes(trimmedQuery) ||
         (it.d || '').toLowerCase().includes(trimmedQuery) ||
         (catMap.get(it.cat)?.n || '').toLowerCase().includes(trimmedQuery)
-    );
-  }, [allItems, trimmedQuery, catMap]);
+      );
+    },
+    [trimmedQuery, queryTokens, catMap]
+  );
+  const inlineMatches = useMemo(() => {
+    if (!trimmedQuery) return [];
+    return allItems.filter(itemMatchesQuery);
+  }, [allItems, trimmedQuery, itemMatchesQuery]);
+
+  const searchInspiration = useMemo(() => {
+    if (!storeHomeCfg) return [] as MenuItem[];
+    return [...allItems]
+      .filter((it) => it.img && itemEvalMap.get(it.id)?.available !== false)
+      .sort((a, b) => Number((b as any).soldCount || 0) - Number((a as any).soldCount || 0))
+      .slice(0, 5);
+  }, [storeHomeCfg, allItems, itemEvalMap]);
+  const nfBest = useMemo(() => {
+    if (!nfActive) return [] as MenuItem[];
+    const fromCol = colItemsMap.get(NF_BEST_COL) || [];
+    if (fromCol.length) return fromCol.filter((it) => itemEvalMap.get(it.id)?.available !== false).slice(0, 12);
+    return [...allItems]
+      .filter((it) => it.img && itemEvalMap.get(it.id)?.available !== false)
+      .sort((a, b) => Number((b as any).soldCount || 0) - Number((a as any).soldCount || 0))
+      .slice(0, 12);
+  }, [nfActive, allItems, itemEvalMap, colItemsMap]);
+  const searchQuick: string[] = (storeHomeCfg as any)?.search?.quick || [];
+  const searchHints: string[] = (storeHomeCfg as any)?.search?.hints || [];
 
   const discountedItems = useMemo(() => {
     return allItems.filter((it) => {
@@ -630,15 +704,10 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
       });
     }
     if (trimmedQuery) {
-      list = list.filter(
-        (it) =>
-          it.n.toLowerCase().includes(trimmedQuery) ||
-          (it.d || '').toLowerCase().includes(trimmedQuery) ||
-          (catMap.get(it.cat)?.n || '').toLowerCase().includes(trimmedQuery)
-      );
+      list = list.filter(itemMatchesQuery);
     }
     return list;
-  }, [allItems, itemsByCatMap, colItemsMap, selectedCatId, onlyDiscounts, trimmedQuery, catMap, priceInfoById, getPriceInfo]);
+  }, [allItems, itemsByCatMap, colItemsMap, selectedCatId, onlyDiscounts, trimmedQuery, itemMatchesQuery, priceInfoById, getPriceInfo]);
 
   const shopPriceBounds = useMemo(() => {
     let lo = Infinity;
@@ -767,6 +836,8 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
     nextPage: StorePageId,
     opts?: { catId?: string; sort?: ProductSortMode; discountOnly?: boolean }
   ) => {
+    productPage?.onClose();
+    leaveNotFound();
     setStorePage(nextPage);
     if (opts?.catId !== undefined) {
       setSelectedCatId(opts.catId);
@@ -796,6 +867,13 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
   };
 
   const openSearchPanel = () => {
+    if (storeHomeCfg) {
+      setMobileNavOpen(false);
+      setCatsDropdownOpen(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      window.setTimeout(() => searchInputRef.current?.focus(), 120);
+      return;
+    }
     setSearchOpen(true);
     setMobileNavOpen(false);
     setCatsDropdownOpen(false);
@@ -820,6 +898,29 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
       onDecrement={decrementItemFromCart}
     />
   );
+
+  // ---- Full product page (config stores) ----
+  const [recentIds, setRecentIds] = useState<string[]>([]);
+  const [localReviews, setLocalReviews] = useState<RestaurantReview[]>([]);
+  const recentKey = `mp_rv_${rest.id}`;
+  const pageProductId = productPage && storeHomeCfg ? productPage.product.id : '';
+  useEffect(() => {
+    if (!pageProductId || typeof window === 'undefined') return;
+    window.scrollTo({ top: 0 });
+    try {
+      const raw = window.localStorage.getItem(recentKey);
+      const prev: string[] = raw ? JSON.parse(raw) : [];
+      const list = Array.isArray(prev) ? prev.filter((x) => typeof x === 'string') : [];
+      setRecentIds(list.filter((x) => x !== pageProductId));
+      const next = [pageProductId, ...list.filter((x) => x !== pageProductId)].slice(0, 16);
+      window.localStorage.setItem(recentKey, JSON.stringify(next));
+    } catch {
+      setRecentIds([]);
+    }
+  }, [pageProductId, recentKey]);
+
+  const itemById = useMemo(() => new Map(allItems.map((it) => [it.id, it] as const)), [allItems]);
+
 
   const renderSectionBreadcrumb = (title: string, subtitle?: string, bgImg?: string) => (
     <div
@@ -855,6 +956,117 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
     if (!parent) return [];
     return [{ t: 'الكل', h: parent }, ...chipsCfg[parent].map((h) => ({ t: label(h), h }))];
   }, [storeHomeCfg, currentCollection, colDefMap]);
+  const notFoundNode =
+    nfActive && !productPage ? (
+      <div className="mp-nf">
+        <div className="mp-bg-container mp-nf-in">
+          <div className="mp-nf-code">404</div>
+          <h1>عذراً! الصفحة التي تبحث عنها غير موجودة.</h1>
+          <p>ربما تغيّر الرابط أو تم نقل الصفحة</p>
+          <div className="mp-nf-actions">
+            <button type="button" className="mp-nf-home" onClick={() => navigateStorePage('home')}>
+              العودة إلى الصفحة الرئيسية
+            </button>
+            <button type="button" className="mp-nf-cats" onClick={() => navigateStorePage('collections')}>
+              تصفح كل الفئات
+            </button>
+          </div>
+        </div>
+        {nfBest.length > 0 && (
+          <section className="mp-sh-section mp-bg-container mp-pfx-row">
+            <div className="mp-sh-head">
+              <h2>الاكثر مبيعاً</h2>
+              <button
+                type="button"
+                className="mp-sh-viewall"
+                onClick={() => (colItemsMap.get(NF_BEST_COL)?.length ? openCollection(NF_BEST_COL) : navigateStorePage('trending'))}
+              >
+                <span>عرض الكل</span>
+                <ChevronLeft size={14} />
+              </button>
+            </div>
+            <ProductRow items={nfBest} keyPrefix="nf_best" renderProductCard={renderProductCard} />
+          </section>
+        )}
+      </div>
+    ) : null;
+
+  const productPageNode = (() => {
+    if (!productPage || !storeHomeCfg) return null;
+    const p = productPage.product;
+    const info = priceInfoById.get(p.id) || getPriceInfo(p);
+    const ev = itemEvalMap.get(p.id);
+    const available = ev ? ev.available : p.available !== false;
+    const cols = ((p as any).cols || {}) as Record<string, number>;
+    const colHandles = Object.keys(cols);
+    const topCols = (storeHomeCfg.allCats || []).map((c) => c.col);
+    const topCol = topCols.find((h) => h in cols);
+    const brandName = String((p as any).brand || '').trim();
+    const crumbs: Array<{ t: string; onClick?: () => void }> = [{ t: 'الرئيسية', onClick: () => navigateStorePage('home') }];
+    if (topCol) {
+      const def = colDefMap.get(topCol);
+      const tile = (storeHomeCfg.allCats || []).find((c) => c.col === topCol);
+      crumbs.push({ t: tile?.n || def?.n || topCol, onClick: () => openCollection(topCol) });
+    } else if (catMap.get(p.cat)) {
+      crumbs.push({ t: catMap.get(p.cat)!.n, onClick: () => navigateStorePage('section', { catId: p.cat }) });
+    }
+    if (brandName) crumbs.push({ t: brandName });
+    // "You may also like": the most specific collection this product belongs to.
+    let pool: MenuItem[] = [];
+    const ranked = colHandles
+      .map((h) => colItemsMap.get(h) || [])
+      .filter((arr) => arr.length > 1)
+      .sort((a, b) => a.length - b.length);
+    for (const arr of ranked) {
+      pool = arr.filter((x) => x.id !== p.id && itemEvalMap.get(x.id)?.available !== false);
+      if (pool.length >= 4) break;
+    }
+    if (pool.length < 4) {
+      pool = (itemsByCatMap.get(p.cat) || []).filter((x) => x.id !== p.id && itemEvalMap.get(x.id)?.available !== false);
+    }
+    const recent = recentIds.map((id) => itemById.get(id)).filter(Boolean) as MenuItem[];
+    const serverReviews = (rest.reviews || []) as RestaurantReview[];
+    const seenRev = new Set(serverReviews.map((r) => `${(r as any).item || ''}|${r.rate}|${r.comment}`));
+    const reviews = [
+      ...localReviews.filter((r) => !seenRev.has(`${(r as any).item || ''}|${r.rate}|${r.comment}`)),
+      ...serverReviews,
+    ];
+    const tel = sanitizeTelNumber(rest.ph || '');
+    return (
+      <EstoreProductFull
+        product={p}
+        crumbs={crumbs}
+        formatMoney={formatMoney}
+        price={info.min}
+        before={info.rawBefore}
+        available={available}
+        qty={productPage.qty}
+        setQty={productPage.setQty}
+        onAdd={productPage.onAdd}
+        waHref={waTarget ? waLink(waTarget, `مرحباً ${rest.n}، أريد أستفسر عن: ${p.n}`) : undefined}
+        phone={rest.ph || undefined}
+        phoneHref={tel ? `tel:${tel}` : undefined}
+        isFav={favoriteSet.has(p.id)}
+        onToggleFav={() => toggleFavorite(p.id)}
+        cfg={(storeHomeCfg as any).pdp}
+        reviews={reviews}
+        onSubmitReview={async (r) => {
+          const res = await submitReviewToServer(rest.id, { ...r, item: p.id });
+          if (res.ok) {
+            setLocalReviews((prev) => [
+              { id: `local_${Date.now()}`, name: r.name, rate: r.rate, comment: r.comment, at: Date.now(), item: p.id } as RestaurantReview,
+              ...prev,
+            ]);
+          }
+          return res.ok;
+        }}
+        related={pool.slice(0, 12)}
+        recent={recent.slice(0, 12)}
+        renderCard={renderProductCard}
+      />
+    );
+  })();
+
   const openCfgPage = (p: 'home' | 'recent' | 'trending' | 'all') => navigateStorePage(p);
 
   const navLinks: Array<{ id: StorePageId; label: string }> = [
@@ -1040,6 +1252,22 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
           </div>
 
           {/* Prominent header search (panorama parity) */}
+          {storeHomeCfg ? (
+            <EstoreLiveSearch
+              query={inlineQuery}
+              setQuery={setInlineQuery}
+              hasQuery={Boolean(trimmedQuery)}
+              matches={inlineMatches}
+              inspiration={searchInspiration}
+              quick={searchQuick}
+              placeholderHints={searchHints}
+              formatMoney={formatMoney}
+              getPriceInfo={(it) => priceInfoById.get(it.id) || getPriceInfo(it)}
+              onOpenProduct={(it) => openProductModal(it)}
+              onSubmit={() => navigateStorePage('all', { catId: 'all' })}
+              inputRef={searchInputRef}
+            />
+          ) : (
           <button
             type="button"
             className="mp-bg-header-search"
@@ -1054,6 +1282,7 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
               <span>بحث</span>
             </span>
           </button>
+          )}
 
           {/* End Utility Icons: Search, Wishlist, Cart */}
           <div className="mp-bg-header-actions">
@@ -1202,7 +1431,7 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
         </div>
 
         {/* Expandable Instant Search Drawer Bar */}
-        {searchOpen && (
+        {searchOpen && !storeHomeCfg && (
           <div className="mp-bg-search-drawer">
             <div className="mp-bg-container">
               <div className="mp-bg-search-field-wrap">
@@ -1477,6 +1706,7 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
 
       {/* 3. Main Page Router */}
       <main className="mp-bg-main">
+        {productPageNode ? productPageNode : notFoundNode ? notFoundNode : (<>
         {storePage === 'home' && (
           <>
             {/* HERO — light product-forward carousel (panorama parity) */}
@@ -2633,6 +2863,7 @@ export const EstoreStorefront: React.FC<EstoreStorefrontProps> = React.memo(({
             )}
           </section>
         )}
+        </>)}
       </main>
 
       {/* 4. Multi-Column Editorial Footer (matching backgroundiraq.com footer) */}

@@ -142,7 +142,7 @@ export const AppSelect: React.FC<AppSelectProps> = ({
                 style={{
                   position: 'fixed',
                   inset: 0,
-                  zIndex: 100200,
+                  zIndex: 100900,
                   background: 'rgba(2, 6, 23, 0.68)',
                   backdropFilter: 'blur(4px)',
                   WebkitBackdropFilter: 'blur(4px)',

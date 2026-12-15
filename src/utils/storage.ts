@@ -4219,7 +4219,7 @@ export async function logoutFromServer(
 
 export async function submitReviewToServer(
   rid: string,
-  review: { name: string; rate: number; comment: string }
+  review: { name: string; rate: number; comment: string; item?: string }
 ): Promise<{ ok: boolean; reviews?: any[]; error?: string }> {
   const res = await fetch('/api/reviews', {
     method: 'POST',
