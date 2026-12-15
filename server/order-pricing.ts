@@ -10,6 +10,7 @@ import {
   getActiveMenuDiscount,
 } from '../src/data/addonsCatalog';
 import type { MenuItem, Restaurant } from '../src/types';
+import { computeBuyGetGifts } from '../src/utils/buyGetGift';
 
 export interface OrderPricingResult {
   ok: true;
@@ -202,6 +203,8 @@ export function recalculateOrderPricing(params: {
       return { ok: false, status: 400, error: 'تنسيق أحد أصناف الطلب غير صالح.' };
     }
     const line = rawLine as Record<string, unknown>;
+    // «اطلب واحصل على هدية» lines are never trusted from the client: they are rebuilt below.
+    if (line.bgGift || String(line.id ?? '').startsWith('bgift:')) continue;
     const rawQty = Number(line.q ?? line.qty ?? 1);
     if (!Number.isFinite(rawQty) || rawQty < 1 || rawQty > 999) {
       return { ok: false, status: 400, error: 'كمية الصنف غير صالحة.' };
@@ -357,6 +360,43 @@ export function recalculateOrderPricing(params: {
   }
 
   // Min / Max order validation (customers)
+  // «اطلب واحصل على هدية»: free gift lines earned by the paid lines (price 0).
+  const giftLines = computeBuyGetGifts(
+    addons.buyGetGift,
+    normalizedLines
+      .filter((l) => typeof l.id === 'string' && menuById.has(l.id as string))
+      .map((l) => ({ itemId: String(l.id), size: typeof l.size === 'string' ? l.size : undefined, qty: Number(l.q) || 0 })),
+    nowMs,
+    (itemId) => {
+      const g = menuById.get(itemId);
+      return Boolean(g && g.published !== false && g.available !== false);
+    }
+  );
+  for (const g of giftLines) {
+    const gi = menuById.get(g.itemId);
+    if (!gi) continue;
+    const sizeOpt = (gi.sizes || []).find((sz) => normalizeTextKey(getSizeLabel(sz)) === normalizeTextKey(g.size || ''));
+    const giftSize = sizeOpt ? getSizeLabel(sizeOpt) : (gi.sizes || []).length ? getSizeLabel(gi.sizes![0]) : undefined;
+    const unitWorth = sizeOpt ? getOptPrice(sizeOpt) : (gi.sizes || []).length ? getOptPrice(gi.sizes![0]) : Math.max(0, Number(gi.pr) || 0);
+    const catRec = gi.cat ? catById.get(gi.cat) : undefined;
+    origSubtotal += unitWorth * g.qty;
+    normalizedLines.push({
+      id: `bgift:${g.offerId}:${gi.id}`,
+      itemId: gi.id,
+      n: `🎁 ${gi.n}`,
+      q: g.qty,
+      p: 0,
+      bgGift: true,
+      ...(unitWorth > 0 ? { origPrice: unitWorth, discountPct: 100, discountAmt: unitWorth * g.qty } : {}),
+      ...(catRec && typeof catRec.n === 'string' ? { c: catRec.n } : {}),
+      ...(giftSize ? { size: giftSize } : {}),
+      notes: 'هدية العرض',
+    });
+  }
+  if (normalizedLines.length === 0) {
+    return { ok: false, status: 400, error: 'يجب أن يحتوي الطلب على عدد صالح من الأصناف.' };
+  }
+
   if (!allowManagerCustomItems && addons.minOrder?.enabled) {
     const minAmount = Math.max(0, Number(addons.minOrder.amount || 0));
     const maxAmount = Math.max(0, Number(addons.minOrder.maxAmount || 0));

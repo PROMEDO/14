@@ -427,6 +427,7 @@ export interface RestaurantAddons {
     minOrderAmount?: number;
     maxDiscountAmount?: number;
   };
+  buyGetGift?: import('./utils/buyGetGift').BuyGetConfig;
   freeGiftThreshold?: {
     configured?: boolean;
     enabled?: boolean;

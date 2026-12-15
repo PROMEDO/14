@@ -2250,6 +2250,44 @@ function useDashboardController({
       draftSnapshot.message = String(draftSnapshot.message || 'الحد الأدنى للطلب هو').trim();
     }
 
+    if (keySnapshot === 'buyGetGift') {
+      const rawOffers = Array.isArray(draftSnapshot.offers) ? draftSnapshot.offers : [];
+      const cleaned = rawOffers
+        .filter((o: any) => o && o.buyItemId && o.giftItemId)
+        .slice(0, 20)
+        .map((o: any) => {
+          const days = Array.isArray(o.days) ? o.days.filter((d: any) => Number.isInteger(d) && d >= 0 && d <= 6) : [];
+          const sh = typeof o.startHour === 'number' ? Math.min(23, Math.max(0, Math.floor(o.startHour))) : undefined;
+          const eh = typeof o.endHour === 'number' ? Math.min(23, Math.max(0, Math.floor(o.endHour))) : undefined;
+          const both = sh !== undefined && eh !== undefined && sh !== eh;
+          return {
+            id: String(o.id || `bg_${Date.now().toString(36)}`),
+            active: o.active !== false,
+            buyItemId: String(o.buyItemId),
+            ...(o.buySize ? { buySize: String(o.buySize) } : {}),
+            buyQty: Math.min(20, Math.max(1, Math.floor(Number(o.buyQty) || 1))),
+            giftItemId: String(o.giftItemId),
+            ...(() => {
+              const gs = String(o.giftSize || '').trim() ||
+                String((allItems.find((it) => String(it.id) === String(o.giftItemId))?.sizes || [])[0]?.n || '').trim();
+              return gs ? { giftSize: gs } : {};
+            })(),
+            giftQty: Math.min(10, Math.max(1, Math.floor(Number(o.giftQty) || 1))),
+            maxGifts: Math.max(0, Math.floor(Number(o.maxGifts) || 0)),
+            ...(String(o.title || '').trim() ? { title: String(o.title).trim().slice(0, 70) } : {}),
+            ...(days.length ? { days } : {}),
+            ...(both ? { startHour: sh, endHour: eh } : {}),
+          };
+        });
+      if (rawOffers.some((o: any) => o && (!o.buyItemId || !o.giftItemId))) {
+        return { ok: false, error: 'اختر الصنف المطلوب والهدية لكل عرض، أو احذف العرض الناقص.' };
+      }
+      if (shouldEnable && cleaned.filter((o: any) => o.active).length === 0) {
+        return { ok: false, error: 'أضف عرض واحد شغّال على الأقل.' };
+      }
+      draftSnapshot.offers = cleaned;
+    }
+
     if (keySnapshot === 'freeGiftThreshold') {
       const giftName = String(draftSnapshot.giftName || '').trim();
       if (shouldEnable && !giftName) return { ok: false, error: 'يرجى إدخال اسم الهدية المجانية.' };

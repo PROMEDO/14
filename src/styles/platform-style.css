@@ -35611,3 +35611,42 @@ html.dark .mp-home-expiry.is-ended, [data-theme='dark'] .mp-home-expiry.is-ended
   border: 0; padding: 9px 0; min-height: 0; font-size: 14px; font-weight: 500; color: #4b5563; background: none;
 }
 .mp-bg-store-root.is-pano .mp-bg-container { width: 100%; margin-inline: auto; }
+
+/* ===== «اطلب واحصل على هدية» (buyGetGift) ===== */
+.mp-cart-gift-line { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-top: 8px; border-radius: 14px; background: linear-gradient(135deg, #fff7ed, #fef3c7); border: 1px dashed #f59e0b; color: #1f2937; animation: mp-gift-pop .45s cubic-bezier(.2,1.4,.4,1); }
+.mp-cart-gift-img { width: 46px; height: 46px; border-radius: 12px; overflow: hidden; background: #fff; flex: none; display: grid; place-items: center; font-size: 24px; }
+.mp-cart-gift-img img { width: 100%; height: 100%; object-fit: cover; }
+.mp-cart-gift-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.mp-cart-gift-body b { font-size: 14px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-cart-gift-body span { font-size: 12px; color: #92400e; }
+.mp-cart-gift-price { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-size: 12px; }
+.mp-cart-gift-price s { color: #9ca3af; }
+.mp-cart-gift-price strong { color: #b45309; font-size: 13px; font-weight: 800; white-space: nowrap; }
+@keyframes mp-gift-pop { from { transform: scale(.9); opacity: 0; } to { transform: none; opacity: 1; } }
+.mp-promo-gift-badge { width: 100%; height: 100%; display: block; }
+.mp-promo-ticket.is-gift .mp-promo-ticket-title { color: #b45309; }
+.mp-promo-sheet-hero-gift { width: 112px; height: 112px; border-radius: 28px; object-fit: cover; box-shadow: 0 10px 30px rgba(0,0,0,.15); }
+.mp-promo-sheet-hero-gift.is-emoji { display: grid; place-items: center; font-size: 64px; background: #fef3c7; box-shadow: none; }
+
+/* dashboard editor */
+.mp-bg-gift-ed { display: flex; flex-direction: column; gap: 12px; }
+.mp-bg-gift-hint { margin: 0; font-size: 13px; line-height: 1.7; color: var(--mp-muted, #64748b); }
+.mp-bg-gift-card { border: 1px solid var(--mp-border, #e5e7eb); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: var(--mp-surface, #fff); }
+.mp-bg-gift-card.is-off { opacity: .6; }
+.mp-bg-gift-card-head { display: flex; align-items: center; gap: 10px; }
+.mp-bg-gift-card-head strong { flex: 1; font-size: 14px; }
+.mp-bg-gift-switch { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.mp-bg-gift-del { border: 0; background: #fee2e2; color: #b91c1c; width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; cursor: pointer; }
+.mp-bg-gift-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mp-bg-gift-lbl { font-weight: 800; font-size: 14px; white-space: nowrap; }
+.mp-bg-gift-num { width: 64px !important; text-align: center; }
+.mp-bg-gift-pick { flex: 1 1 160px; min-width: 140px; }
+.mp-bg-gift-size { flex: 0 1 120px; min-width: 100px; }
+.mp-bg-gift-preview { background: #fef3c7; color: #92400e; border-radius: 12px; padding: 8px 12px; font-weight: 700; font-size: 13px; }
+.mp-bg-gift-more summary { cursor: pointer; font-size: 13px; font-weight: 700; color: var(--mp-muted, #64748b); }
+.mp-bg-gift-more[open] { display: flex; flex-direction: column; gap: 10px; }
+.mp-bg-gift-days { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.mp-bg-gift-days > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.mp-bg-gift-day { border: 1px solid var(--mp-border, #e5e7eb); background: transparent; color: inherit; border-radius: 999px; padding: 5px 11px; font-size: 12px; cursor: pointer; }
+.mp-bg-gift-day.is-on { background: #16a34a; border-color: #16a34a; color: #fff; }
+.mp-bg-gift-add { border: 1.5px dashed var(--mp-border, #cbd5e1); background: transparent; color: inherit; border-radius: 14px; padding: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }

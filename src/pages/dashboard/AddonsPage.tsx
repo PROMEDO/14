@@ -33,6 +33,7 @@ import {
 } from '../../utils/storage';
 import { MediaLibraryModal } from '../../components/MediaLibraryModal';
 import { AppSelect } from '../../components/AppSelect';
+import { BuyGetGiftEditor } from '../../components/dashboard/BuyGetGiftEditor';
 import {
   getAddonRequiredPlanLabel,
   getAddonRequiredPlanTier,
@@ -1657,6 +1658,15 @@ export const AddonsPage: React.FC = () => {
                       </label>
                     </div>
                   </>
+                )}
+
+                {editingAddonKey === 'buyGetGift' && (
+                  <BuyGetGiftEditor
+                    offers={Array.isArray(addonDraft.offers) ? addonDraft.offers : []}
+                    onChange={(next) => updateDraft((p) => ({ ...p, offers: next }))}
+                    items={allItems}
+                    isStore={terms.isStore}
+                  />
                 )}
 
                 {editingAddonKey === 'freeDeliveryProgress' && (

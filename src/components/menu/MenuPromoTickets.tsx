@@ -10,7 +10,7 @@ import { formatNumber, sanitizeSafeHref } from '../../utils/storage';
 
 export interface MenuPromoTicketItem {
   id: string;
-  kind: 'discount' | 'free_delivery' | 'loyalty' | 'location';
+  kind: 'discount' | 'free_delivery' | 'loyalty' | 'location' | 'gift';
   eyebrow: string;
   title: string;
   footer: string;
@@ -29,6 +29,23 @@ export interface MenuPromoTicketItem {
   isTableSelected?: boolean;
   googleMapsUrl?: string;
   wazeUrl?: string;
+  /** «اطلب واحصل على هدية» */
+  giftBuyText?: string;
+  giftGetText?: string;
+  giftImg?: string;
+  giftBuyItemId?: string;
+}
+
+export interface MenuGiftOfferTicketInput {
+  id: string;
+  short: string;
+  title: string;
+  buyText: string;
+  giftText: string;
+  img?: string;
+  buyItemId: string;
+  scheduleText?: string;
+  earned?: number;
 }
 
 export interface BuildMenuPromoTicketsInput {
@@ -52,6 +69,7 @@ export interface BuildMenuPromoTicketsInput {
   restaurantName?: string;
   googleMapsUrl?: string;
   wazeUrl?: string;
+  giftOffers?: MenuGiftOfferTicketInput[];
 }
 
 function normalizeSafeMapUrl(raw?: string): string {
@@ -62,6 +80,7 @@ function normalizeSafeMapUrl(raw?: string): string {
 }
 
 export function buildMenuPromoTickets({
+  giftOffers,
   addons,
   activeMenuDiscount,
   orderType,
@@ -84,6 +103,21 @@ export function buildMenuPromoTickets({
   wazeUrl = '',
 }: BuildMenuPromoTicketsInput): MenuPromoTicketItem[] {
   const tickets: MenuPromoTicketItem[] = [];
+  for (const g of giftOffers || []) {
+    tickets.push({
+      id: `promo-gift-${g.id}`,
+      kind: 'gift',
+      eyebrow: g.buyText,
+      title: g.short,
+      footer: g.earned && g.earned > 0 ? `حصلت على ${g.earned} هدية ✓` : g.scheduleText || 'تنضاف للسلة تلقائياً',
+      isUnlocked: Boolean(g.earned && g.earned > 0),
+      modalTitle: g.title,
+      giftBuyText: g.buyText,
+      giftGetText: g.giftText,
+      giftImg: g.img,
+      giftBuyItemId: g.buyItemId,
+    });
+  }
   const resolveMinOrderText = (addonMin = 0) => {
     const effectiveMin = addonMin > 0 ? addonMin : minOrderEnabled && minOrderAmount > 0 ? minOrderAmount : 0;
     return effectiveMin > 0 ? formatMoney(effectiveMin) : 'لا يوجد حد أدنى';
@@ -257,6 +291,18 @@ function PromoDiscountPngBadge() {
   );
 }
 
+function PromoGiftBadge() {
+  return (
+    <svg className="mp-promo-gift-badge" viewBox="0 0 48 48" aria-hidden="true">
+      <circle cx="24" cy="24" r="23" fill="#FDE68A" />
+      <rect x="11" y="21" width="26" height="17" rx="3" fill="#EF4444" />
+      <rect x="9" y="16" width="30" height="7" rx="2.5" fill="#F87171" />
+      <rect x="21.5" y="16" width="5" height="22" fill="#FDE047" />
+      <path d="M24 16c-3-6-11-7-10-2 .6 2.8 6 2.6 10 2zM24 16c3-6 11-7 10-2-.6 2.8-6 2.6-10 2z" fill="#FDE047" stroke="#CA8A04" strokeWidth="1.2" />
+    </svg>
+  );
+}
+
 function PromoDeliveryPngBadge() {
   return (
     <img
@@ -416,6 +462,7 @@ interface MenuPromoTicketsProps {
     phone: string
   ) => Promise<{ ok: boolean; customer?: LoyaltyCustomer; error?: string }>;
   onSwitchToTable?: () => void;
+  onOpenItem?: (itemId: string) => void;
 }
 
 export const MenuPromoTickets: React.FC<MenuPromoTicketsProps> = ({
@@ -424,6 +471,7 @@ export const MenuPromoTickets: React.FC<MenuPromoTicketsProps> = ({
   className = '',
   onRegisterLoyalty,
   onSwitchToTable,
+  onOpenItem,
 }) => {
   const [activeTicket, setActiveTicket] = useState<MenuPromoTicketItem | null>(null);
   const [loyaltyNameDraft, setLoyaltyNameDraft] = useState('');
@@ -551,12 +599,12 @@ export const MenuPromoTickets: React.FC<MenuPromoTicketsProps> = ({
             );
           }
 
-          const isCompactPromo = tk.kind === 'discount' || tk.kind === 'free_delivery';
+          const isCompactPromo = tk.kind === 'discount' || tk.kind === 'free_delivery' || tk.kind === 'gift';
           return (
             <div key={tk.id} className={`mp-promo-ticket-wrap ${modeClass}`}>
               <button
                 type="button"
-                className={`mp-promo-ticket ${modeClass} ${isLoyalty ? 'is-loyalty' : 'is-coupon'} ${isCompactPromo ? 'is-compact-promo' : ''}`}
+                className={`mp-promo-ticket ${modeClass} ${isLoyalty ? 'is-loyalty' : 'is-coupon'} ${isCompactPromo ? 'is-compact-promo' : ''} ${tk.kind === 'gift' ? 'is-gift' : ''}`}
                 onClick={() => setActiveTicket(tk)}
               >
                 {isLoyalty && (
@@ -578,6 +626,8 @@ export const MenuPromoTickets: React.FC<MenuPromoTicketsProps> = ({
                     <MintPlusSealBadge />
                   ) : tk.kind === 'free_delivery' ? (
                     <PromoDeliveryPngBadge />
+                  ) : tk.kind === 'gift' ? (
+                    <PromoGiftBadge />
                   ) : (
                     <PromoDiscountPngBadge />
                   )}
@@ -624,6 +674,12 @@ export const MenuPromoTickets: React.FC<MenuPromoTicketsProps> = ({
                 />
               ) : liveActiveTicket.kind === 'location' ? (
                 <LocationMap3DIllustration />
+              ) : liveActiveTicket.kind === 'gift' ? (
+                liveActiveTicket.giftImg ? (
+                  <img src={liveActiveTicket.giftImg} alt="" aria-hidden="true" className="mp-promo-sheet-hero-gift" decoding="async" />
+                ) : (
+                  <span className="mp-promo-sheet-hero-gift is-emoji" aria-hidden="true">🎁</span>
+                )
               ) : (
                 <img
                   src="/assets/promo-discount-badge.png"
@@ -667,6 +723,27 @@ export const MenuPromoTickets: React.FC<MenuPromoTicketsProps> = ({
                       <span>فتح في ويز (Waze)</span>
                     </a>
                   )}
+                </div>
+              </div>
+            ) : liveActiveTicket.kind === 'gift' ? (
+              <div className={`mp-promo-sheet-ticket-wrap ${modeClass}`}>
+                <div className={`mp-promo-sheet-ticket-box ${modeClass}`}>
+                  <div className="mp-promo-sheet-ticket-grid">
+                    <div className="mp-promo-sheet-ticket-cell">
+                      <span className="mp-promo-sheet-cell-label">اطلب</span>
+                      <strong className="mp-promo-sheet-cell-val tabular-nums">{liveActiveTicket.giftBuyText}</strong>
+                    </div>
+                    <div className="mp-promo-sheet-ticket-cell">
+                      <span className="mp-promo-sheet-cell-label">هديتك مجاناً</span>
+                      <strong className="mp-promo-sheet-cell-val tabular-nums">🎁 {liveActiveTicket.giftGetText}</strong>
+                    </div>
+                  </div>
+                  <span className="mp-promo-sheet-ticket-divider" aria-hidden="true" />
+                  <div className={`mp-promo-sheet-ticket-footer ${liveActiveTicket.isUnlocked ? 'is-unlocked' : ''}`}>
+                    {liveActiveTicket.isUnlocked
+                      ? liveActiveTicket.footer
+                      : 'الهدية تنضاف لسلتك تلقائياً أول ما تكمّل العدد، وتتكرر كل ما تطلب أكثر'}
+                  </div>
                 </div>
               </div>
             ) : liveActiveTicket.kind === 'loyalty' ? (
@@ -850,6 +927,18 @@ export const MenuPromoTickets: React.FC<MenuPromoTicketsProps> = ({
                   إغلاق
                 </button>
               </div>
+            ) : liveActiveTicket.kind === 'gift' && liveActiveTicket.giftBuyItemId && onOpenItem ? (
+              <button
+                type="button"
+                className="mp-promo-sheet-cta"
+                onClick={() => {
+                  const id = liveActiveTicket.giftBuyItemId as string;
+                  setActiveTicket(null);
+                  onOpenItem(id);
+                }}
+              >
+                اطلب الآن
+              </button>
             ) : (
               <button
                 type="button"

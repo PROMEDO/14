@@ -5,6 +5,7 @@
 
 
 import { isPastSubscriptionEnd } from '../utils/subscription';
+import { computeBuyGetGifts, describeBuyGetOffer, getLiveBuyGetOffers } from '../utils/buyGetGift';
 import React, { Suspense, lazy, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, useReducedMotion } from 'motion/react';
@@ -2002,13 +2003,28 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
       evalMap.set(c.id, evaluateCategoryAvailability(c, nowDate));
     });
 
-    const visibleCats = rawCats.filter((c) => !evalMap.get(c.id)?.hidden);
+    let visibleCats = rawCats.filter((c) => !evalMap.get(c.id)?.hidden);
+    // «اطلب واحصل على هدية»: the categories of offer items come first in the menu.
+    const giftBuyIds = new Set(getLiveBuyGetOffers(addons.buyGetGift, nowMs).map((o) => String(o.buyItemId)));
+    if (giftBuyIds.size > 0) {
+      const giftCatIds = new Set(
+        getCollection<MenuItem>('items')
+          .filter((i) => i.rid === restaurantId && giftBuyIds.has(String(i.id)))
+          .map((i) => i.cat)
+      );
+      if (giftCatIds.size > 0) {
+        visibleCats = [
+          ...visibleCats.filter((c) => giftCatIds.has(c.id)),
+          ...visibleCats.filter((c) => !giftCatIds.has(c.id)),
+        ];
+      }
+    }
     return {
       rawCatById: catById,
       categoryEvalMap: evalMap,
       allCategories: visibleCats,
     };
-  }, [restaurantId, isCatalogViewOnly, orderType, nowDate, dbRev, syncTick]);
+  }, [restaurantId, isCatalogViewOnly, orderType, nowDate, nowMs, addons.buyGetGift, dbRev, syncTick]);
 
   const { itemEvalMap, allItems, itemsByCatMap } = useMemo(() => {
     const rawItems = getCollection<MenuItem>('items')
@@ -2035,6 +2051,16 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
       return !evalRes.hidden;
     });
 
+    // «اطلب واحصل على هدية»: offer items come first (their category is moved to the top above).
+    const giftBuyIds = new Set(getLiveBuyGetOffers(addons.buyGetGift, nowMs).map((o) => String(o.buyItemId)));
+    if (giftBuyIds.size > 0) {
+      const first = visibleItems.filter((i) => giftBuyIds.has(String(i.id)));
+      if (first.length > 0) {
+        const rest = visibleItems.filter((i) => !giftBuyIds.has(String(i.id)));
+        visibleItems.length = 0;
+        visibleItems.push(...first, ...rest);
+      }
+    }
     const byCat = new Map<string, MenuItem[]>();
     for (let i = 0; i < visibleItems.length; i++) {
       const it = visibleItems[i];
@@ -2051,7 +2077,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
       allItems: visibleItems,
       itemsByCatMap: byCat,
     };
-  }, [restaurantId, isEstore, isCatalogViewOnly, orderType, rawCatById, nowDate, dbRev, syncTick]);
+  }, [restaurantId, isEstore, isCatalogViewOnly, orderType, rawCatById, nowDate, nowMs, addons.buyGetGift, dbRev, syncTick]);
 
   const rawLay = rest?.lay;
   const layout: 'grid4' | 'grid3' | 'grid' | 'list' =
@@ -2152,6 +2178,47 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
     }
     return { totalCount: count, subtotal: sum, cartQtyById: qtyMap };
   }, [cart]);
+
+  // «اطلب واحصل على هدية»: free lines derived from the cart (never stored in it).
+  const buyGetGiftLines = useMemo(() => {
+    if (!addons.buyGetGift?.enabled || cart.length === 0) return [];
+    const byId = new Map(allItems.map((it) => [String(it.id), it] as const));
+    return computeBuyGetGifts(
+      addons.buyGetGift,
+      cart.map((l) => ({ itemId: l.itemId, size: l.size, qty: l.qty })),
+      nowMs,
+      (id) => {
+        const it = byId.get(String(id));
+        return Boolean(it && it.available !== false);
+      }
+    ).map((g) => {
+      const it = byId.get(String(g.itemId))!;
+      const sizes = it.sizes || [];
+      const sz = g.size ? sizes.find((x) => getSizeLabel(x) === g.size) : sizes[0];
+      const unitWorth = sz ? getOptionPrice(sz) : Math.max(0, Number(it.pr) || 0);
+      return {
+        key: `bgift:${g.offerId}:${it.id}`,
+        offerId: g.offerId,
+        itemId: String(it.id),
+        name: it.n,
+        size: sz ? getSizeLabel(sz) : undefined,
+        qty: g.qty,
+        unitWorth,
+        img: it.img,
+        catName: rawCatById.get(it.cat)?.n,
+      };
+    });
+  }, [addons.buyGetGift, cart, allItems, nowMs, rawCatById]);
+
+  const buyGetGiftCount = buyGetGiftLines.reduce((n, g) => n + g.qty, 0);
+  const prevGiftCountRef = useRef(0);
+  useEffect(() => {
+    if (buyGetGiftCount > prevGiftCountRef.current && buyGetGiftLines.length > 0) {
+      showToast(`🎁 مبروك! انضافت هديتك: ${buyGetGiftLines[buyGetGiftLines.length - 1].name} مجاناً`);
+    }
+    prevGiftCountRef.current = buyGetGiftCount;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [buyGetGiftCount]);
 
   const deliveryZones = rest?.deliveryZones || [];
   const hasSelectedDeliveryZone =
@@ -2355,9 +2422,52 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
     }
   }, [canSelectTable, showToast]);
 
+  const giftOfferTickets = useMemo(() => {
+    const live = getLiveBuyGetOffers(addons.buyGetGift, nowMs);
+    if (live.length === 0) return [];
+    const byId = new Map(allItems.map((it) => [String(it.id), it] as const));
+    const nameOf = (id: string) => byId.get(String(id))?.n || '';
+    const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+    const hr = (h: number) => `${((h + 11) % 12) + 1}${h < 12 ? 'ص' : 'م'}`;
+    return live
+      .filter((o) => byId.has(String(o.buyItemId)) && byId.has(String(o.giftItemId)))
+      .map((o) => {
+        const n = Math.max(1, Number(o.buyQty) || 1);
+        const g = Math.max(1, Number(o.giftQty) || 1);
+        const same = o.buyItemId === o.giftItemId && (o.buySize || '') === (o.giftSize || '');
+        const giftSize = o.giftSize || (byId.get(String(o.giftItemId))?.sizes?.[0] ? getSizeLabel(byId.get(String(o.giftItemId))!.sizes![0]) : '');
+        const sched: string[] = [];
+        if (Array.isArray(o.days) && o.days.length > 0 && o.days.length < 7) sched.push(o.days.map((d) => DAYS[d]).join('، '));
+        if (typeof o.startHour === 'number' && typeof o.endHour === 'number' && o.startHour !== o.endHour)
+          sched.push(`${hr(o.startHour)} - ${hr(o.endHour)}`);
+        const earned = buyGetGiftLines.filter((x) => x.offerId === o.id).reduce((t, x) => t + x.qty, 0);
+        return {
+          id: o.id,
+          short: same ? `\u2066${n}+${g}\u2069 مجاناً` : 'هدية مجانية',
+          title: describeBuyGetOffer({ ...o, giftSize }, nameOf),
+          buyText: `${n} × ${[nameOf(o.buyItemId), o.buySize].filter(Boolean).join(' ')}`,
+          giftText: `${g > 1 ? `${g} × ` : ''}${[nameOf(o.giftItemId), giftSize].filter(Boolean).join(' ')}`,
+          img: byId.get(String(o.giftItemId))?.img || byId.get(String(o.buyItemId))?.img,
+          buyItemId: String(o.buyItemId),
+          scheduleText: sched.length ? sched.join(' · ') : undefined,
+          earned,
+        };
+      });
+  }, [addons.buyGetGift, nowMs, allItems, buyGetGiftLines]);
+
+  const handleOpenGiftOfferItem = useCallback(
+    (itemId: string) => {
+      const it = allItems.find((x) => String(x.id) === String(itemId));
+      if (it) openProductModal(it);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allItems]
+  );
+
   const promoTickets = useMemo(
     () =>
       buildMenuPromoTickets({
+        giftOffers: giftOfferTickets,
         addons,
         activeMenuDiscount,
         orderType,
@@ -2380,6 +2490,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
         wazeUrl: rest?.wazeUrl || addons.locationLinks?.wazeUrl || '',
       }),
     [
+      giftOfferTickets,
       addons,
       activeMenuDiscount,
       orderType,
@@ -2808,8 +2919,26 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
         extras: line.extras.length ? line.extras : undefined,
         notes: line.notes?.trim() || undefined,
       }));
+      for (const g of buyGetGiftLines) {
+        orderItems.push({
+          id: g.key,
+          itemId: g.itemId,
+          n: `🎁 ${g.name}`,
+          q: g.qty,
+          p: 0,
+          bgGift: true,
+          origPrice: g.unitWorth > 0 ? g.unitWorth : undefined,
+          discountPct: g.unitWorth > 0 ? 100 : undefined,
+          discountAmt: g.unitWorth > 0 ? g.unitWorth * g.qty : undefined,
+          c: g.catName,
+          size: g.size,
+          notes: 'هدية العرض',
+        });
+      }
 
-      const origSubtotal = resolvedCartLines.reduce((s, line) => s + line.origUnitPrice * line.qty, 0);
+      const origSubtotal =
+        resolvedCartLines.reduce((s, line) => s + line.origUnitPrice * line.qty, 0) +
+        buyGetGiftLines.reduce((s, g) => s + g.unitWorth * g.qty, 0);
       const itemsDiscountTotal = Math.max(0, origSubtotal - subtotal);
       const orderLevelDiscountTotal =
         menuOrderDiscountAmt +
@@ -2930,10 +3059,12 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
           pickupDiscountAmt -
           dineInDiscountAmt
       );
+      // Free gift lines are not a price discount: keep them out of the «خصم %» shown on the order.
+      const giftWorthTotal = buyGetGiftLines.reduce((t, g) => t + g.unitWorth * g.qty, 0);
+      const discBase = origSubtotal - giftWorthTotal;
+      const discNoGift = totalDiscount - giftWorthTotal;
       const overallDiscPct =
-        origSubtotal > 0 && totalDiscount > 0
-          ? Math.max(1, Math.round((totalDiscount / origSubtotal) * 100))
-          : 0;
+        discBase > 0 && discNoGift > 0 ? Math.max(1, Math.round((discNoGift / discBase) * 100)) : 0;
 
       const itemLines = resolvedCartLines.map((x) => {
         const parts = [x.size, ...(x.choices || []), ...(x.extras || [])].filter(Boolean);
@@ -2943,6 +3074,9 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
         const discPart = itemDiscPct > 0 ? ` خصم ${itemDiscPct}% 🚨` : '';
         return `• ${x.name}${optsStr} (عدد ${x.qty})${discPart}${noteStr}`;
       });
+      for (const g of buyGetGiftLines) {
+        itemLines.push(`• 🎁 ${g.name}${g.size ? ` (${g.size})` : ''} (عدد ${g.qty}) — هدية مجانية`);
+      }
 
       const typeEmoji = orderType === 'delivery' ? '🛵' : orderType === 'pickup' ? '🛍️' : '🍽️';
       const typeLabel = ORDER_TYPE_META[orderType].label;
@@ -3423,7 +3557,10 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                     onClose: () => setEstoreCheckoutOpen(false),
                     node: (
                       <EstoreCheckout
-                        lines={cart.map((l) => ({ key: l.key, name: l.name, qty: l.qty, unitPrice: l.unitPrice, img: l.img }))}
+                        lines={[
+                          ...cart.map((l) => ({ key: l.key, name: l.name, qty: l.qty, unitPrice: l.unitPrice, img: l.img })),
+                          ...buyGetGiftLines.map((g) => ({ key: g.key, name: `🎁 ${g.name}${g.size ? ` (${g.size})` : ''} — هدية`, qty: g.qty, unitPrice: 0, img: g.img })),
+                        ]}
                         subtotal={subtotal}
                         formatMoney={fmtMoney}
                         zones={deliveryZones.map((z) => ({ area: String(z.area || '').trim(), fee: Number(z.fee) || 0 }))}
@@ -3654,6 +3791,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
               isLightSurface={isLightMenu}
               onRegisterLoyalty={handleRegisterLoyaltyCustomer}
               onSwitchToTable={handleSwitchToTableOrder}
+              onOpenItem={handleOpenGiftOfferItem}
             />
           </div>
         </>
@@ -3837,6 +3975,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
               isLightSurface={isLightMenu}
               onRegisterLoyalty={handleRegisterLoyaltyCustomer}
               onSwitchToTable={handleSwitchToTableOrder}
+              onOpenItem={handleOpenGiftOfferItem}
             />
           </div>
         </>
@@ -3982,6 +4121,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
               isLightSurface={isLightMenu}
               onRegisterLoyalty={handleRegisterLoyaltyCustomer}
               onSwitchToTable={handleSwitchToTableOrder}
+              onOpenItem={handleOpenGiftOfferItem}
             />
           </div>
         </>
@@ -4142,6 +4282,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
               isLightSurface={isLightMenu}
               onRegisterLoyalty={handleRegisterLoyaltyCustomer}
               onSwitchToTable={handleSwitchToTableOrder}
+              onOpenItem={handleOpenGiftOfferItem}
             />
           </div>
         </>
@@ -4322,6 +4463,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
               isLightSurface={isLightMenu}
               onRegisterLoyalty={handleRegisterLoyaltyCustomer}
               onSwitchToTable={handleSwitchToTableOrder}
+              onOpenItem={handleOpenGiftOfferItem}
             />
           </div>
         </>
@@ -4505,6 +4647,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
               isLightSurface={isLightMenu}
               onRegisterLoyalty={handleRegisterLoyaltyCustomer}
               onSwitchToTable={handleSwitchToTableOrder}
+              onOpenItem={handleOpenGiftOfferItem}
             />
           </div>
         </>
@@ -4745,6 +4888,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
               isLightSurface={isLightMenu}
               onRegisterLoyalty={handleRegisterLoyaltyCustomer}
               onSwitchToTable={handleSwitchToTableOrder}
+              onOpenItem={handleOpenGiftOfferItem}
             />
 
             {/* "المنتجات" Header Row + View Toggle Pill */}
@@ -4986,6 +5130,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
               isLightSurface={isLightMenu}
               onRegisterLoyalty={handleRegisterLoyaltyCustomer}
               onSwitchToTable={handleSwitchToTableOrder}
+              onOpenItem={handleOpenGiftOfferItem}
             />
           </div>
         </>
@@ -7631,6 +7776,27 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                         </div>
                       )
                     )}
+                    {buyGetGiftLines.map((g) => (
+                      <div key={g.key} className="mp-cart-gift-line">
+                        <div className="mp-cart-gift-img">
+                          {g.img ? (
+                            <img src={g.img} alt={g.name} loading="lazy" decoding="async" referrerPolicy="no-referrer" />
+                          ) : (
+                            <span aria-hidden="true">🎁</span>
+                          )}
+                        </div>
+                        <div className="mp-cart-gift-body">
+                          <b>{g.name}</b>
+                          <span>
+                            {[g.size, g.qty > 1 ? `عدد ${g.qty}` : ''].filter(Boolean).join(' · ') || 'هدية العرض'}
+                          </span>
+                        </div>
+                        <div className="mp-cart-gift-price">
+                          {g.unitWorth > 0 && <s className="tabular-nums">{fmtMoney(g.unitWorth * g.qty)}</s>}
+                          <strong>🎁 مجاناً</strong>
+                        </div>
+                      </div>
+                    ))}
                   </div>
 
                   {/* Cart Upsell Suggestions (Inside Cart) */}

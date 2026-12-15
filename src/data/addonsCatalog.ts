@@ -21,7 +21,7 @@ export interface AddonMetaItem {
 }
 
 export const ADDON_CATEGORY_TABS: Array<{ id: AddonCategoryFilter; label: string }> = [
-  { id: 'all', label: 'جميع الميزات (20)' },
+  { id: 'all', label: 'جميع الميزات (21)' },
   { id: 'marketing', label: 'التسويق والعروض' },
   { id: 'sales', label: 'زيادة المبيعات والسلة' },
   { id: 'experience', label: 'تجربة الزبون والتفاعل' },
@@ -31,7 +31,7 @@ export const ADDON_CATEGORY_TABS: Array<{ id: AddonCategoryFilter; label: string
 export function getLocalizedAddonTabs(lang: SupportedLanguage = 'ar'): Array<{ id: AddonCategoryFilter; label: string }> {
   if (lang === 'en') {
     return [
-      { id: 'all', label: 'All Features (20)' },
+      { id: 'all', label: 'All Features (21)' },
       { id: 'marketing', label: 'Marketing & Offers' },
       { id: 'sales', label: 'Sales & Cart Boost' },
       { id: 'experience', label: 'Customer Experience' },
@@ -40,7 +40,7 @@ export function getLocalizedAddonTabs(lang: SupportedLanguage = 'ar'): Array<{ i
   }
   if (lang === 'ku') {
     return [
-      { id: 'all', label: 'هەموو تایبەتمەندییەکان (٢٠)' },
+      { id: 'all', label: 'هەموو تایبەتمەندییەکان (٢١)' },
       { id: 'marketing', label: 'بازرگانی و ئۆفەرەکان' },
       { id: 'sales', label: 'زیادکردنی فرۆش و سەبەتە' },
       { id: 'experience', label: 'ئەزموونی کڕیار و کارلێک' },
@@ -120,6 +120,13 @@ export const ADDON_CATALOG: AddonMetaItem[] = [
     icon: '🎁',
     title: 'خصم ترحيبي للطلب الأول',
     desc: 'خصم أوتوماتيكي داخل السلة للزبائن الجدد في أول طلب لهم لتشجيعهم على الشراء الأول.',
+  },
+  {
+    key: 'buyGetGift',
+    category: 'sales',
+    icon: '🍕',
+    title: 'اطلب واحصل على هدية (2+1 مجاناً)',
+    desc: 'عروض مثل «اطلب 2 فاهيتا والثالثة مجاناً» أو «2 بيتزا وسط وخذ بيتزا صغير مجاناً»: الهدية تنضاف للسلة تلقائياً ويظهر العرض كبطاقة أعلى المنيو.',
   },
   {
     key: 'freeGiftThreshold',
@@ -223,6 +230,12 @@ export const STORE_ADDON_CATALOG: AddonMetaItem[] = ADDON_CATALOG.map((item) => 
         title: 'ملحقات وإكسسوارات مقترحة (Upsell)',
         desc: 'عرض منتجات وإكسسوارات مقترحة بضغطة زر داخل سلة التسوق لرفع متوسط قيمة الطلب.',
       };
+    case 'buyGetGift':
+      return {
+        ...item,
+        icon: '🎁',
+        desc: 'عروض مثل «اشترِ 2 كفر والثالث مجاناً» أو «اشترِ شاحن وخذ كيبل مجاناً»: الهدية تنضاف للسلة تلقائياً ويظهر العرض كبطاقة أعلى المتجر.',
+      };
     case 'freeGiftThreshold':
       return {
         ...item,
@@ -269,6 +282,12 @@ export const STORE_ADDON_CATALOG: AddonMetaItem[] = ADDON_CATALOG.map((item) => 
 });
 
 const ADDON_I18N: Partial<Record<AddonKey, { kuTitle: string; kuDesc: string; enTitle: string; enDesc: string }>> = {
+  buyGetGift: {
+    kuTitle: 'بکڕە و دیاری وەربگرە (2+1 بێبەرامبەر)',
+    kuDesc: 'ئۆفەری وەک «2 بکڕە و سێیەم بێبەرامبەر»؛ دیارییەکە خۆکارانە دەچێتە سەبەتە.',
+    enTitle: 'Buy X, Get a Free Item',
+    enDesc: 'Offers like "buy 2, get the 3rd free" or "buy 2 medium pizzas, get a small one free" — the gift is added to the cart automatically.',
+  },
   freeDeliveryProgress: {
     kuTitle: 'کەمترین بڕ بۆ گەیاندنی بێبەرامبەر + شریتی پێشکەوتن',
     kuDesc: 'دیاریکردنی کەمترین بڕ بۆ گەیاندنی خۆڕایی لەگەڵ شریتی هاندەر لە سەبەتەدا بۆ زیادکردنی نرخی داواکاری.',
@@ -620,6 +639,11 @@ export function buildDefaultAddons(rest?: Restaurant): RestaurantAddons {
           ? 'اركن سيارتك أمام المتجر واضغط وصلت ليخرج الموظف بتغليف طلبك'
           : 'اركن سيارتك أمام البوابة واضغط وصلت ليخرج الموظف إليك'),
       allowArrivedPing: saved.curbsidePickupCar?.allowArrivedPing ?? true,
+    },
+    buyGetGift: {
+      configured: isCfg('buyGetGift'),
+      enabled: saved.buyGetGift?.enabled ?? false,
+      offers: Array.isArray(saved.buyGetGift?.offers) ? saved.buyGetGift!.offers!.slice(0, 20) : [],
     },
     dineInDiscount: {
       configured: isCfg('dineInDiscount'),
