@@ -21,6 +21,8 @@ import {
   formatStoreError,
   getDatabaseAdapter,
   getInternalStoreItem,
+  getCacheEntry as getStoreCacheEntry,
+  bumpAndEmitCacheChanges as bumpStoreCacheChanges,
   getMemoryStoreSnapshot,
   getRealtimeVersion,
   getStoreVersion,
@@ -2112,6 +2114,32 @@ app.get('/api/realtime/events', (req, res) => {
 });
 
 // Fast single-menu public payload (eliminates loading all restaurants/categories/items/orders on customer menu entry)
+// Hostinger can run several copies of this app (menuplus.io, admin, store subdomains), each with its own
+// in-memory store. A setting saved through one copy (e.g. turning the popup off) was never seen by the
+// others, so some customers kept the old menu. The public menu re-reads its restaurant record from MySQL
+// at most every 10 s per menu and refreshes this copy when it changed.
+const publicMenuRestRefreshAt = new Map<string, number>();
+async function refreshPublicRestaurantFromDb(allData: Record<string, unknown>, lookup: string): Promise<boolean> {
+  try {
+    const target = resolveRestaurantEntryByIdOrSlug(allData, lookup);
+    if (!target) return false;
+    const key = `restaurants/${target.rid}`;
+    const now = Date.now();
+    if (now - (publicMenuRestRefreshAt.get(key) || 0) < 10_000) return false;
+    publicMenuRestRefreshAt.set(key, now);
+    if (publicMenuRestRefreshAt.size > 5000) publicMenuRestRefreshAt.clear();
+    const before = JSON.stringify(getStoreCacheEntry(key) ?? null);
+    const fresh = await getInternalStoreItem(key, { force: true }).catch(() => null);
+    if (fresh && JSON.stringify(fresh) !== before) {
+      bumpStoreCacheChanges([key], [target.rid]);
+      return true;
+    }
+  } catch {
+    // keep serving the copy in memory
+  }
+  return false;
+}
+
 app.get('/api/public/menu/:slugOrId', async (req, res) => {
   setNoStoreApiHeaders(res, false);
   try {
@@ -2119,7 +2147,10 @@ app.get('/api/public/menu/:slugOrId', async (req, res) => {
     if (!slugOrId) {
       return res.status(400).json({ ok: false, error: 'Menu identifier required' });
     }
-    const allData = await readAll(false);
+    let allData = await readAll(false);
+    if (await refreshPublicRestaurantFromDb(allData, slugOrId)) {
+      allData = await readAll(false);
+    }
     const cached = getOrResolvePublicMenuCached(allData, slugOrId);
     if (!cached) {
       return res.status(404).json({ ok: false, error: 'Menu not found' });
