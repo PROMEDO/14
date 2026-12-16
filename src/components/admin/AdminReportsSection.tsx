@@ -4,6 +4,7 @@
  */
 
 
+import { ListPager, usePagedList } from '../ListPager';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, useReducedMotion } from 'motion/react';
@@ -168,6 +169,7 @@ export const AdminReportsSection: React.FC<AdminReportsSectionProps> = ({
     showToast('تم حذف البلاغ ✓');
   };
 
+  const reportsPager = usePagedList(filteredReports, 'admin_reports', reportFilter);
   return (
     <div style={{ maxWidth: '1080px', margin: '0 auto' }}>
       <motion.div
@@ -217,7 +219,7 @@ export const AdminReportsSection: React.FC<AdminReportsSectionProps> = ({
         </div>
       ) : (
         <div className="mp-orders-list">
-          {filteredReports.map((report, idx) => {
+          {reportsPager.pageItems.map((report, idx) => {
             const storeName = report.restaurantName || 'متجر';
             const repPhone = report.phone || '';
             const statusInfo = getReportStatusInfo(report);
@@ -305,6 +307,7 @@ export const AdminReportsSection: React.FC<AdminReportsSectionProps> = ({
               </motion.div>
             );
           })}
+          <ListPager pager={reportsPager} label="بلاغ" onPageChange={() => window.scrollTo({ top: 0, behavior: 'smooth' })} />
         </div>
       )}
 

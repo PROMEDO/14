@@ -35690,3 +35690,60 @@ html[data-theme="dark"] .mp-bgx-note { color: #fbbf24; }
 .mp-bgx-days { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--pp-ink-2, #334155); }
 .mp-bgx-days > div { display: flex; flex-wrap: wrap; gap: 6px; }
 .mp-bgx-add { border: 1.5px dashed var(--pp-field-border, #cbd5e1); background: transparent; color: var(--pp-ink, #0f172a); border-radius: 14px; padding: 12px; font: inherit; font-weight: 800; display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }
+
+/* ── Shared list pager (dashboards) ── */
+.mp-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin: 14px 0 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mp-pager-size,
+.mp-pager-pages {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.mp-pager button {
+  min-width: 34px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.mp-pager button.is-active {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+.mp-pager button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.mp-pager-gap {
+  padding: 0 2px;
+}
+.mp-pager-info {
+  font-weight: 600;
+}
+@media (max-width: 560px) {
+  .mp-pager { justify-content: center; }
+  .mp-pager-info { order: -1; width: 100%; text-align: center; }
+}
+.mp-pager { grid-column: 1 / -1; }

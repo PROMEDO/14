@@ -4,6 +4,7 @@
  */
 
 
+import { ListPager, usePagedList } from '../../components/ListPager';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, useReducedMotion } from 'motion/react';
@@ -115,7 +116,9 @@ export const CategoriesPage: React.FC = () => {
 
   const activeSearchTrimmed = searchCatQuery.trim();
   const displayCategories = activeSearchTrimmed ? filteredCategories : allCategories;
-  const canReorder = allCategories.length > 1 && !activeSearchTrimmed;
+  const listPager = usePagedList(displayCategories, 'cats', activeSearchTrimmed);
+  const canReorder = allCategories.length > 1 && !activeSearchTrimmed && listPager.pageCount === 1;
+
 
   useEffect(() => {
     if (!quickMoveCatId) return;
@@ -458,7 +461,7 @@ export const CategoriesPage: React.FC = () => {
             لا يوجد قسم يطابق «{searchCatQuery}»
           </div>
         )}
-        {displayCategories.map((c, rowIdx) => {
+        {listPager.pageItems.map((c, rowIdx) => {
           const nowDate = new Date(nowMs);
           const activePause = getActiveManualPause(c, nowDate);
           const isCatVisible = !activePause;
@@ -528,7 +531,7 @@ export const CategoriesPage: React.FC = () => {
                         <button
                           type="button"
                           className="mp-drag-quick-btn"
-                          disabled={rowIdx === 0}
+                          disabled={listPager.start + rowIdx === 0}
                           onClick={() => moveCategoryByStep(c.id, -1)}
                           aria-label="رفع للأعلى"
                         >
@@ -538,7 +541,7 @@ export const CategoriesPage: React.FC = () => {
                         <button
                           type="button"
                           className="mp-drag-quick-btn"
-                          disabled={rowIdx >= displayCategories.length - 1}
+                          disabled={listPager.start + rowIdx >= displayCategories.length - 1}
                           onClick={() => moveCategoryByStep(c.id, 1)}
                           aria-label="تنزيل للأسفل"
                         >
@@ -659,6 +662,7 @@ export const CategoriesPage: React.FC = () => {
             </div>
           );
         })}
+        <ListPager pager={listPager} label="قسم" />
       </motion.div>
 
       {/* Add / Edit Category Modal (clean name + image picker only) */}

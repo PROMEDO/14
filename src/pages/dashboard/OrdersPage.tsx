@@ -4,6 +4,7 @@
  */
 
 
+import { ListPager, usePagedList } from '../../components/ListPager';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, useReducedMotion } from 'motion/react';
@@ -353,27 +354,7 @@ export const OrdersPage: React.FC = () => {
 
   const noPushDevices = pushSupported && Array.isArray(pushDevices) && pushDevices.length === 0;
   const [statusPickerOrderId, setStatusPickerOrderId] = useState<string | null>(null);
-  const [visibleLimit, setVisibleLimit] = useState(50);
-  const loadMoreRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    setVisibleLimit(50);
-  }, [orderFilter]);
-
-  useEffect(() => {
-    const el = loadMoreRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return;
-    const obs = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setVisibleLimit((prev) => prev + 50);
-        }
-      },
-      { rootMargin: '280px' }
-    );
-    obs.observe(el);
-    return () => obs.disconnect();
-  }, [filteredOrders.length, orderFilter]);
+  const ordersPager = usePagedList(filteredOrders, 'orders', orderFilter);
 
   const selectedOrder = useMemo(
     () => (selectedOrderId ? allOrders.find((o) => o.id === selectedOrderId) || null : null),
@@ -476,7 +457,7 @@ export const OrdersPage: React.FC = () => {
         </div>
       ) : (
         <div className="mp-orders-list">
-          {filteredOrders.slice(0, visibleLimit).map((order, idx) => (
+          {ordersPager.pageItems.map((order, idx) => (
             <MemoOrderRowCard
               key={order.id}
               order={order}
@@ -489,7 +470,7 @@ export const OrdersPage: React.FC = () => {
               onOpenDetails={handleOpenOrderDetails}
             />
           ))}
-          {filteredOrders.length > visibleLimit && <div ref={loadMoreRef} style={{ height: '1px' }} />}
+          <ListPager pager={ordersPager} label="طلب" onPageChange={() => window.scrollTo({ top: 0, behavior: 'smooth' })} />
         </div>
       )}
 

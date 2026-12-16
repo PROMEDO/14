@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { ListPager, usePagedList } from '../ListPager';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, useReducedMotion } from 'motion/react';
@@ -301,6 +302,7 @@ export const AdminDatabaseSection: React.FC<AdminDatabaseSectionProps> = ({
         img.folderLabel.toLowerCase().includes(q)
     );
   }, [unusedImages, studioSearch]);
+  const imagesPager = usePagedList(filteredUnusedImages, 'admin_unused_images', studioSearch);
 
   const handleDeleteSingleUnusedImage = async (img: UnusedSiteImageItem) => {
     if (deletingImageId || deletingAllImages) return;
@@ -1052,7 +1054,7 @@ export const AdminDatabaseSection: React.FC<AdminDatabaseSectionProps> = ({
                     gap: '12px',
                   }}
                 >
-                  {filteredUnusedImages.map((img) => {
+                  {imagesPager.pageItems.map((img) => {
                     const isDeleting = deletingImageId === img.id;
                     return (
                       <div
@@ -1171,6 +1173,7 @@ export const AdminDatabaseSection: React.FC<AdminDatabaseSectionProps> = ({
                       </div>
                     );
                   })}
+                  <ListPager pager={imagesPager} label="صورة" />
                 </div>
               )}
             </div>

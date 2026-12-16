@@ -4,6 +4,7 @@
  */
 
 
+import { ListPager, usePagedList } from '../ListPager';
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -204,9 +205,6 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const [filterType, setFilterType] = useState<UnifiedFilter>('all');
-  const [visibleLimit, setVisibleLimit] = useState(60);
-  const loadMoreDesktopRef = useRef<HTMLDivElement | null>(null);
-  const loadMoreMobileRef = useRef<HTMLDivElement | null>(null);
 
   // Unified "اتخذ إجراء" modal state
   const [actionTarget, setActionTarget] = useState<ManagedAccountRecord | null>(null);
@@ -895,31 +893,8 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
     [records, isIncompleteAccount, isExpiredAccount]
   );
 
-  useEffect(() => {
-    setVisibleLimit(60);
-  }, [deferredSearchQuery, filterType]);
-
-  const visibleRecords = useMemo(
-    () => filteredRecords.slice(0, visibleLimit),
-    [filteredRecords, visibleLimit]
-  );
-
-  useEffect(() => {
-    if (visibleLimit >= filteredRecords.length) return;
-    const targets = [loadMoreDesktopRef.current, loadMoreMobileRef.current].filter(Boolean) as HTMLElement[];
-    if (targets.length === 0 || typeof IntersectionObserver === 'undefined') return;
-
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setVisibleLimit((prev) => Math.min(prev + 60, filteredRecords.length));
-        }
-      },
-      { rootMargin: '260px' }
-    );
-    targets.forEach((el) => io.observe(el));
-    return () => io.disconnect();
-  }, [visibleLimit, filteredRecords.length]);
+  const accountsPager = usePagedList(filteredRecords, 'admin_accounts', `${deferredSearchQuery}|${filterType}`);
+  const visibleRecords = accountsPager.pageItems;
 
   /** Plan name on top, time left below — plain text, no tags. */
   const renderSubscriptionCell = (item: ManagedAccountRecord) => {
@@ -2456,14 +2431,7 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
             </tbody>
           </table>
         )}
-        {visibleLimit < filteredRecords.length && (
-          <div
-            ref={loadMoreDesktopRef}
-            style={{ padding: '10px', textAlign: 'center', fontSize: '12px', color: 'var(--muted)' }}
-          >
-            جاري عرض المزيد...
-          </div>
-        )}
+        <ListPager pager={accountsPager} label="حساب" />
       </div>
 
       {/* Mobile Cards */}
@@ -2495,14 +2463,7 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
             );
           })
         )}
-        {visibleLimit < filteredRecords.length && (
-          <div
-            ref={loadMoreMobileRef}
-            style={{ padding: '10px', textAlign: 'center', fontSize: '12px', color: 'var(--muted)' }}
-          >
-            جاري عرض المزيد...
-          </div>
-        )}
+        <ListPager pager={accountsPager} label="حساب" />
       </div>
 
       {actionModalContent}

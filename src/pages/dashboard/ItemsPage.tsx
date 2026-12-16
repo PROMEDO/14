@@ -4,6 +4,7 @@
  */
 
 
+import { ListPager, usePagedList } from '../../components/ListPager';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, useReducedMotion } from 'motion/react';
@@ -195,8 +196,11 @@ export const ItemsPage: React.FC = () => {
     originalOrder: string[];
   } | null>(null);
 
-  const canReorder = !searchItemQuery.trim() && filteredItems.length > 1;
   const displayItems = filteredItems;
+  const listPager = usePagedList(displayItems, 'items', `${filterCatId}|${searchItemQuery}`);
+  // Drag-reorder needs the whole list on screen: with several pages it is off (pick 100 or one category).
+  const canReorder = !searchItemQuery.trim() && filteredItems.length > 1 && listPager.pageCount === 1;
+
 
   const { catByIdMap, itemCountByCatMap } = useMemo(() => {
     const cMap = new Map(allCategories.map((c) => [c.id, c]));
@@ -1861,7 +1865,7 @@ export const ItemsPage: React.FC = () => {
         className={`mp-items-list ${draggingItemId ? 'is-reordering' : ''}`}
         {...dashSectionMotion(prefersReducedMotion, 0.16)}
       >
-        {displayItems.map((item, rowIdx) => {
+        {listPager.pageItems.map((item, rowIdx) => {
           const catObj = catByIdMap.get(item.cat);
           const nowDate = new Date(nowMs);
           const activePause = getActiveManualPause(item, nowDate);
@@ -1934,7 +1938,7 @@ export const ItemsPage: React.FC = () => {
                           <button
                             type="button"
                             className="mp-drag-quick-btn"
-                            disabled={rowIdx === 0}
+                            disabled={listPager.start + rowIdx === 0}
                             onClick={() => moveItemByStep(item.id, -1)}
                             aria-label="رفع للأعلى"
                           >
@@ -1944,7 +1948,7 @@ export const ItemsPage: React.FC = () => {
                           <button
                             type="button"
                             className="mp-drag-quick-btn"
-                            disabled={rowIdx >= displayItems.length - 1}
+                            disabled={listPager.start + rowIdx >= displayItems.length - 1}
                             onClick={() => moveItemByStep(item.id, 1)}
                             aria-label="تنزيل للأسفل"
                           >
@@ -2239,6 +2243,7 @@ export const ItemsPage: React.FC = () => {
             </div>
           );
         })}
+        <ListPager pager={listPager} label={terms.isStore ? 'منتج' : 'عنصر'} />
         {displayItems.length === 0 && (
           <div
             role="status"
