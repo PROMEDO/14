@@ -811,6 +811,9 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
     syncDashboardMotionFromSite(getSite(), typeof window !== 'undefined' ? window.location.pathname : '/');
   }, []);
 
+  // The offer popup opens only after this menu was re-read from the server, never from the copy the
+  // browser saved last visit (a popup turned off since then kept showing in browsers with an old copy).
+  const [popupServerCheckedRid, setPopupServerCheckedRid] = useState('');
   useEffect(() => {
     let active = true;
     let lastFocusRefreshAt = 0;
@@ -821,6 +824,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
         ...(bypassTtl ? { bypassTtl: true } : {}),
       }).then((res) => {
         if (res.ok && active) {
+          setPopupServerCheckedRid(restaurantId);
           syncDashboardMotionFromSite(getSite(), window.location.pathname);
           applyPlatformTypography(getTheme());
           setSyncTick((prev) => prev + 1);
@@ -1427,6 +1431,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
       ? 'إغلاق'
       : rawOfferPopupBtnText;
   const offerPopupEnabled =
+    popupServerCheckedRid === restaurantId &&
     resolvedPlan.perms.popupAd &&
     (addons.offerPopup ? addons.offerPopup.enabled === true : rest?.offerPopup?.enabled === true);
 
