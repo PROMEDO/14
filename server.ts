@@ -21,6 +21,7 @@ import {
   formatStoreError,
   getDatabaseAdapter,
   getInternalStoreItem,
+  readOrdersPageFromStore,
   getCacheEntry as getStoreCacheEntry,
   bumpAndEmitCacheChanges as bumpStoreCacheChanges,
   getMemoryStoreSnapshot,
@@ -104,7 +105,7 @@ import {
   PRIMARY_PLATFORM_OWNER_DISPLAY_NAME,
   PRIMARY_PLATFORM_OWNER_TITLE,
 } from './server/owner-bootstrap.ts';
-import { createAdminRouter } from './server/admin-routes.ts';
+import { createAdminRouter, removeRememberedDeletedUploads } from './server/admin-routes.ts';
 import { createDevAgentRouter } from './server/dev-agent.ts';
 import { createAccountSelfRouter } from './server/account-self.ts';
 import { getGoogleClientId, verifyGoogleIdToken } from './server/google-auth.ts';
@@ -2406,7 +2407,10 @@ app.get('/api/dashboard/orders', async (req, res) => {
   }
   try {
     await ensureMysqlPersistenceReady().catch(() => null);
-    await readPrefixFromStore('orders/', { force: true }).catch(() => null);
+    // The full archive (stats) re-reads every order; a single page (orders list) reads only that page below.
+    if (req.query.scope === 'all') {
+      await readPrefixFromStore('orders/', { force: true }).catch(() => null);
+    }
     const allData = await readAll(false);
     const buckets = getSnapshotBuckets(allData);
     const ownerRid = ses.personalRid || ses.rid;
@@ -2440,6 +2444,28 @@ app.get('/api/dashboard/orders', async (req, res) => {
     }
     const scopedRids = collectFamilyDescendantRids(buckets, seedRids);
 
+    if (req.query.scope !== 'all' && scopedRids.size > 0) {
+      const pageOffset = Math.max(0, Number(req.query.offset || 0) || 0);
+      const pageLimit = Math.max(1, Math.min(100, Number(req.query.limit || 25) || 25));
+      const pageStatus = req.query.st === 'completed' ? 'completed' : undefined;
+      const fromDb = await readOrdersPageFromStore(Array.from(scopedRids), pageOffset, pageLimit, pageStatus).catch((err) => {
+        console.warn('[GET /api/dashboard/orders] page read failed:', formatStoreError(err));
+        return null;
+      });
+      if (fromDb) {
+        const pageRecords: Record<string, unknown> = {};
+        for (const [k, rec] of fromDb.entries) pageRecords[k] = sanitizeRecordSecrets(rec);
+        return res.json({
+          ok: true,
+          totalCount: fromDb.total,
+          returnedCount: fromDb.entries.length,
+          hasMore: pageOffset + fromDb.entries.length < fromDb.total,
+          orderKeys: fromDb.entries.map(([k]) => k),
+          records: pageRecords,
+        });
+      }
+    }
+
     const orders: Array<{ key: string; order: Record<string, unknown>; ts: number }> = [];
     const orderGroups =
       scopedRids.size > 0
@@ -2455,6 +2481,12 @@ app.get('/api/dashboard/orders', async (req, res) => {
       }
     }
     orders.sort((a, b) => b.ts - a.ts);
+    if (req.query.scope !== 'all' && req.query.st === 'completed') {
+      for (let i = orders.length - 1; i >= 0; i--) {
+        const o = orders[i].order;
+        if (o.st !== 'completed' && o.status !== 'completed') orders.splice(i, 1);
+      }
+    }
 
     const scopeAll = req.query.scope === 'all';
     const offset = Math.max(0, Number(req.query.offset || 0) || 0);
@@ -2473,6 +2505,7 @@ app.get('/api/dashboard/orders', async (req, res) => {
       totalCount: orders.length,
       returnedCount: slice.length,
       hasMore: offset + slice.length < orders.length,
+      orderKeys: slice.map((e) => e.key),
       records,
     });
   } catch (err: unknown) {
@@ -5457,6 +5490,14 @@ async function startServer() {
     };
     setTimeout(() => void runExpiryPushCheck(), 5 * 60_000).unref?.();
     setInterval(() => void runExpiryPushCheck(), 60 * 60_000).unref?.();
+    // Images the admin deleted as unused come back with each deploy (they ship in the repo): remove them again.
+    setTimeout(() => {
+      void removeRememberedDeletedUploads()
+        .then((n) => {
+          if (n > 0) console.log(`[unused-images] removed ${n} previously deleted file(s) after start-up`);
+        })
+        .catch(() => null);
+    }, 15_000).unref?.();
     migrateMediaToPersistentStorage()
       .then(({ copied, backedUp, dir }) =>
         console.log(`[MEDIA] Uploads folder: ${dir} (recovered ${copied} file(s), backed up ${backedUp} to the database)`)

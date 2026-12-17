@@ -2956,6 +2956,47 @@ export async function fetchDashboardOrdersArchive(
   }
 }
 
+/** One page of orders (newest first) for the dashboard list; merges them into the local store. */
+export async function fetchDashboardOrdersPage(
+  rid: string,
+  offset: number,
+  limit: number,
+  status?: 'completed'
+): Promise<{ ok: boolean; totalCount?: number; orderIds?: string[] }> {
+  const cleanRid = String(rid || '').trim();
+  if (!cleanRid || typeof fetch === 'undefined') return { ok: false };
+  const fetchStartedAt = Date.now();
+  try {
+    const qs = new URLSearchParams({ rid: cleanRid, offset: String(Math.max(0, offset)), limit: String(limit) });
+    if (status) qs.set('st', status);
+    const res = await fetch(`/api/dashboard/orders?${qs.toString()}`, {
+      cache: 'no-store',
+      credentials: 'include',
+      headers: getAuthHeaders(),
+    });
+    if (!res.ok) return { ok: false };
+    const data = (await res.json()) as {
+      ok?: boolean;
+      totalCount?: number;
+      orderKeys?: string[];
+      records?: StoreData;
+    };
+    if (!data.ok) return { ok: false };
+    if (data.records && typeof data.records === 'object') {
+      mergeRemoteRecordsIntoStore(data.records, fetchStartedAt);
+      if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('menuplus_db_updated'));
+    }
+    const keys = Array.isArray(data.orderKeys) ? data.orderKeys : Object.keys(data.records || {});
+    return {
+      ok: true,
+      totalCount: Number(data.totalCount || 0),
+      orderIds: keys.map((k) => String(k).replace(/^orders\//, '')),
+    };
+  } catch {
+    return { ok: false };
+  }
+}
+
 export async function fetchPopularItemsCached(
   rid: string,
   opts?: { force?: boolean }

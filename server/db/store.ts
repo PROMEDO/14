@@ -862,6 +862,17 @@ export async function deleteRecordPhysicallyFromStore(key: string): Promise<Stor
   return activeAdapter.deleteRecord(key);
 }
 
+/** One page of orders from the database itself; null when the active store can't do it (then use memory). */
+export async function readOrdersPageFromStore(
+  rids: string[],
+  offset: number,
+  limit: number,
+  status?: string
+): Promise<{ entries: Array<[string, Record<string, unknown>]>; total: number } | null> {
+  if (typeof activeAdapter.readOrdersPage !== 'function') return null;
+  return activeAdapter.readOrdersPage(rids, offset, limit, status);
+}
+
 export async function getInternalStoreItem<T = unknown>(
   key: string,
   options?: { force?: boolean; ttlMs?: number }

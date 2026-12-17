@@ -4,6 +4,7 @@
  */
 
 
+import { fetchDashboardOrdersPage } from '../../utils/storage';
 import { ListPager, usePagedList } from '../../components/ListPager';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -303,6 +304,9 @@ export const OrdersPage: React.FC = () => {
     currency,
     allOrders,
     filteredOrders,
+    rid,
+    hasOlderOrders,
+    ordersServerTotal,
     newOrdersCount,
     orderFilter,
     setOrderFilter,
@@ -354,7 +358,57 @@ export const OrdersPage: React.FC = () => {
 
   const noPushDevices = pushSupported && Array.isArray(pushDevices) && pushDevices.length === 0;
   const [statusPickerOrderId, setStatusPickerOrderId] = useState<string | null>(null);
-  const ordersPager = usePagedList(filteredOrders, 'orders', orderFilter);
+  // Older orders stay on the server: the dashboard gets the recent ones, and any page past them
+  // is read from the server one page at a time (never the whole archive).
+  const [serverTotals, setServerTotals] = useState<Record<string, number>>({});
+  const [serverPageIds, setServerPageIds] = useState<Record<string, string[]>>({});
+  const [loadingServerPage, setLoadingServerPage] = useState(false);
+  const pagedFromServer = hasOlderOrders && orderFilter !== 'new';
+  const knownServerTotal = pagedFromServer
+    ? orderFilter === 'all'
+      ? Math.max(ordersServerTotal, serverTotals.all || 0)
+      : serverTotals[orderFilter] || 0
+    : 0;
+  const ordersPager = usePagedList(filteredOrders, 'orders', orderFilter, { total: knownServerTotal });
+  const pageEnd = ordersPager.start + ordersPager.pageSize;
+  const serverPageKey = `${rid}|${orderFilter}|${ordersPager.start}|${ordersPager.pageSize}`;
+  const needsServerPage =
+    pagedFromServer && (pageEnd > filteredOrders.length || (orderFilter !== 'all' && serverTotals[orderFilter] === undefined));
+
+  useEffect(() => {
+    setServerTotals({});
+    setServerPageIds({});
+  }, [rid]);
+
+  useEffect(() => {
+    if (!needsServerPage || serverPageIds[serverPageKey]) return;
+    let alive = true;
+    setLoadingServerPage(true);
+    void fetchDashboardOrdersPage(
+      rid,
+      ordersPager.start,
+      ordersPager.pageSize,
+      orderFilter === 'completed' ? 'completed' : undefined
+    ).then((res) => {
+      if (!alive) return;
+      setLoadingServerPage(false);
+      if (!res.ok) return;
+      setServerTotals((prev) => ({ ...prev, [orderFilter]: Number(res.totalCount || 0) }));
+      setServerPageIds((prev) => ({ ...prev, [serverPageKey]: res.orderIds || [] }));
+    });
+    return () => {
+      alive = false;
+      setLoadingServerPage(false);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [needsServerPage, serverPageKey]);
+
+  const ordersById = useMemo(() => new Map(allOrders.map((o) => [o.id, o])), [allOrders]);
+  const visibleOrders = useMemo(() => {
+    const ids = needsServerPage ? serverPageIds[serverPageKey] : undefined;
+    if (!ids) return pageEnd > filteredOrders.length && pagedFromServer ? [] : ordersPager.pageItems;
+    return ids.map((id) => ordersById.get(id)).filter(Boolean) as typeof filteredOrders;
+  }, [needsServerPage, serverPageIds, serverPageKey, ordersById, ordersPager.pageItems, pageEnd, filteredOrders.length, pagedFromServer]);
 
   const selectedOrder = useMemo(
     () => (selectedOrderId ? allOrders.find((o) => o.id === selectedOrderId) || null : null),
@@ -408,7 +462,7 @@ export const OrdersPage: React.FC = () => {
             onClick={() => setOrderFilter('all')}
           >
             <span>الكل</span>
-            <span className="mp-orders-tab-count tabular-nums">({allOrders.length})</span>
+            <span className="mp-orders-tab-count tabular-nums">({Math.max(allOrders.length, hasOlderOrders ? ordersServerTotal : 0)})</span>
           </button>
           <button
             type="button"
@@ -428,7 +482,7 @@ export const OrdersPage: React.FC = () => {
             onClick={() => setOrderFilter('completed')}
           >
             <span>مكتمل</span>
-            <span className="mp-orders-tab-count tabular-nums">({completedOrdersCount})</span>
+            <span className="mp-orders-tab-count tabular-nums">({Math.max(completedOrdersCount, serverTotals.completed || 0)})</span>
           </button>
         </div>
         {incompleteOrdersCount > 0 && (
@@ -457,7 +511,7 @@ export const OrdersPage: React.FC = () => {
         </div>
       ) : (
         <div className="mp-orders-list">
-          {ordersPager.pageItems.map((order, idx) => (
+          {visibleOrders.map((order, idx) => (
             <MemoOrderRowCard
               key={order.id}
               order={order}
@@ -470,6 +524,9 @@ export const OrdersPage: React.FC = () => {
               onOpenDetails={handleOpenOrderDetails}
             />
           ))}
+          {loadingServerPage && visibleOrders.length === 0 && (
+            <div style={{ textAlign: 'center', padding: '18px', color: 'var(--muted)' }}>جاري تحميل الصفحة…</div>
+          )}
           <ListPager pager={ordersPager} label="طلب" onPageChange={() => window.scrollTo({ top: 0, behavior: 'smooth' })} />
         </div>
       )}

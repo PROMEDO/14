@@ -98,6 +98,13 @@ export interface DatabaseAdapter {
     options?: { force?: boolean }
   ): Promise<StoreReadPrefixResult<T>>;
   getInternalItem<T = unknown>(key: string, options?: { force?: boolean; ttlMs?: number }): Promise<T | null>;
+  /** One page of orders for these restaurants, newest first, read straight from the database (null = not supported). */
+  readOrdersPage?(
+    rids: string[],
+    offset: number,
+    limit: number,
+    status?: string
+  ): Promise<{ entries: Array<[string, Record<string, unknown>]>; total: number } | null>;
   setInternalItem(key: string, value: unknown): Promise<void>;
   setInternalItemSilent?(key: string, value: unknown): Promise<void>;
   deleteInternalItem(key: string): Promise<void>;

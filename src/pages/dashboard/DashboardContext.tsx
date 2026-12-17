@@ -4783,6 +4783,7 @@ function useDashboardController({
     allItems,
     allOrders,
     hasOlderOrders: Boolean(ordersArchiveMeta.ordersTruncated && !ordersArchiveMeta.loadedAll),
+    ordersServerTotal: Number(ordersArchiveMeta.totalOrdersCount || 0),
     loadingOlderOrders,
     loadOlderOrders,
     newOrdersCount,

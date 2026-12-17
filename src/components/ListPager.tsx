@@ -19,10 +19,16 @@ function readSize(storageKey: string): number {
  * Shows a long list one page at a time. The chosen page size is remembered per list
  * (storageKey). The page goes back to 1 when resetKey changes (filter, search…).
  */
-export function usePagedList<T>(list: T[], storageKey: string, resetKey?: unknown) {
+export function usePagedList<T>(
+  list: T[],
+  storageKey: string,
+  resetKey?: unknown,
+  opts?: { total?: number }
+) {
   const [pageSize, setPageSizeState] = useState<number>(() => readSize(storageKey));
   const [page, setPage] = useState(1);
-  const total = list.length;
+  // total can be larger than the list when the rest is still on the server (read page by page).
+  const total = Math.max(list.length, opts?.total || 0);
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const safePage = Math.min(Math.max(1, page), pageCount);
 

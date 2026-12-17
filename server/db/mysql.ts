@@ -1678,6 +1678,37 @@ export class MySqlDatabaseAdapter implements DatabaseAdapter {
     return affected > 0;
   }
 
+  async readOrdersPage(
+    rids: string[],
+    offset: number,
+    limit: number,
+    status?: string
+  ): Promise<{ entries: Array<[string, Record<string, unknown>]>; total: number } | null> {
+    const schema = this.getCoreSchema('orders');
+    if (status && !schema?.columns.has('st')) return null;
+    const where = status ? '`rid` IN (?) AND `st` = ?' : '`rid` IN (?)';
+    const whereArgs: unknown[] = status ? [rids, status] : [rids];
+    if (!schema || !schema.columns.has('rid') || !schema.columns.has('at') || rids.length === 0) return null;
+    const table = qIdent(schema.tableName);
+    const idCol = qIdent(schema.pkCol || 'id');
+    const [countRows] = await withRetry(() =>
+      this.pool.query<RowDataPacket[]>(`SELECT COUNT(*) AS c FROM ${table} WHERE ${where}`, whereArgs)
+    );
+    const total = Number(countRows[0]?.c || 0) || 0;
+    const [rows] = await withRetry(() =>
+      this.pool.query<RowDataPacket[]>(
+        `SELECT * FROM ${table} WHERE ${where} ORDER BY \`at\` DESC, ${idCol} DESC LIMIT ? OFFSET ?`,
+        [...whereArgs, limit, offset]
+      )
+    );
+    const entries: Array<[string, Record<string, unknown>]> = [];
+    for (const row of rows) {
+      const hydrated = hydrateRecordFromDbRow('orders', schema, row);
+      if (hydrated) entries.push([`${COLLECTION_PREFIX.orders}${hydrated.id}`, hydrated.record]);
+    }
+    return { entries, total };
+  }
+
   private async loadCollectionRows(collection: CoreCollection): Promise<Array<[string, Record<string, unknown>]>> {
     const schema = this.getCoreSchema(collection);
     if (!schema) return [];

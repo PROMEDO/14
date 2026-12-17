@@ -11,6 +11,8 @@ import { Router, type Request, type Response } from 'express';
 import {
   applyChanges,
   deleteInternalStoreItem,
+  getInternalStoreItem as getDeletedUploadsItem,
+  setInternalStoreItem as setDeletedUploadsItem,
   deleteRecordPhysicallyFromStore,
   formatStoreError,
   getDatabaseAdapter,
@@ -790,6 +792,49 @@ function buildAdminAccountsView(
 
 function getAdminDbErrorStatus(_err: unknown): number {
   return 500;
+}
+
+/*
+ * Images that ship inside the code (public/uploads/<menu>/…) come back with every deploy, because each
+ * deploy builds a fresh copy of the repo. When the admin deletes one as unused, its path is remembered
+ * in the database and removed again on every start-up, so a deleted image stays deleted.
+ */
+const DELETED_UPLOADS_KEY = 'site_deleted_uploads';
+
+async function readDeletedUploadPaths(): Promise<string[]> {
+  const val = await getDeletedUploadsItem<{ paths?: unknown }>(DELETED_UPLOADS_KEY, { force: true }).catch(() => null);
+  return Array.isArray(val?.paths) ? val!.paths.map((x) => String(x || '')).filter(Boolean) : [];
+}
+
+/** relPaths look like `uploads/hmo/x.jpg` or `assets/aistudio/x.png` (relative to public/ and dist/). */
+async function rememberDeletedUploads(relPaths: string[]): Promise<void> {
+  const clean = relPaths.filter((p) => /^(uploads|assets\/aistudio)\//.test(p) && !p.includes('..'));
+  if (clean.length === 0) return;
+  const existing = await readDeletedUploadPaths();
+  const next = Array.from(new Set([...existing, ...clean])).slice(-20000);
+  await setDeletedUploadsItem(DELETED_UPLOADS_KEY, { paths: next, at: Date.now() });
+}
+
+export async function removeRememberedDeletedUploads(): Promise<number> {
+  const rootDir = process.cwd();
+  let removed = 0;
+  for (const rel of await readDeletedUploadPaths()) {
+    if (!/^(uploads|assets\/aistudio)\//.test(rel) || rel.includes('..')) continue;
+    for (const base of ['public', 'dist']) {
+      const baseDir = path.resolve(rootDir, base);
+      const abs = path.resolve(baseDir, rel.split('/').join(path.sep));
+      if (!abs.startsWith(baseDir + path.sep)) continue;
+      try {
+        if (fs.existsSync(abs)) {
+          fs.unlinkSync(abs);
+          removed += 1;
+        }
+      } catch {
+        // keep going
+      }
+    }
+  }
+  return removed;
 }
 
 export function createAdminRouter(): Router {
@@ -5054,6 +5099,7 @@ export function createAdminRouter(): Router {
   };
 
   const scanUnusedSiteImages = async () => {
+    await removeRememberedDeletedUploads().catch(() => 0);
     const rootDir = process.cwd();
     const allData = await readAll(true);
 
@@ -5293,6 +5339,9 @@ export function createAdminRouter(): Router {
       }
     }
 
+    await rememberDeletedUploads(
+      items.filter((it) => it.source === 'uploads' || it.source === 'aistudio').map((it) => it.relPath)
+    ).catch((err) => console.warn('[unused-images] could not remember deleted files:', formatStoreError(err)));
     removeEmptySubdirs(ctx.uploadsDir, ctx.uploadsDir);
 
     if (mediaIds.size > 0) {

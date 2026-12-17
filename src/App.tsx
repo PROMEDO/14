@@ -947,6 +947,8 @@ export default function App() {
     if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
     const onSwMessage = (event: MessageEvent) => {
       if (event.data?.type !== 'MENUPLUS_PLAY_ORDER_BELL') return;
+      // The bell rings only inside that menu's dashboard (which plays its own).
+      if (event.data?.type === 'MENUPLUS_PLAY_ORDER_BELL') return;
       const rid = String(event.data.rid || '');
       const rest = rid ? getItem<Restaurant>(`restaurants/${rid}`) : null;
       const bell = buildDefaultAddons(rest || undefined).audioBell;
@@ -976,8 +978,12 @@ export default function App() {
         // With server push active, the service worker already notifies (and asks
         // this page to ring on a public menu). Without it, notify locally:
         // public menu → sound + notification; any other page → silent notification.
+        // In-page toast and sound belong to that menu's own dashboard only (the
+        // home page, admin panel and public menus stay quiet); the phone's own
+        // notification still arrives.
         checkAndNotifyPendingOrders(targetRid, showToast, {
-          sound: visible && isPublicMenuRoute && !pushActive,
+          sound: false,
+          toast: false,
           popup: false,
           osNotification: !pushActive,
           osSilent: !isPublicMenuRoute,

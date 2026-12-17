@@ -278,6 +278,8 @@ export interface OrderAnnounceOptions {
   popup?: boolean;
   osNotification?: boolean;
   osSilent?: boolean;
+  /** false = no in-page toast (pages other than that menu's dashboard). */
+  toast?: boolean;
   silentBaselineOnly?: boolean;
   /** @deprecated kept for older call sites */
   isDashboardRoute?: boolean;
@@ -411,7 +413,7 @@ export function checkAndNotifyPendingOrders(
       url: buildOrdersUrl(rest, toNotify.length === 1 ? orderId : undefined),
     };
     window.dispatchEvent(new CustomEvent<OrderAlertDetail>('menuplus_order_alert', { detail }));
-  } else {
+  } else if (opts?.toast !== false) {
     showToast(
       toNotify.length === 1
         ? `وصل طلب جديد (${seqLabel}) — ${restTitle}`
