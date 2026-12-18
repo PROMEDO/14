@@ -111,6 +111,7 @@ import { getBusinessTerms } from '../utils/terminology';
 import { getNoImageBgColor, getNoImagePlaceholderUrl } from '../utils/noImagePlaceholder';
 import { AppSelect } from '../components/AppSelect';
 import { SeasonalHeroRibbon, SeasonalMenuOverlay } from '../components/SeasonalMenuDecor';
+import { XmasGreetingBar, XmasLights, XmasSantaHat, XmasSnowOverlay } from '../components/XmasMenuDecor';
 import { MenuPromoTickets, buildMenuPromoTickets } from '../components/menu/MenuPromoTickets';
 import { UnavailablePage } from '../components/UnavailablePage';
 
@@ -924,6 +925,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
       candidateShape === 'velvet' ||
       candidateShape === 'luxe' ||
       candidateShape === 'toters' ||
+      candidateShape === 'totersxmas' ||
       candidateShape === 'theme1' ||
       candidateShape === 'theme2' ||
       candidateShape === 'theme3' ||
@@ -942,7 +944,8 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
       candidateShape === 'newyear'
     ? candidateShape
     : 'modern';
-  const isToters = !isEstore && activeShape === 'toters';
+  const isTotersXmas = !isEstore && activeShape === 'totersxmas';
+  const isToters = !isEstore && (activeShape === 'toters' || isTotersXmas);
   const isTheme1 = !isEstore && activeShape === 'theme1';
   const isTheme2 = !isEstore && activeShape === 'theme2';
   const isTheme3 = !isEstore && activeShape === 'theme3';
@@ -3405,6 +3408,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
       } as React.CSSProperties}
     >
       {!isEstore && <SeasonalMenuOverlay shape={activeShape} isLight={isLightMenu} />}
+      {isTotersXmas && <XmasSnowOverlay />}
       {/* Announcement Bar Addon */}
       {addons.announcementBar?.enabled && addons.announcementBar.text && (
         <div
@@ -3679,6 +3683,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                 <div className="pm-toters-banner-fallback" aria-hidden="true" />
               )}
               <div className="pm-toters-banner-scrim" aria-hidden="true" />
+              {isTotersXmas && <XmasLights />}
               {totersBanners.length > 1 && (
                 <div className="pm-mnx-cover-dots pm-toters-cover-dots" aria-label="صور الغلاف">
                   {totersBanners.map((_, idx) => (
@@ -3767,12 +3772,15 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
             >
               <div className="pm-toters-store-head">
                 <div style={{ display: 'flex', alignItems: 'center', gap: '11px', minWidth: 0, flex: 1 }}>
-                  <div className="pm-toters-logo-badge">
-                    {rest.logo ? (
-                      <img src={rest.logo} alt={rest.n} decoding="async" referrerPolicy="no-referrer" onError={(e) => applyLogoFallbackOnError(e, rest.projectType)} />
-                    ) : (
-                      <span>{(rest.n || 'M').slice(0, 2)}</span>
-                    )}
+                  <div className={isTotersXmas ? 'pm-xmas-logo-holder' : undefined} style={{ flexShrink: 0 }}>
+                    <div className="pm-toters-logo-badge">
+                      {rest.logo ? (
+                        <img src={rest.logo} alt={rest.n} decoding="async" referrerPolicy="no-referrer" onError={(e) => applyLogoFallbackOnError(e, rest.projectType)} />
+                      ) : (
+                        <span>{(rest.n || 'M').slice(0, 2)}</span>
+                      )}
+                    </div>
+                    {isTotersXmas && <XmasSantaHat />}
                   </div>
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -3818,6 +3826,8 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                 </button>
               </div>
             </motion.section>
+
+            {isTotersXmas && <XmasGreetingBar />}
 
             {/* Horizontal Promo Ticket Cards + Detail Bottom Sheet */}
             <MenuPromoTickets

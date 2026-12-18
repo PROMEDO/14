@@ -1496,6 +1496,7 @@ function useDashboardController({
       raw === 'velvet' ||
       raw === 'luxe' ||
       raw === 'toters' ||
+      raw === 'totersxmas' ||
       raw === 'theme1' ||
       raw === 'theme2' ||
       raw === 'theme3' ||
@@ -3935,6 +3936,7 @@ function useDashboardController({
     if (pairedThemeId) {
       const isReadySignature =
         shapeId === 'toters' ||
+        shapeId === 'totersxmas' ||
         shapeId === 'theme1' ||
         shapeId === 'theme2' ||
         shapeId === 'theme3' ||
@@ -3976,6 +3978,7 @@ function useDashboardController({
     const curShape = appearanceDraftRef.current.themeShape;
     const isReadyShape =
       curShape === 'toters' ||
+      curShape === 'totersxmas' ||
       curShape === 'theme1' ||
       curShape === 'theme2' ||
       curShape === 'theme3' ||
@@ -3986,6 +3989,7 @@ function useDashboardController({
     const curPreset = appearanceDraftRef.current.themePreset;
     const isReadyPreset =
       curPreset === 'toters' ||
+      curPreset === 'toters-xmas' ||
       curPreset === 'theme1-enab' ||
       curPreset === 'theme2-urbanbite' ||
       curPreset === 'theme3-menux' ||

@@ -40,6 +40,7 @@ export interface MenuShapeDefinition {
     | 'velvet'
     | 'luxe'
     | 'toters'
+    | 'totersxmas'
     | 'theme1'
     | 'theme2'
     | 'theme3'
@@ -96,6 +97,12 @@ export const MENU_SHAPES: MenuShapeDefinition[] = [
     name: '1. مظهر توترز',
     subtitle: 'تصميم توترز الكامل: بطاقة المتجر العائمة، التصنيفات المسطحة، الرفوف الأفقية، والسلة المميزة',
     badge: '1 · توترز ✨',
+  },
+  {
+    id: 'totersxmas',
+    name: '5. توترز الكرسمس ورأس السنة',
+    subtitle: 'تصميم توترز الكامل بزينة الكرسمس: ثلج، أضواء ملونة، قبعة بابا نويل وعداد لرأس السنة',
+    badge: '🎄 الكرسمس',
   },
   {
     id: 'theme4',
@@ -288,6 +295,42 @@ export const MENU_THEMES: MenuThemeDefinition[] = [
       text: '#F8FAFC',
       muted: '#94A3B8',
       line: 'rgba(255, 255, 255, 0.1)',
+    },
+  },
+  {
+    id: 'toters-xmas',
+    name: 'توترز الكرسمس ورأس السنة 🎄',
+    subtitle: 'أحمر الكرسمس وأخضر الشجرة ولمسات ذهبية لرأس السنة',
+    category: 'classic',
+    mode: 'light',
+    brand: '#C8102E',
+    accent: '#D4A017',
+    bg: '#FBF7F2',
+    surface: '#FFFFFF',
+    surfaceSoft: '#F3ECE4',
+    text: '#1F2A24',
+    muted: '#6B6F68',
+    line: 'rgba(21, 87, 54, 0.12)',
+    minTierIndex: 0,
+    lightPalette: {
+      brand: '#C8102E',
+      accent: '#D4A017',
+      bg: '#FBF7F2',
+      surface: '#FFFFFF',
+      surfaceSoft: '#F3ECE4',
+      text: '#1F2A24',
+      muted: '#6B6F68',
+      line: 'rgba(21, 87, 54, 0.12)',
+    },
+    darkPalette: {
+      brand: '#E23A4E',
+      accent: '#F2C14E',
+      bg: '#0C1A14',
+      surface: '#12251C',
+      surfaceSoft: '#1A3326',
+      text: '#F8F5EE',
+      muted: '#A7B3AB',
+      line: 'rgba(242, 193, 78, 0.16)',
     },
   },
   {
@@ -1635,6 +1678,7 @@ export function getAddonRequiredPlanLabel(addonKey: AddonKey | string): string {
 
 const READY_THEME_PRESET_IDS = new Set([
   'toters',
+  'toters-xmas',
   'theme4-kudo',
   'theme5-shawarmer',
   'menux-orange',
@@ -1662,8 +1706,9 @@ export function getAllowedThemesForPlan(resolved: ResolvedPlanInfo): MenuThemeDe
 
 export function getSeasonalPairedShape(
   presetId?: string
-): 'toters' | 'theme1' | 'theme2' | 'theme3' | 'theme4' | 'theme5' | 'menux' | 'ramadan' | 'eid' | 'newyear' | null {
+): 'toters' | 'totersxmas' | 'theme1' | 'theme2' | 'theme3' | 'theme4' | 'theme5' | 'menux' | 'ramadan' | 'eid' | 'newyear' | null {
   if (presetId === 'toters') return 'toters';
+  if (presetId === 'toters-xmas') return 'totersxmas';
   if (presetId === 'theme1-enab') return 'theme1';
   if (presetId === 'theme2-urbanbite') return 'theme2';
   if (presetId === 'theme3-menux') return 'theme3';
@@ -1678,6 +1723,7 @@ export function getSeasonalPairedShape(
 
 export function getSeasonalPairedTheme(shapeId?: string): string | null {
   if (shapeId === 'toters') return 'toters';
+  if (shapeId === 'totersxmas') return 'toters-xmas';
   if (shapeId === 'theme1') return 'theme1-enab';
   if (shapeId === 'theme2') return 'theme2-urbanbite';
   if (shapeId === 'theme3') return 'theme3-menux';

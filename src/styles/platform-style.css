@@ -35747,3 +35747,172 @@ html[data-theme="dark"] .mp-bgx-note { color: #fbbf24; }
   .mp-pager-info { order: -1; width: 100%; text-align: center; }
 }
 .mp-pager { grid-column: 1 / -1; }
+
+/* ── Theme «توترز الكرسمس ورأس السنة» (shape totersxmas) ── */
+.pm-xmas-snow {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 60;
+}
+.pm-xmas-flake {
+  position: absolute;
+  top: -14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.85), 0 0 1px rgba(120, 140, 160, 0.6);
+  animation-name: pm-xmas-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+@keyframes pm-xmas-fall {
+  0% { transform: translate3d(0, -14px, 0); }
+  50% { transform: translate3d(var(--pm-xmas-drift, 20px), 50vh, 0); }
+  100% { transform: translate3d(0, 104vh, 0); }
+}
+
+.pm-xmas-lights {
+  position: absolute;
+  inset-inline: 0;
+  top: 6px;
+  height: 34px;
+  pointer-events: none;
+  z-index: 3;
+}
+.pm-xmas-wire {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 16px;
+}
+.pm-xmas-bulb {
+  position: absolute;
+  width: 11px;
+  height: 16px;
+  margin-inline-start: -5.5px;
+  border-radius: 50% 50% 46% 46%;
+  background: var(--pm-bulb);
+  box-shadow: 0 0 8px 2px var(--pm-bulb);
+  animation: pm-xmas-twinkle 1.6s ease-in-out infinite;
+}
+.pm-xmas-bulb::before {
+  content: '';
+  position: absolute;
+  top: -3px;
+  left: 2px;
+  width: 5px;
+  height: 4px;
+  border-radius: 1px;
+  background: #2b3a30;
+}
+@keyframes pm-xmas-twinkle {
+  0%, 100% { opacity: 1; filter: brightness(1.15); }
+  50% { opacity: 0.45; filter: brightness(0.8); box-shadow: 0 0 3px 0 var(--pm-bulb); }
+}
+
+.pm-xmas-logo-holder {
+  position: relative;
+}
+.pm-xmas-hat {
+  position: absolute;
+  width: 40px;
+  height: 33px;
+  top: -20px;
+  inset-inline-end: -10px;
+  transform: rotate(18deg);
+  filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.2));
+  pointer-events: none;
+}
+[dir='rtl'] .pm-xmas-hat {
+  transform: scaleX(-1) rotate(18deg);
+}
+
+.pm-xmas-greeting {
+  margin: 12px 0 4px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  color: #fff;
+  background:
+    radial-gradient(circle at 12% 20%, rgba(255, 255, 255, 0.14) 0 2px, transparent 3px),
+    radial-gradient(circle at 78% 30%, rgba(255, 255, 255, 0.12) 0 2px, transparent 3px),
+    radial-gradient(circle at 42% 80%, rgba(255, 255, 255, 0.1) 0 1.5px, transparent 2.5px),
+    linear-gradient(135deg, #B30E28 0%, #C8102E 45%, #155736 100%);
+  box-shadow: 0 10px 24px -14px rgba(120, 10, 30, 0.7);
+  border: 1px solid rgba(242, 193, 78, 0.55);
+}
+.pm-xmas-greeting-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pm-xmas-greeting-tree,
+.pm-xmas-greeting-gift {
+  font-size: 22px;
+  line-height: 1;
+}
+.pm-xmas-greeting-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  text-align: center;
+}
+.pm-xmas-greeting-text b {
+  font-size: clamp(11.5px, 3.5vw, 15px);
+  white-space: nowrap;
+  font-weight: 900;
+  letter-spacing: 0.2px;
+  color: #FFE7A3;
+}
+.pm-xmas-greeting-text span {
+  font-size: 12.5px;
+  font-weight: 700;
+  opacity: 0.95;
+}
+.pm-xmas-countdown {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.pm-xmas-countdown-label {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #FFE7A3;
+}
+.pm-xmas-countdown-cells {
+  display: flex;
+  gap: 6px;
+}
+.pm-xmas-cell {
+  min-width: 46px;
+  padding: 5px 4px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 231, 163, 0.35);
+  display: grid;
+  justify-items: center;
+  line-height: 1.1;
+}
+.pm-xmas-cell b {
+  font-size: 16px;
+  font-weight: 900;
+}
+.pm-xmas-cell small {
+  font-size: 10px;
+  opacity: 0.9;
+}
+.pm-xmas-celebrate {
+  margin-top: 8px;
+  text-align: center;
+  font-weight: 900;
+  font-size: 15px;
+  color: #FFE7A3;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pm-xmas-bulb { animation: none; }
+}

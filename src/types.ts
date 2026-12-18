@@ -20,6 +20,7 @@ export type MenuThemeShape =
   | 'velvet'
   | 'luxe'
   | 'toters'
+  | 'totersxmas'
   | 'theme1'
   | 'theme2'
   | 'theme3'

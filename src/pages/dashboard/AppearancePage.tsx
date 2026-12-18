@@ -29,7 +29,7 @@ import {
 import { dashCardMotion, dashSectionMotion } from '../../utils/dashboardMotion';
 import { useDashboard } from './DashboardContext';
 
-type ReadyAppearanceId = 'toters' | 'theme4' | 'theme5' | 'menux';
+type ReadyAppearanceId = 'toters' | 'theme4' | 'theme5' | 'menux' | 'totersxmas';
 type AppearanceEditMode = ReadyAppearanceId | 'custom' | null;
 
 const READY_APPEARANCES: Array<{
@@ -66,6 +66,13 @@ const READY_APPEARANCES: Array<{
     icon: '🍔',
     desc: 'قالب منيو إكس الحديث: غلاف صور منزلق، شعار متداخل، تصنيفات دائرية بالصور، وشارات الأصناف والسعرات.',
     pairedPresetId: 'menux-orange',
+  },
+  {
+    id: 'totersxmas',
+    title: '5. توترز الكرسمس ورأس السنة',
+    icon: '🎄',
+    desc: 'نفس تصميم توترز الكامل بأحمر وأخضر وذهبي، مع ثلج متساقط، أضواء ملونة، قبعة بابا نويل على الشعار، شريط تهنئة وعداد لرأس السنة.',
+    pairedPresetId: 'toters-xmas',
   },
 ];
 
@@ -105,7 +112,7 @@ const ThemePhonePreview: React.FC<PhonePreviewProps> = ({
   };
 
   const renderContent = () => {
-    if (variant === 'toters') {
+    if (variant === 'toters' || variant === 'totersxmas') {
       return (
         <div className="mp-pm-body" style={{ gap: '5px', padding: '5px' }}>
           <div className="mp-pm-toprow">
