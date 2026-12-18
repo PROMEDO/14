@@ -39,6 +39,8 @@ export type ParsedRoute =
       page: 'home';
       scrollSection?: 'explore' | 'services' | 'steps' | 'demo' | 'pricing' | 'faq';
       infoPage?: InfoPageId;
+      /** '/en' is the English homepage. */
+      lang?: 'en';
       path: string;
     }
   | { page: 'login'; path: '/login' }
@@ -103,6 +105,7 @@ const ADMIN_TABS: AdminTabId[] = [
 ];
 
 const RESERVED_TOP_SEGMENTS = new Set([
+  'en',
   'home',
   'explore',
   'services',
@@ -385,6 +388,10 @@ export function parsePathRoute(pathname: string): ParsedRoute {
 
   if (!root || (rootLower === 'home' && segments.length === 1)) {
     return { page: 'home', path: '/' };
+  }
+
+  if (segments.length === 1 && rootLower === 'en') {
+    return { page: 'home', lang: 'en', path: '/en' };
   }
 
   if (

@@ -79,6 +79,7 @@ export interface ResolvedSubdomainResult {
 }
 
 export const SYSTEM_RESERVED_SUBDOMAINS = new Set([
+  'en',
   'www',
   'admin',
   'dev',

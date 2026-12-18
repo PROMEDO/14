@@ -160,6 +160,7 @@ export function ensureRestaurantDefaults<T extends Partial<Restaurant>>(r: T): T
 }
 
 export const RESERVED_SUBDOMAINS = new Set([
+  'en',
   'www',
   'admin',
   'api',
@@ -199,6 +200,7 @@ export const RESERVED_SUBDOMAINS = new Set([
 ]);
 
 const RESERVED_SLUGS = new Set([
+  'en',
   'home',
   'services',
   'steps',

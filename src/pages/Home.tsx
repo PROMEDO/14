@@ -74,6 +74,8 @@ interface HomeViewProps {
   session: Session | null;
   initialScrollSection?: 'explore' | 'services' | 'steps' | 'demo' | 'pricing' | 'faq';
   initialInfoPage?: InfoPageId;
+  /** 'en' when the page was opened at /en. */
+  routeLang?: 'en';
   onSelectPlan: (index: number) => void;
   onNavigate: (hash: string) => void;
   onLogout?: () => void;
@@ -86,13 +88,33 @@ export const HomeView: React.FC<HomeViewProps> = ({
   session,
   initialScrollSection,
   initialInfoPage,
+  routeLang,
   onSelectPlan,
   onNavigate,
   onLogout,
 }) => {
   // Saved copy from before the redesign is swapped for the new text (see migrateHomeCopy).
   const _home = useMemo(() => migrateHomeCopy(rawHome), [rawHome]);
-  const [currentLang, setCurrentLang] = useState<SupportedLanguage>(getStoredLanguage());
+  // English lives at /en and Arabic at /: the address decides the language.
+  const isPlainHomePath = !initialScrollSection && !initialInfoPage;
+  const [currentLang, setCurrentLang] = useState<SupportedLanguage>(() =>
+    routeLang === 'en' ? 'en' : isPlainHomePath ? 'ar' : getStoredLanguage()
+  );
+  useEffect(() => {
+    if (routeLang === 'en') {
+      setCurrentLang('en');
+      setStoredLanguage('en');
+      return;
+    }
+    if (!isPlainHomePath) return;
+    // Visitors who picked English before land on /en.
+    if (getStoredLanguage() === 'en' && typeof window !== 'undefined') {
+      window.history.replaceState(null, '', `/en${window.location.search}${window.location.hash}`);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      return;
+    }
+    setCurrentLang('ar');
+  }, [routeLang, isPlainHomePath]);
   // The homepage offers Arabic and English only (ع | EN), like the reference design.
   const hpLang: 'ar' | 'en' = currentLang === 'en' ? 'en' : 'ar';
   const lenisRef = useLenisScroll(true);
@@ -228,7 +250,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const navPricingText = currentLang === 'ar' ? (navCfg.pricing || 'الأسعار') : t.pricing;
   const navEnterNowText = currentLang === 'ar' ? (navCfg.enterNow || 'ادخل الآن') : t.enterNow;
   const navDashText = currentLang === 'ar' ? (navCfg.dashboard || 'لوحة التحكم') : t.dashboard;
-  const navAdminDashText = currentLang === 'ar' ? (navCfg.adminDashboard || 'الإدارة') : t.adminDashboard;
+  const navAdminDashText = currentLang === 'ar' ? (navCfg.adminDashboard || 'الإدارة') : currentLang === 'en' ? 'Admin' : t.adminDashboard;
   const navLogoutText = currentLang === 'ar' ? (navCfg.logout || 'تسجيل الخروج') : (t.logout || 'Logout');
 
   useEffect(() => {
@@ -447,6 +469,10 @@ export const HomeView: React.FC<HomeViewProps> = ({
   const handleLangChange = (l: SupportedLanguage) => {
     setCurrentLang(l);
     setStoredLanguage(l);
+    // Only the plain homepage has its own English address.
+    if (!isPlainHomePath) return;
+    const target = l === 'en' ? '/en' : '/';
+    if (typeof window !== 'undefined' && window.location.pathname !== target) onNavigate(target);
   };
 
   const scrollToSection = (id: string) => {
@@ -565,7 +591,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
         logo={
           <a
             className="brand"
-            href="/"
+            href={hpLang === 'en' ? '/en' : '/'}
             onClick={(e) => {
               if (isModifiedLinkEvent(e)) return;
               e.preventDefault();
@@ -740,7 +766,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                   <nav style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
                     {showHeroSection && (
                       <a
-                        href="/"
+                        href={hpLang === 'en' ? '/en' : '/'}
                         onClick={(e) => {
                           if (isModifiedLinkEvent(e)) return;
                           e.preventDefault();
@@ -1037,7 +1063,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
 
       {site.homeNewYearTheme && (
         <div className="mp-hp-xmas-greeting-wrap">
-          <XmasGreetingBar />
+          <XmasGreetingBar lang={hpLang} />
         </div>
       )}
 
@@ -1309,7 +1335,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
             >
               {currentLang === 'ar'
                 ? (pricingCfg?.sub || 'اشترك بالباقة المناسبة لمشروعك بدون أي عمولة على مبيعاتك، وطوّر باقتك في أي وقت مع نمو طلباتك.')
-                : tr('اشترك بالباقة المناسبة لمشروعك بدون أي عمولة على مبيعاتك، وطوّر باقتك في أي وقت مع نمو طلباتك.', 'بە پاکێجی گونجاو دەستپێبکە بەبێ هیچ کۆمیشنێک لەسەر فرۆشەکانت، و هەر کاتێک بتەوێت بەرزبکەرەوە.', 'Subscribe with 0% sales commission and upgrade anytime as your daily orders grow.')}
+                : tr('اشترك بالباقة المناسبة لمشروعك بدون أي عمولة على مبيعاتك، وطوّر باقتك في أي وقت مع نمو طلباتك.', 'بە پاکێجی گونجاو دەستپێبکە بەبێ هیچ کۆمیشنێک لەسەر فرۆشەکانت، و هەر کاتێک بتەوێت بەرزبکەرەوە.', 'Pick the plan that fits your business with zero commission on your sales, and upgrade anytime as your orders grow.')}
             </p>
 
             {/* Monthly / Annual Billing Switch with Spring Pill */}
@@ -1366,7 +1392,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     fontWeight: 900,
                   }}
                 >
-                  {currentLang === 'ar' ? (pricingCfg?.annualBadge || 'احصل على شهر مجاني') : tr('احصل على شهر مجاني', 'مانگێک بێبەرامبەر', '1 Month Free')}
+                  {currentLang === 'ar' ? (pricingCfg?.annualBadge || 'احصل على شهر مجاني') : tr('احصل على شهر مجاني', 'مانگێک بێبەرامبەر', 'Get 1 month free')}
                 </span>
               </button>
               <button
@@ -1469,7 +1495,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                             color: homeTheme === 'light' ? '#B45309' : '#fbbf24',
                           }}
                         >
-                          {currentLang === 'ar' ? (pricingCfg?.vipBadge || 'شاملة بلا حدود 👑') : tr('شاملة بلا حدود 👑', 'گشتی بێ سنوور 👑', 'Unlimited All-In 👑')}
+                          {currentLang === 'ar' ? (pricingCfg?.vipBadge || 'شاملة بلا حدود 👑') : tr('شاملة بلا حدود 👑', 'گشتی بێ سنوور 👑', 'All-inclusive, no limits 👑')}
                         </span>
                       ) : (
                         <span
@@ -1749,7 +1775,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               <span>
                 {currentLang === 'ar'
                   ? (pricingCfg?.whatsappBtnText || 'تواصل معنا مباشرة للاستفسار عن الباقات والخدمات')
-                  : tr('تواصل معنا مباشرة للاستفسار عن الباقات والخدمات', 'ڕاستەوخۆ پەیوەندیمان پێوە بکە لە واتسئاپ', 'Contact Us Directly on WhatsApp')}
+                  : tr('تواصل معنا مباشرة للاستفسار عن الباقات والخدمات', 'ڕاستەوخۆ پەیوەندیمان پێوە بکە لە واتسئاپ', 'Contact us directly about plans and services')}
               </span>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="#25D366" aria-hidden="true">
                 <path d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.47 0 .11 5.36.11 11.95c0 2.11.55 4.17 1.6 5.98L0 24l6.23-1.63a11.93 11.93 0 0 0 5.83 1.49h.01c6.59 0 11.95-5.36 11.95-11.95 0-3.19-1.24-6.19-3.5-8.43zM12.07 21.84h-.01a9.89 9.89 0 0 1-5.04-1.38l-.36-.21-3.7.97.99-3.6-.24-.37a9.9 9.9 0 0 1-1.52-5.29c0-5.46 4.44-9.9 9.91-9.9 2.65 0 5.13 1.03 7 2.91a9.84 9.84 0 0 1 2.9 7c0 5.47-4.45 9.91-9.93 9.91zm5.44-7.42c-.3-.15-1.76-.87-2.04-.97-.27-.1-.47-.15-.67.15-.2.3-.77.97-.94 1.17-.17.2-.35.22-.64.07-.3-.15-1.26-.46-2.4-1.48-.89-.79-1.49-1.77-1.66-2.07-.17-.3-.02-.46.13-.61.13-.13.3-.35.45-.52.15-.17.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.67-1.62-.92-2.22-.24-.58-.49-.5-.67-.51-.17-.01-.37-.01-.57-.01-.2 0-.52.07-.79.37-.27.3-1.04 1.02-1.04 2.48 0 1.46 1.07 2.88 1.22 3.08.15.2 2.1 3.21 5.08 4.5.71.31 1.27.49 1.7.63.71.23 1.36.2 1.87.12.57-.09 1.76-.72 2.01-1.42.25-.7.25-1.3.17-1.42-.07-.12-.27-.2-.57-.35z" />
@@ -1764,12 +1790,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
       {showHeroSection && <PlayfulFinalCta onStart={handleEnterNow} text={session ? dashboardLabel : undefined} />}
 
       <section className="sr-only" aria-label={tr('دليل منصة Menu Plus للبحث', 'ڕێبەری گەڕانی Menu Plus', 'Menu Plus Platform Search Guide')}>
-        <h2>{tr('أقوى منصة عربية لإنشاء المنيو الإلكتروني باركود QR وطلبات الواتساب للمطاعم والكافيهات والمتاجر', 'بەهێزترین پلاتفۆرم بۆ دروستکردنی مینیۆی دیجیتاڵی QR و داواکاری واتسئاپ', 'Smart QR Digital Menu & WhatsApp Catalog Platform for Restaurants & Stores')}</h2>
+        <h2>{tr('أقوى منصة عربية لإنشاء المنيو الإلكتروني باركود QR وطلبات الواتساب للمطاعم والكافيهات والمتاجر', 'بەهێزترین پلاتفۆرم بۆ دروستکردنی مینیۆی دیجیتاڵی QR و داواکاری واتسئاپ', 'The leading Arabic platform for QR digital menus and WhatsApp ordering for restaurants, cafés and stores')}</h2>
         <p>
           {tr(
             'منصة Menu Plus تتيح لأصحاب المطاعم والمقاهي والكوفي شوب والحلويات والمخابز والمتاجر الإلكترونية والعيادات إنشاء قائمة طعام رقمية وكتالوج مبيعات إلكتروني احترافي يعمل عبر رمز الاستجابة السريع QR Code على الطاولات أو رابط مباشر للإنستقرام وتيك توك وخرائط جوجل، مع سلة تسوق ذكية ترسل تفاصيل الطلب والفاتورة وموقع الزبون GPS مباشرة إلى واتساب المطعم بدون أي وسطاء أو عمولة مبيعات في العراق (بغداد، أربيل، البصرة، النجف، كربلاء، الموصل، السليمانية) والخليج والعالم العربي.',
             'Menu Plus ڕێگە بە خاوەن چێشتخانە و کافێ و فرۆشگاکان دەدات مینیۆ و کەتەلۆگی دیجیتاڵی بە کۆدی QR و داواکاری خێرای واتسئاپ دروست بکەن بەبێ هیچ عمولەیەک لە عێراق.',
-            'Menu Plus helps restaurants, cafés, bakeries, and online stores launch a fast QR digital menu and WhatsApp catalog with itemized bills, GPS location sharing, and 0% sales commission.'
+            'Menu Plus lets restaurants, cafés, coffee shops, sweet shops, bakeries, online stores and clinics create a professional digital menu and sales catalog that works through a QR code on the tables or a direct link on Instagram, TikTok and Google Maps. A smart cart sends the order details, the bill and the customer’s GPS location straight to the business’s WhatsApp, with no middlemen and no sales commission, across Iraq (Baghdad, Erbil, Basra, Najaf, Karbala, Mosul, Sulaymaniyah), the Gulf and the Arab world.'
           )}
         </p>
       </section>
@@ -1938,7 +1964,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
               }}
               style={{ color: 'var(--ink)', textDecoration: 'underline', fontWeight: 600 }}
             >
-              {currentLang === 'ar' ? (footerCfg.demoLinkText || 'معاينة منيو تجريبي') : tr('معاينة منيو تجريبي', 'بینینی مینیۆی نموونەیی', 'View Live Demo')}
+              {currentLang === 'ar' ? (footerCfg.demoLinkText || 'معاينة منيو تجريبي') : tr('معاينة منيو تجريبي', 'بینینی مینیۆی نموونەیی', 'Preview a demo menu')}
             </a>
             <span className="ft2-dot" aria-hidden="true">·</span>
             <a
@@ -2228,7 +2254,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                 }}
               >
                 <h3 style={{ margin: 0, fontSize: '17px', fontWeight: 900, color: 'var(--hp-green-deep, #0f766e)' }}>
-                  {tr('✨ الـ 22 إضافة في باقة الأعمال الشاملة', '✨ ٢٢ زیادکراوی ناو پاکێجی کاروباری گشتی', '✨ All 22 Add-ons in the VIP Business Plan')}
+                  {tr('✨ الـ 22 إضافة في باقة الأعمال الشاملة', '✨ ٢٢ زیادکراوی ناو پاکێجی کاروباری گشتی', '✨ All 22 Add-ons in the All-in Business Plan')}
                 </h3>
                 <button
                   type="button"
@@ -2322,7 +2348,7 @@ export const HomeView: React.FC<HomeViewProps> = ({
                     width: '100%',
                   }}
                 >
-                  {tr('اشترك في باقة الأعمال الشاملة ←', 'بەشداری بکە لە پاکێجی کاروباری گشتی ←', 'Subscribe to VIP Business Plan →')}
+                  {tr('اشترك في باقة الأعمال الشاملة ←', 'بەشداری بکە لە پاکێجی کاروباری گشتی ←', 'Subscribe to All-in Business Plan →')}
                 </button>
               </div>
             </motion.div>

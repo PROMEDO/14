@@ -1030,7 +1030,7 @@ export function getLocalizedPlanName(plan: Pick<PricingPlan, 'id' | 'n'>, lang: 
     return trByLang(lang, n || 'الباقة الاحترافية', 'پاکێجی پڕۆفیشناڵ', 'Pro Plan');
   }
   if (id === 'vip' || id === 'gold_vip' || n.includes('الشاملة') || n.toLowerCase().includes('vip')) {
-    return trByLang(lang, n || 'باقة الاعمال الشاملة', 'پاکێجی بزنس تەواو (VIP)', 'VIP Business Plan');
+    return trByLang(lang, n || 'باقة الاعمال الشاملة', 'پاکێجی بزنس تەواو (VIP)', 'All-in Business Plan');
   }
   return n;
 }
@@ -1043,10 +1043,10 @@ export function getLocalizedPlanTagline(plan: Pick<PricingPlan, 'id' | 'tagline'
     return trByLang(lang, raw, 'بۆ چێشتخانە و کافێ چالاکەکانی ڕۆژانە', 'For active daily restaurants & cafés');
   }
   if (id === 'pro') {
-    return trByLang(lang, raw, 'کۆنترۆڵی پێشکەوتووی ئۆفەر و مێزەکان و ٢ لق', 'Advanced offers, dine-in tables & 2 branches');
+    return trByLang(lang, raw, 'کۆنترۆڵی پێشکەوتووی ئۆفەر و مێزەکان و ٢ لق', 'Advanced control of offers, table orders & 2 branches');
   }
   if (id === 'vip' || id === 'gold_vip') {
-    return trByLang(lang, raw, 'تایبەتمەندی و لقی بێسنوور لەگەڵ ناسنامەی تایبەت', 'Unlimited branches, add-ons & custom branding');
+    return trByLang(lang, raw, 'تایبەتمەندی و لقی بێسنوور لەگەڵ ناسنامەی تایبەت', 'Unlimited features & branches, fully custom branding');
   }
   return raw;
 }
@@ -1112,9 +1112,9 @@ export function getDefaultComparisonRows(
         : 'Basic Dark & Light mode';
     const branchesLabel =
       maxBranches === -1
-        ? 'Unlimited branches management'
+        ? 'Multi-branch management (unlimited)'
         : maxBranches > 0
-        ? `Multi-branch (${maxBranches} branches)`
+        ? `Multi-branch management (${maxBranches} branches)`
         : 'Multi-branch management';
 
     return [
@@ -1124,13 +1124,13 @@ export function getDefaultComparisonRows(
       { key: 'orders', label: 'Delivery & Pickup orders', included: fm.deliveryOrders !== false || fm.pickupOrders !== false },
       { key: 'themes', label: themesLabel, included: true },
       { key: 'qr', label: 'Print-ready QR Code', included: fm.qrCode !== false },
-      { key: 'analytics', label: 'Pro Sales & Order Analytics', included: Boolean(fm.analytics) },
+      { key: 'analytics', label: 'Professional sales analytics', included: Boolean(fm.analytics) },
       { key: 'branches', label: branchesLabel, included: maxBranches !== 0 },
-      { key: 'tables', label: 'Dine-in & Table ordering', included: Boolean(fm.tableOrders) },
-      { key: 'discounts', label: 'Product discounts', included: Boolean(fm.itemDiscounts) },
-      { key: 'popup', label: 'Promotional popup ad', included: Boolean(fm.popupAd) },
-      { key: 'happyHour', label: 'Happy hour & timers', included: Boolean(fm.happyHourDiscount) },
-      { key: 'addons', label: 'All 22 Marketing Add-ons', included: Boolean(fm.allAddons) },
+      { key: 'tables', label: 'Table & dine-in orders', included: Boolean(fm.tableOrders) },
+      { key: 'discounts', label: 'Item discounts', included: Boolean(fm.itemDiscounts) },
+      { key: 'popup', label: 'Promotional pop-up ad', included: Boolean(fm.popupAd) },
+      { key: 'happyHour', label: 'Discounts at set hours', included: Boolean(fm.happyHourDiscount) },
+      { key: 'addons', label: 'All 22 smart marketing add-ons', included: Boolean(fm.allAddons) },
     ];
   }
 

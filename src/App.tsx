@@ -141,7 +141,7 @@ function routesEqual(a: ParsedRoute, b: ParsedRoute): boolean {
   if (a.page !== b.page || a.path !== b.path) return false;
   switch (a.page) {
     case 'home':
-      return b.page === 'home' && a.scrollSection === b.scrollSection && a.infoPage === b.infoPage;
+      return b.page === 'home' && a.scrollSection === b.scrollSection && a.infoPage === b.infoPage && a.lang === b.lang;
     case 'dashboard':
       return (
         b.page === 'dashboard' &&
@@ -1424,6 +1424,7 @@ export default function App() {
             session={session}
             initialScrollSection={route.scrollSection}
             initialInfoPage={route.infoPage}
+            routeLang={route.lang === 'en' ? 'en' : undefined}
             onSelectPlan={setSelectedPlanIndex}
             onNavigate={handleNavigate}
             onLogout={handleLogout}

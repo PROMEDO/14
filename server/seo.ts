@@ -26,6 +26,7 @@ import { normalizeHierarchicalPermissions } from './auth.ts';
 import { renderUnavailableHtmlPage } from './unavailable-page.ts';
 
 const SEO_RESERVED_SEGMENTS = new Set([
+  'en',
   'login',
   'signup',
   'forgot',
@@ -53,6 +54,7 @@ const SEO_RESERVED_SEGMENTS = new Set([
 const HOMEPAGE_FAQ_SHOWN = false;
 
 const VALID_STATIC_PLATFORM_ROUTES = new Set([
+  'en',
   'home',
   'explore',
   'services',
@@ -1008,6 +1010,12 @@ async function injectSeoMetaIntoHtml(
         string,
         { title: string; h1: string; desc: string; crumb: string }
       > = {
+        en: {
+          title: 'Menu Plus — Smart QR Menu & WhatsApp Ordering for Restaurants and Stores',
+          h1: 'One link for your menu, orders the moment they’re placed',
+          desc: 'Create a professional QR digital menu and sales catalog for your restaurant, café or store with Menu Plus. Receive delivery and table orders straight on WhatsApp with zero commission.',
+          crumb: 'English',
+        },
         explore: {
           title: 'تصفح المنيوهات والمتاجر المباشرة | Menu Plus',
           h1: 'استكشف لوحة تحكم وقوائم Menu Plus المباشرة',
@@ -1340,13 +1348,32 @@ async function injectSeoMetaIntoHtml(
       () => `<meta name="twitter:image:alt" content="${safeEmbedAlt}" />`
     );
 
+    // The homepage has an English copy at /en: both point at each other.
+    const isHomeLangPair = !noIndex && (cleanPath === '/' || cleanPath.toLowerCase() === '/en');
+    const isEnglishHome = isHomeLangPair && cleanPath.toLowerCase() === '/en';
+    const safeArHome = escapeSeoAttr(`${origin}/`);
+    const safeEnHome = escapeSeoAttr(`${origin}/en`);
+    if (isEnglishHome) {
+      out = out.replace(/<html\s+lang="ar"\s+dir="rtl">/i, '<html lang="en" dir="ltr">');
+      out = out.replace(/<meta\s+property="og:locale"\s+content="ar_IQ"\s*\/?>/i, '<meta property="og:locale" content="en_US" />');
+      out = out.replace(/<meta\s+property="og:locale:alternate"\s+content="en_US"\s*\/?>/i, '<meta property="og:locale:alternate" content="ar_IQ" />');
+    }
     const seoTags: string[] = [
       `<link rel="canonical" href="${safeCanonical}" />`,
       `<link rel="alternate" type="text/markdown" href="${safeCanonical}" title="Markdown" />`,
       `<link rel="alternate" type="text/plain" href="${escapeSeoAttr(`${origin}/llms.txt`)}" title="llms.txt" />`,
-      `<link rel="alternate" hreflang="ar" href="${safeCanonical}" />`,
-      `<link rel="alternate" hreflang="ar-IQ" href="${safeCanonical}" />`,
-      `<link rel="alternate" hreflang="x-default" href="${safeCanonical}" />`,
+      ...(isHomeLangPair
+        ? [
+            `<link rel="alternate" hreflang="ar" href="${safeArHome}" />`,
+            `<link rel="alternate" hreflang="ar-IQ" href="${safeArHome}" />`,
+            `<link rel="alternate" hreflang="en" href="${safeEnHome}" />`,
+            `<link rel="alternate" hreflang="x-default" href="${safeArHome}" />`,
+          ]
+        : [
+            `<link rel="alternate" hreflang="ar" href="${safeCanonical}" />`,
+            `<link rel="alternate" hreflang="ar-IQ" href="${safeCanonical}" />`,
+            `<link rel="alternate" hreflang="x-default" href="${safeCanonical}" />`,
+          ]),
       `<meta property="og:url" content="${safeCanonical}" />`,
       `<meta name="twitter:url" content="${safeCanonical}" />`,
       `<meta name="robots" content="${noIndex ? 'noindex, nofollow' : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'}" />`,
@@ -1962,6 +1989,14 @@ export function createSeoAndMcpRouter(baseDomain: string): Router {
           loc: `${origin}/`,
           lastmod: nowIso,
           priority: '1.0',
+          changefreq: 'daily',
+          image: `${origin}/assets/logo.png?v=2`,
+          imageTitle: 'Menu Plus',
+        },
+        {
+          loc: `${origin}/en`,
+          lastmod: nowIso,
+          priority: '0.95',
           changefreq: 'daily',
           image: `${origin}/assets/logo.png?v=2`,
           imageTitle: 'Menu Plus',

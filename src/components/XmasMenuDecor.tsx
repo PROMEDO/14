@@ -107,7 +107,8 @@ function newYearState(nowMs: number) {
   return { celebrating: false, year: y + 1, msLeft: Math.max(0, target - nowMs) };
 }
 
-export const XmasGreetingBar: React.FC = () => {
+export const XmasGreetingBar: React.FC<{ lang?: 'ar' | 'en' }> = ({ lang = 'ar' }) => {
+  const en = lang === 'en';
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = window.setInterval(() => setNow(Date.now()), 1000);
@@ -116,26 +117,26 @@ export const XmasGreetingBar: React.FC = () => {
   const st = newYearState(now);
   const totalSec = Math.floor(st.msLeft / 1000);
   const parts = [
-    { v: Math.floor(totalSec / 86400), l: 'يوم' },
-    { v: Math.floor((totalSec % 86400) / 3600), l: 'ساعة' },
-    { v: Math.floor((totalSec % 3600) / 60), l: 'دقيقة' },
-    { v: totalSec % 60, l: 'ثانية' },
+    { v: Math.floor(totalSec / 86400), l: en ? 'Days' : 'يوم' },
+    { v: Math.floor((totalSec % 86400) / 3600), l: en ? 'Hours' : 'ساعة' },
+    { v: Math.floor((totalSec % 3600) / 60), l: en ? 'Minutes' : 'دقيقة' },
+    { v: totalSec % 60, l: en ? 'Seconds' : 'ثانية' },
   ];
   return (
-    <section className="pm-xmas-greeting" aria-label="تهنئة الكرسمس ورأس السنة">
+    <section className="pm-xmas-greeting" aria-label={en ? 'Christmas and New Year greeting' : 'تهنئة الكرسمس ورأس السنة'}>
       <div className="pm-xmas-greeting-top">
         <span className="pm-xmas-greeting-tree" aria-hidden="true">🎄</span>
         <div className="pm-xmas-greeting-text">
           <b dir="ltr">Merry Christmas &amp; Happy New Year</b>
-          <span>كل عام وأنتم بخير</span>
+          <span>{en ? 'Wishing you a wonderful year ahead' : 'كل عام وأنتم بخير'}</span>
         </div>
         <span className="pm-xmas-greeting-gift" aria-hidden="true">🎁</span>
       </div>
       {st.celebrating ? (
-        <div className="pm-xmas-celebrate">🎆 سنة سعيدة {st.year} 🎆</div>
+        <div className="pm-xmas-celebrate">🎆 {en ? `Happy New Year ${st.year}` : `سنة سعيدة ${st.year}`} 🎆</div>
       ) : (
-        <div className="pm-xmas-countdown" role="timer" aria-label={`باقي على رأس سنة ${st.year}`}>
-          <span className="pm-xmas-countdown-label">باقي على {st.year}</span>
+        <div className="pm-xmas-countdown" role="timer" aria-label={en ? `Countdown to ${st.year}` : `باقي على رأس سنة ${st.year}`}>
+          <span className="pm-xmas-countdown-label">{en ? `Countdown to ${st.year}` : `باقي على ${st.year}`}</span>
           <div className="pm-xmas-countdown-cells">
             {parts.map((p) => (
               <span key={p.l} className="pm-xmas-cell">

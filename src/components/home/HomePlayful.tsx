@@ -332,7 +332,7 @@ const TypingDemo: React.FC = () => {
         <span className="mp-hp-url-base">.menuplus.io</span>
       </div>
       <div className={`mp-hp-ok ${done ? 'is-on' : ''}`}>
-        <Check size={14} /> {L('الرابط متاح', 'Available')}
+        <Check size={14} /> {L('الرابط متاح', 'Link available')}
       </div>
     </div>
   );
@@ -393,7 +393,7 @@ const OrderInDemo: React.FC = () => {
             20,000 {cur(lang)}
           </b>
         </div>
-        <span className="mp-hp-oi-btn">{L('قبول الطلب', 'Accept')}</span>
+        <span className="mp-hp-oi-btn">{L('قبول الطلب', 'Accept order')}</span>
       </div>
     </div>
   );
