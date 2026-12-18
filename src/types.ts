@@ -201,6 +201,8 @@ export interface MotionSettingsConfig {
 
 export interface SiteSettings {
   name: string;
+  /** Admin switch: Christmas / New Year decor (snow, lights, greeting + countdown) on the home page. */
+  homeNewYearTheme?: boolean;
   wa?: string;
   supportWhatsapp?: string;
   em?: string;

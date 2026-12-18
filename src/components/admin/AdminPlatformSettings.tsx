@@ -9,7 +9,7 @@
 // the Admin page; the notices hold a phone/chat id, so they have their own API.
 
 import React, { useEffect, useState } from 'react';
-import { Bell, CalendarClock, Contact, Globe2, UserPlus } from 'lucide-react';
+import { Bell, CalendarClock, Contact, Globe2, Sparkles, UserPlus } from 'lucide-react';
 import type { PricingPlan, SiteSettings } from '../../types';
 import {
   fetchAdminNoticesConfigApi,
@@ -144,6 +144,25 @@ export const AdminPlatformSettings: React.FC<Props> = ({
 
   return (
     <>
+      {/* Seasonal home page */}
+      <div id="adm-seasonal" className="mp-framed-wrap">
+        <div className="mp-framed-title">
+          <Sparkles size={15} style={iconStyle} />
+          <span>زينة الصفحة الرئيسية</span>
+        </div>
+        <div className="mp-framed-box" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <Switch
+            label="تفعيل ثيم رأس السنة على الصفحة الرئيسية 🎄"
+            on={Boolean(editSite.homeNewYearTheme)}
+            disabled={!canEdit}
+            onChange={(v) => set({ homeNewYearTheme: v })}
+          />
+          <p style={hintStyle}>
+            يضيف للصفحة الرئيسية للموقع: ثلج متساقط، أضواء ملونة، وشريط «Merry Christmas &amp; Happy New Year» مع عداد لرأس السنة. طفّيه من هنا بعد انتهاء المناسبة.
+          </p>
+        </div>
+      </div>
+
       {/* Platform & contact */}
       <div id="adm-contact" className="mp-framed-wrap">
         <div className="mp-framed-title">

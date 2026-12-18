@@ -4,6 +4,7 @@
  */
 
 
+import { XmasGreetingBar, XmasLights, XmasSnowOverlay } from '../components/XmasMenuDecor';
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { motion, useReducedMotion, useScroll, useSpring } from 'motion/react';
 import {
@@ -548,6 +549,12 @@ export const HomeView: React.FC<HomeViewProps> = ({
     <HpLangProvider value={hpLang}>
     <div dir={isRtl ? 'rtl' : 'ltr'} data-home-theme={homeTheme} className={`home-root theme-${homeTheme} mp-hp-root`} style={{ minHeight: '100vh' }}>
       {site.bn && <div className="bn">{site.bn}</div>}
+      {site.homeNewYearTheme && <XmasSnowOverlay />}
+      {site.homeNewYearTheme && (
+        <div className="mp-hp-xmas-lights" aria-hidden="true">
+          <XmasLights />
+        </div>
+      )}
 
       {/* Mobile Slide-Over Side Drawer (3 lines menu) */}
 
@@ -1027,6 +1034,13 @@ export const HomeView: React.FC<HomeViewProps> = ({
           }}
         />
       )}
+
+      {site.homeNewYearTheme && (
+        <div className="mp-hp-xmas-greeting-wrap">
+          <XmasGreetingBar />
+        </div>
+      )}
+
       {showHeroSection && <PlayfulSteps onStart={handleEnterNow} />}
 
       {/* ========================================================================= */}
