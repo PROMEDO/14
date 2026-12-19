@@ -1678,6 +1678,24 @@ export class MySqlDatabaseAdapter implements DatabaseAdapter {
     return affected > 0;
   }
 
+  async clearChangeLogs(): Promise<number> {
+    let removed = 0;
+    const schema = this.getCoreSchema('change_logs');
+    if (schema) {
+      const [result] = await this.pool.query(`DELETE FROM ${qIdent(schema.tableName)}`);
+      removed += Number((result as { affectedRows?: number })?.affectedRows || 0);
+    }
+    if (this.hasAppKv) {
+      // Older copies of the log may sit in app_kv under the same prefix.
+      const [kvResult] = await this.pool.query("DELETE FROM `app_kv` WHERE `k` LIKE 'logs/%'");
+      removed += Number((kvResult as { affectedRows?: number })?.affectedRows || 0);
+    }
+    const cachedKeys = Object.keys(getMemoryStoreSnapshot(true)).filter((k) => k.startsWith('logs/'));
+    for (const k of cachedKeys) deleteCacheEntrySilent(k);
+    if (cachedKeys.length > 0) bumpAndEmitCacheChanges(cachedKeys);
+    return Math.max(removed, cachedKeys.length);
+  }
+
   async readOrdersPage(
     rids: string[],
     offset: number,

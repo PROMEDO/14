@@ -20,6 +20,7 @@ import {
   readPrefixFromStore,
   recordChangeLog,
   upsertRecordInStore,
+  clearChangeLogsFromStore,
 } from './db/store.ts';
 import { deleteMediaFile } from './media-storage.ts';
 import {
@@ -4998,6 +4999,26 @@ export function createAdminRouter(): Router {
       }
     }
   );
+
+  // «حذف كل سجل التغييرات»: wipes only the change log, nothing else.
+  router.post('/api/admin/database/change-logs/clear', requireAdminOrStaff(), async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!assertPlatformOwnerAdmin(req, res)) return;
+    const confirmHeader = String(req.headers['x-confirm-delete'] || '').toLowerCase() === 'true';
+    const confirmBody = (req.body as { confirm?: unknown } | undefined)?.confirm === true;
+    if (!confirmHeader && !confirmBody) {
+      return res.status(400).json({ success: false, error: 'يتطلب الحذف تأكيداً صريحاً من المدير.' });
+    }
+    try {
+      const removed = await clearChangeLogsFromStore();
+      // One line remains so it is clear who emptied the log and when.
+      await appendDbAuditLog(req, 'حذف كل سجل التغييرات', `تم حذف ${removed} سجل من سجل التغييرات`, 'system');
+      return res.json({ success: true, removed });
+    } catch (err: unknown) {
+      console.error('[POST /api/admin/database/change-logs/clear] Error:', formatStoreError(err));
+      return res.status(500).json({ success: false, error: 'تعذر حذف سجل التغييرات' });
+    }
+  });
 
   router.delete(
     '/api/admin/database/tables/:table/rows/:id',

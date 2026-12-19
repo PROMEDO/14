@@ -32,6 +32,7 @@ import {
   type AdminDbTableName,
   type AdminDbTableRowItem,
   type UnusedSiteImageItem,
+  clearAdminChangeLogsApi,
   deleteAdminDatabaseTableRowApi,
   deleteAllUnusedSiteImagesApi,
   deleteUnusedSiteImageApi,
@@ -256,6 +257,28 @@ export const AdminDatabaseSection: React.FC<AdminDatabaseSectionProps> = ({
   };
 
   const requiresTypedDeleteConfirm = selectedTable === 'accounts' || selectedTable === 'restaurants';
+
+  // «حذف كل سجل التغييرات»
+  const [clearLogsOpen, setClearLogsOpen] = useState(false);
+  const [clearLogsText, setClearLogsText] = useState('');
+  const [clearLogsBusy, setClearLogsBusy] = useState(false);
+  const handleClearAllLogs = async () => {
+    if (clearLogsText.trim() !== 'حذف') return;
+    setClearLogsBusy(true);
+    try {
+      const res = await clearAdminChangeLogsApi();
+      showToast(`تم حذف ${Number(res.removed || 0).toLocaleString('en-US')} سجل من سجل التغييرات.`);
+      setClearLogsOpen(false);
+      setClearLogsText('');
+      setPage(1);
+      await loadTableRows(selectedTable, 1, appliedSearch);
+      void loadOverview(true);
+    } catch (err: unknown) {
+      showToast(err instanceof Error ? err.message : 'تعذر حذف سجل التغييرات');
+    } finally {
+      setClearLogsBusy(false);
+    }
+  };
 
   const handleConfirmDelete = async () => {
     if (!deletingRow) return;
@@ -780,6 +803,20 @@ export const AdminDatabaseSection: React.FC<AdminDatabaseSectionProps> = ({
                 سجلات {DB_TABLES_META.find((t) => t.id === selectedTable)?.label} ({totalRows}) — المصدر:{' '}
                 {rowsSource === 'database' ? 'MySQL' : 'الذاكرة المؤقتة'}
               </span>
+              {selectedTable === 'change_logs' && totalRows > 0 && (
+                <button
+                  type="button"
+                  className="btn s d"
+                  onClick={() => {
+                    setClearLogsText('');
+                    setClearLogsOpen(true);
+                  }}
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                >
+                  <Trash2 size={14} />
+                  <span>حذف كل سجل التغييرات</span>
+                </button>
+              )}
             </div>
             <div className="mp-framed-box" style={{ overflowX: 'auto' }}>
               {loadingRows ? (
@@ -1311,6 +1348,57 @@ export const AdminDatabaseSection: React.FC<AdminDatabaseSectionProps> = ({
                   disabled={deletingBusy || (requiresTypedDeleteConfirm && deleteConfirmText.trim() !== 'حذف')}
                 >
                   {deletingBusy ? 'جارٍ الحذف...' : 'تأكيد الحذف النهائي'}
+                </button>
+              </div>
+            </motion.div>
+          </div>,
+          document.body
+        )}
+
+      {clearLogsOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="mp-act-backdrop" onClick={() => !clearLogsBusy && setClearLogsOpen(false)}>
+            <motion.div
+              className="mp-modal-card"
+              onClick={(e) => e.stopPropagation()}
+              dir="rtl"
+              role="dialog"
+              aria-modal="true"
+              style={{ maxWidth: '440px', width: '94%', padding: '20px' }}
+              {...dashModalMotion(prefersReducedMotion)}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#ef4444', fontWeight: 800, marginBottom: '10px' }}>
+                <ShieldAlert size={18} />
+                <span>حذف كل سجل التغييرات</span>
+              </div>
+              <p style={{ fontSize: '13px', lineHeight: 1.7, marginBottom: '12px' }}>
+                راح ينحذف <strong>{totalRows.toLocaleString('en-US')}</strong> سجل من سجل التغييرات مرة وحدة. المنيوات والطلبات والحسابات
+                والإعدادات ما تتأثر، بس تاريخ «منو عدّل شنو» يروح وما يرجع.
+              </p>
+              <div style={{ marginBottom: '12px' }}>
+                <label style={{ display: 'block', fontSize: '12px', fontWeight: 700, marginBottom: '4px' }}>
+                  اكتب كلمة &quot;حذف&quot; للتأكيد:
+                </label>
+                <input
+                  type="text"
+                  className="inp"
+                  value={clearLogsText}
+                  onChange={(e) => setClearLogsText(e.target.value)}
+                  placeholder="حذف"
+                />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                <button type="button" className="btn s" onClick={() => setClearLogsOpen(false)} disabled={clearLogsBusy}>
+                  إلغاء
+                </button>
+                <button
+                  type="button"
+                  className="btn s d"
+                  onClick={handleClearAllLogs}
+                  disabled={clearLogsBusy || clearLogsText.trim() !== 'حذف'}
+                >
+                  {clearLogsBusy ? 'جارٍ الحذف...' : 'حذف الكل نهائياً'}
                 </button>
               </div>
             </motion.div>

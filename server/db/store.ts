@@ -863,6 +863,19 @@ export async function deleteRecordPhysicallyFromStore(key: string): Promise<Stor
 }
 
 /** One page of orders from the database itself; null when the active store can't do it (then use memory). */
+/** Remove the whole change log (database rows and memory copy). Other data is not touched. */
+export async function clearChangeLogsFromStore(): Promise<number> {
+  ensureInitialized();
+  if (typeof activeAdapter.clearChangeLogs === 'function') return activeAdapter.clearChangeLogs();
+  const keys = Object.keys(memoryStore).filter((k) => k.startsWith('logs/'));
+  for (const k of keys) delete memoryStore[k];
+  if (keys.length > 0) {
+    markStoreMutated();
+    bumpAndEmitCacheChanges(keys);
+  }
+  return keys.length;
+}
+
 export async function readOrdersPageFromStore(
   rids: string[],
   offset: number,

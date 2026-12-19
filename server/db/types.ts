@@ -105,6 +105,8 @@ export interface DatabaseAdapter {
     limit: number,
     status?: string
   ): Promise<{ entries: Array<[string, Record<string, unknown>]>; total: number } | null>;
+  /** Delete every change-log row at once; returns how many rows were removed. */
+  clearChangeLogs?(): Promise<number>;
   setInternalItem(key: string, value: unknown): Promise<void>;
   setInternalItemSilent?(key: string, value: unknown): Promise<void>;
   deleteInternalItem(key: string): Promise<void>;

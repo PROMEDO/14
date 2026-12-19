@@ -1294,6 +1294,21 @@ export async function deleteAdminDatabaseTableRowApi(
   return parseApiJson(res);
 }
 
+/** Deletes the whole change log at once (platform owner only). */
+export async function clearAdminChangeLogsApi(): Promise<{ success: boolean; removed: number }> {
+  const res = await fetch('/api/admin/database/change-logs/clear', {
+    method: 'POST',
+    headers: getAuthHeaders({
+      'Content-Type': 'application/json',
+      'x-confirm-delete': 'true',
+    }),
+    credentials: 'include',
+    cache: 'no-store',
+    body: JSON.stringify({ confirm: true }),
+  });
+  return parseApiJson(res);
+}
+
 export interface UnusedSiteImageItem {
   id: string;
   source: 'uploads' | 'aistudio' | 'db_media';
