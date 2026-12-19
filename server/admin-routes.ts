@@ -22,6 +22,7 @@ import {
   upsertRecordInStore,
   clearChangeLogsFromStore,
 } from './db/store.ts';
+import { runDbCleanup } from './db-cleanup.ts';
 import { deleteMediaFile } from './media-storage.ts';
 import {
   checkMysqlWriteReady,
@@ -4999,6 +5000,37 @@ export function createAdminRouter(): Router {
       }
     }
   );
+
+  // «تنظيف قاعدة البيانات»: preview (GET) and run (POST) — only useless leftovers, see server/db-cleanup.ts.
+  router.get('/api/admin/database/cleanup', requireAdminOrStaff(), async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!assertPlatformOwnerAdmin(req, res)) return;
+    const result = await runDbCleanup(false);
+    return res.status(result.ok ? 200 : 503).json({ success: result.ok, ...result });
+  });
+  router.post('/api/admin/database/cleanup', requireAdminOrStaff(), async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!assertPlatformOwnerAdmin(req, res)) return;
+    const confirmHeader = String(req.headers['x-confirm-delete'] || '').toLowerCase() === 'true';
+    const confirmBody = (req.body as { confirm?: unknown } | undefined)?.confirm === true;
+    if (!confirmHeader && !confirmBody) {
+      return res.status(400).json({ success: false, error: 'يتطلب التنظيف تأكيداً صريحاً من المدير.' });
+    }
+    try {
+      const result = await runDbCleanup(true);
+      if (!result.ok) return res.status(503).json({ success: false, ...result });
+      await appendDbAuditLog(
+        req,
+        'تنظيف قاعدة البيانات',
+        `تم حذف ${result.removed || 0} سجل غير مستخدم` + (result.failed ? ` (تعذر ${result.failed})` : ''),
+        'system'
+      );
+      return res.json({ success: true, ...result });
+    } catch (err: unknown) {
+      console.error('[POST /api/admin/database/cleanup] Error:', formatStoreError(err));
+      return res.status(500).json({ success: false, error: 'تعذر تنظيف قاعدة البيانات' });
+    }
+  });
 
   // «حذف كل سجل التغييرات»: wipes only the change log, nothing else.
   router.post('/api/admin/database/change-logs/clear', requireAdminOrStaff(), async (req: Request, res: Response) => {

@@ -21,6 +21,7 @@ import {
   RefreshCw,
   Search,
   Server,
+  Sparkles,
   ShieldAlert,
   Table2,
   Trash2,
@@ -33,6 +34,9 @@ import {
   type AdminDbTableRowItem,
   type UnusedSiteImageItem,
   clearAdminChangeLogsApi,
+  previewDbCleanupApi,
+  runDbCleanupApi,
+  type DbCleanupResponse,
   deleteAdminDatabaseTableRowApi,
   deleteAllUnusedSiteImagesApi,
   deleteUnusedSiteImageApi,
@@ -258,6 +262,42 @@ export const AdminDatabaseSection: React.FC<AdminDatabaseSectionProps> = ({
 
   const requiresTypedDeleteConfirm = selectedTable === 'accounts' || selectedTable === 'restaurants';
 
+  // «تنظيف قاعدة البيانات»
+  const [cleanupOpen, setCleanupOpen] = useState(false);
+  const [cleanupBusy, setCleanupBusy] = useState(false);
+  const [cleanupPreview, setCleanupPreview] = useState<DbCleanupResponse | null>(null);
+  const [cleanupDone, setCleanupDone] = useState<DbCleanupResponse | null>(null);
+  const [cleanupError, setCleanupError] = useState('');
+  const openCleanup = async () => {
+    setCleanupOpen(true);
+    setCleanupPreview(null);
+    setCleanupDone(null);
+    setCleanupError('');
+    setCleanupBusy(true);
+    try {
+      setCleanupPreview(await previewDbCleanupApi());
+    } catch (err: unknown) {
+      setCleanupError(err instanceof Error ? err.message : 'تعذر فحص قاعدة البيانات');
+    } finally {
+      setCleanupBusy(false);
+    }
+  };
+  const handleRunCleanup = async () => {
+    setCleanupBusy(true);
+    setCleanupError('');
+    try {
+      const res = await runDbCleanupApi();
+      setCleanupDone(res);
+      showToast(`تم تنظيف ${Number(res.removed || 0).toLocaleString('en-US')} سجل غير مستخدم.`);
+      void loadOverview(true);
+      if (subView === 'editor') void loadTableRows(selectedTable, page, appliedSearch);
+    } catch (err: unknown) {
+      setCleanupError(err instanceof Error ? err.message : 'تعذر تنظيف قاعدة البيانات');
+    } finally {
+      setCleanupBusy(false);
+    }
+  };
+
   // «حذف كل سجل التغييرات»
   const [clearLogsOpen, setClearLogsOpen] = useState(false);
   const [clearLogsText, setClearLogsText] = useState('');
@@ -456,6 +496,16 @@ export const AdminDatabaseSection: React.FC<AdminDatabaseSectionProps> = ({
           >
             {reconnecting ? <Loader2 size={14} className="animate-spin" /> : <Server size={14} />}
             <span>{reconnecting ? 'جارٍ الفحص والمزامنة...' : 'فحص وإعادة ربط MySQL'}</span>
+          </button>
+          <button
+            type="button"
+            className="btn s"
+            onClick={() => void openCleanup()}
+            disabled={cleanupBusy}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+          >
+            <Sparkles size={14} />
+            <span>تنظيف قاعدة البيانات</span>
           </button>
         </div>
       </div>
@@ -1349,6 +1399,80 @@ export const AdminDatabaseSection: React.FC<AdminDatabaseSectionProps> = ({
                 >
                   {deletingBusy ? 'جارٍ الحذف...' : 'تأكيد الحذف النهائي'}
                 </button>
+              </div>
+            </motion.div>
+          </div>,
+          document.body
+        )}
+
+      {cleanupOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div className="mp-act-backdrop" onClick={() => !cleanupBusy && setCleanupOpen(false)}>
+            <motion.div
+              className="mp-modal-card"
+              onClick={(e) => e.stopPropagation()}
+              dir="rtl"
+              role="dialog"
+              aria-modal="true"
+              style={{ maxWidth: '480px', width: '94%', padding: '20px' }}
+              {...dashModalMotion(prefersReducedMotion)}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 800, marginBottom: '10px' }}>
+                <Sparkles size={18} />
+                <span>تنظيف قاعدة البيانات</span>
+              </div>
+              <p style={{ fontSize: '12.5px', lineHeight: 1.7, marginBottom: '12px', opacity: 0.85 }}>
+                يحذف بس البقايا اللي ما إلها فائدة: جلسات دخول منتهية، بقايا تيليجرام قديمة، وبيانات مطاعم انحذفت نهائياً. المطاعم
+                والحسابات والإعدادات والصور وسجل التغييرات ما تنلمس.
+              </p>
+
+              {cleanupBusy && !cleanupPreview && !cleanupDone && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 0' }}>
+                  <Loader2 size={16} className="animate-spin" />
+                  <span>جارٍ فحص قاعدة البيانات...</span>
+                </div>
+              )}
+
+              {cleanupError && (
+                <div style={{ color: '#ef4444', fontWeight: 700, fontSize: 13, marginBottom: 10 }}>{cleanupError}</div>
+              )}
+
+              {cleanupPreview && !cleanupDone && (
+                cleanupPreview.total === 0 ? (
+                  <div style={{ fontWeight: 700, padding: '8px 0' }}>قاعدة البيانات نظيفة، ما أكو شي يحتاج حذف ✅</div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 12 }}>
+                    {cleanupPreview.groups.map((g) => (
+                      <div key={g.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
+                        <span>{g.label}</span>
+                        <strong>{g.count.toLocaleString('en-US')}</strong>
+                      </div>
+                    ))}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5, fontWeight: 800, borderTop: '1px solid var(--line, rgba(0,0,0,.1))', paddingTop: 6 }}>
+                      <span>المجموع</span>
+                      <span>{cleanupPreview.total.toLocaleString('en-US')}</span>
+                    </div>
+                  </div>
+                )
+              )}
+
+              {cleanupDone && (
+                <div style={{ fontWeight: 700, padding: '8px 0', lineHeight: 1.7 }}>
+                  تم حذف {Number(cleanupDone.removed || 0).toLocaleString('en-US')} سجل غير مستخدم ✅
+                  {cleanupDone.failed ? <div style={{ color: '#ef4444' }}>تعذر حذف {cleanupDone.failed}</div> : null}
+                </div>
+              )}
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                <button type="button" className="btn s" onClick={() => setCleanupOpen(false)} disabled={cleanupBusy}>
+                  {cleanupDone || cleanupPreview?.total === 0 ? 'إغلاق' : 'إلغاء'}
+                </button>
+                {cleanupPreview && cleanupPreview.total > 0 && !cleanupDone && (
+                  <button type="button" className="btn s p" onClick={() => void handleRunCleanup()} disabled={cleanupBusy}>
+                    {cleanupBusy ? 'جارٍ التنظيف...' : 'نظّف الآن'}
+                  </button>
+                )}
               </div>
             </motion.div>
           </div>,

@@ -1294,6 +1294,42 @@ export async function deleteAdminDatabaseTableRowApi(
   return parseApiJson(res);
 }
 
+export interface DbCleanupGroup {
+  id: string;
+  label: string;
+  count: number;
+}
+export interface DbCleanupResponse {
+  success: boolean;
+  error?: string;
+  groups: DbCleanupGroup[];
+  total: number;
+  removed?: number;
+  failed?: number;
+}
+
+/** What «تنظيف قاعدة البيانات» would remove (nothing is deleted). */
+export async function previewDbCleanupApi(): Promise<DbCleanupResponse> {
+  const res = await fetch('/api/admin/database/cleanup', {
+    headers: getAuthHeaders(),
+    credentials: 'include',
+    cache: 'no-store',
+  });
+  return parseApiJson(res);
+}
+
+/** Runs the cleanup: only expired / orphaned leftovers are removed. */
+export async function runDbCleanupApi(): Promise<DbCleanupResponse> {
+  const res = await fetch('/api/admin/database/cleanup', {
+    method: 'POST',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json', 'x-confirm-delete': 'true' }),
+    credentials: 'include',
+    cache: 'no-store',
+    body: JSON.stringify({ confirm: true }),
+  });
+  return parseApiJson(res);
+}
+
 /** Deletes the whole change log at once (platform owner only). */
 export async function clearAdminChangeLogsApi(): Promise<{ success: boolean; removed: number }> {
   const res = await fetch('/api/admin/database/change-logs/clear', {
