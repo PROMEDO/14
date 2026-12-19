@@ -36163,3 +36163,40 @@ html[data-theme="dark"] .mp-dbs-alert { color: #fbbf24; }
 }
 .mp-dbs-bars { position: relative; }
 .mp-dbs-bars-ok { position: absolute; inset: 0; display: grid; place-items: center; font-size: 13px; font-weight: 800; color: var(--muted); direction: rtl; }
+
+/* ── «عرض خاص»: offer items pinned at the top of the menu ── */
+.pm-offer-pins { margin-bottom: 20px; }
+.pm-offer-pins-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.pm-offer-pin {
+  position: relative; display: flex; gap: 12px; padding: 12px; border-radius: 18px; cursor: pointer; overflow: hidden;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(239, 68, 68, 0.08)), var(--pm-card, var(--pm-bg, #fff));
+  border: 1.5px solid rgba(245, 158, 11, 0.55); color: var(--pm-ink, inherit);
+  box-shadow: 0 8px 22px -14px rgba(245, 158, 11, 0.7);
+}
+.pm-offer-pin-ribbon {
+  position: absolute; top: 12px; left: -30px; transform: rotate(-45deg); width: 120px; text-align: center; z-index: 2;
+  background: linear-gradient(90deg, #ef4444, #f59e0b); color: #fff; font-size: 11px; font-weight: 900; padding: 3px 0;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+.pm-offer-pin-media { position: relative; width: 96px; height: 96px; flex-shrink: 0; border-radius: 14px; overflow: hidden; }
+.pm-offer-pin-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pm-offer-pin-gift {
+  position: absolute; bottom: 4px; right: 4px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  background: #fff; font-size: 15px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18); animation: pm-offer-bounce 1.8s ease-in-out infinite;
+}
+@keyframes pm-offer-bounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+.pm-offer-pin-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; padding-inline-end: 18px; }
+.pm-offer-pin-body h3 { margin: 0; font-size: 15px; font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pm-offer-pin-line {
+  margin: 0; align-self: flex-start; font-size: 12.5px; font-weight: 800; line-height: 1.45; padding: 3px 9px; border-radius: 9px;
+  background: rgba(239, 68, 68, 0.1); color: #dc2626;
+}
+.pm-offer-pin-earned { margin: 0; font-size: 12px; font-weight: 800; color: #059669; }
+.pm-offer-pin-foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 6px 8px; flex-wrap: wrap; }
+.pm-offer-pin-foot b { font-size: 13.5px; font-weight: 900; white-space: nowrap; }
+.pm-offer-pin-add {
+  border: 0; border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 12.5px; font-weight: 900; cursor: pointer;
+  background: linear-gradient(90deg, #ef4444, #f59e0b); color: #fff; white-space: nowrap;
+}
+[data-menu-mode="dark"] .pm-offer-pin-line, .pm-dark .pm-offer-pin-line { color: #fca5a5; }
+@media (prefers-reduced-motion: reduce) { .pm-offer-pin-gift { animation: none; } }

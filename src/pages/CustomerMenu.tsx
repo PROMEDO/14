@@ -2012,23 +2012,6 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
     });
 
     let visibleCats = rawCats.filter((c) => !evalMap.get(c.id)?.hidden);
-    // «اطلب واحصل على هدية»: the categories of offer items come first in the menu.
-    const liveGiftOffers = getLiveBuyGetOffers(addons.buyGetGift, nowMs);
-    const giftBuyIds = new Set(liveGiftOffers.flatMap((o) => offerBuyIds(o)));
-    if (liveGiftOffers.length > 0) {
-      const giftCatIds = new Set([
-        ...liveGiftOffers.map((o) => o.buyCatId).filter(Boolean) as string[],
-        ...getCollection<MenuItem>('items')
-          .filter((i) => i.rid === restaurantId && giftBuyIds.has(String(i.id)))
-          .map((i) => i.cat),
-      ]);
-      if (giftCatIds.size > 0) {
-        visibleCats = [
-          ...visibleCats.filter((c) => giftCatIds.has(c.id)),
-          ...visibleCats.filter((c) => !giftCatIds.has(c.id)),
-        ];
-      }
-    }
     return {
       rawCatById: catById,
       categoryEvalMap: evalMap,
@@ -2061,16 +2044,6 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
       return !evalRes.hidden;
     });
 
-    // «اطلب واحصل على هدية»: offer items come first (their category is moved to the top above).
-    const giftBuyIds = new Set(getLiveBuyGetOffers(addons.buyGetGift, nowMs).flatMap((o) => offerBuyIds(o)));
-    if (giftBuyIds.size > 0) {
-      const first = visibleItems.filter((i) => giftBuyIds.has(String(i.id)));
-      if (first.length > 0) {
-        const rest = visibleItems.filter((i) => !giftBuyIds.has(String(i.id)));
-        visibleItems.length = 0;
-        visibleItems.push(...first, ...rest);
-      }
-    }
     const byCat = new Map<string, MenuItem[]>();
     for (let i = 0; i < visibleItems.length; i++) {
       const it = visibleItems[i];
@@ -2478,9 +2451,21 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
         if (typeof o.startHour === 'number' && typeof o.endHour === 'number' && o.startHour !== o.endHour)
           sched.push(`${hr(o.startHour)} - ${hr(o.endHour)}`);
         const earned = buyGetGiftLines.filter((x) => x.offerId === o.id).reduce((t, x) => t + x.qty, 0);
+        const NUM = ['', 'واحد', 'اثنين', 'ثلاثة', 'أربعة', 'خمسة', 'ستة', 'سبعة', 'ثمانية', 'تسعة', 'عشرة'];
+        const ORD = ['', 'الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس', 'السابع', 'الثامن', 'التاسع', 'العاشر', 'الحادي عشر'];
+        const nWord = NUM[n] || String(n);
+        const offerLine =
+          same && g === 1 && ORD[n + 1]
+            ? `اطلب ${nWord} واحصل على ${ORD[n + 1]} مجاناً`
+            : same
+            ? `اطلب ${nWord} واحصل على ${g} مجاناً`
+            : `اطلب ${nWord} واحصل على ${g > 1 ? `${g} × ` : ''}${[giftLabel, giftSize].filter(Boolean).join(' ')} مجاناً`;
         return {
           id: o.id,
-          short: same ? `\u2066${n}+${g}\u2069 مجاناً` : 'هدية مجانية',
+          short: 'عرض خاص',
+          shortLine: same && g === 1 && ORD[n + 1] ? `${ORD[n + 1]} مجاناً` : 'هدية مجانية',
+          offerLine,
+          pinItemIds: (bIds.length ? bIds : allItems.filter((it) => String(it.cat) === String(o.buyCatId)).map((it) => String(it.id))).slice(0, 6),
           title: describeBuyGetOffer({ ...o, giftSize }, nameOf, catNameOf),
           buyText: `${n} × ${[buyLabel, o.buySize].filter(Boolean).join(' ')}`,
           giftText: `${g > 1 ? `${g} × ` : ''}${[giftLabel, giftSize].filter(Boolean).join(' ')}`,
@@ -5658,6 +5643,69 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
             )}
           </div>
         )}
+
+        {/* «اطلب X وخذ هدية»: only the offer items are pinned at the top, each with a ribbon and the offer sentence. */}
+        {(() => {
+          const seen = new Set<string>();
+          const pinned: Array<{ it: MenuItem; line: string; offerId: string; earned: number }> = [];
+          for (const t of giftOfferTickets) {
+            for (const id of t.pinItemIds) {
+              if (seen.has(id)) continue;
+              const it = allItems.find((x) => String(x.id) === id);
+              if (!it) continue;
+              seen.add(id);
+              pinned.push({ it, line: t.offerLine, offerId: t.id, earned: t.earned });
+            }
+          }
+          if (pinned.length === 0) return null;
+          return (
+            <section className="pm-offer-pins" aria-label="عروض خاصة" style={{ marginTop: isTheme6 ? '6px' : '14px' }}>
+              <div className="pm-sec-title">
+                <h2>🎁 عروض خاصة</h2>
+              </div>
+              <div className="pm-offer-pins-list">
+                {pinned.map(({ it, line, offerId, earned }) => {
+                  const priceInfo = getPriceDisplay(it, currency, activeMenuDiscount, resolvedPlan.perms.itemDiscounts);
+                  const qty = getItemCartQty(it.id);
+                  return (
+                    <article key={`${offerId}_${it.id}`} className="pm-offer-pin" onClick={() => openProductModal(it)}>
+                      <span className="pm-offer-pin-ribbon">عرض خاص</span>
+                      <div className="pm-offer-pin-media">
+                        <img
+                          src={it.img || getNoImagePlaceholderUrl(isLightMenu)}
+                          alt={it.n}
+                          loading="lazy"
+                          decoding="async"
+                          referrerPolicy="no-referrer"
+                          onError={(e) => applyItemPlaceholderOnError(e, isLightMenu)}
+                        />
+                        <span className="pm-offer-pin-gift" aria-hidden="true">🎁</span>
+                      </div>
+                      <div className="pm-offer-pin-body">
+                        <h3>{it.n}</h3>
+                        <p className="pm-offer-pin-line">{line}</p>
+                        {earned > 0 && <p className="pm-offer-pin-earned">حصلت على {earned} هدية ✓</p>}
+                        <div className="pm-offer-pin-foot">
+                          <b className="tabular-nums">{priceInfo.main}</b>
+                          <button
+                            type="button"
+                            className="pm-offer-pin-add"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openProductModal(it);
+                            }}
+                          >
+                            {qty > 0 ? `بالسلة ${qty}` : 'اطلب الآن'}
+                          </button>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })()}
 
         {/* Categories & Menu Items */}
         <div style={{ marginTop: isTheme6 ? '6px' : '14px' }}>

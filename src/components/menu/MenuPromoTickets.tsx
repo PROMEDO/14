@@ -46,6 +46,10 @@ export interface MenuGiftOfferTicketInput {
   buyItemId: string;
   scheduleText?: string;
   earned?: number;
+  /** Plain sentence, e.g. «اطلب اثنين واحصل على الثالث مجاناً». */
+  offerLine?: string;
+  /** Short text for the small card, e.g. «2+1 مجاناً». */
+  shortLine?: string;
 }
 
 export interface BuildMenuPromoTicketsInput {
@@ -107,11 +111,11 @@ export function buildMenuPromoTickets({
     tickets.push({
       id: `promo-gift-${g.id}`,
       kind: 'gift',
-      eyebrow: g.buyText,
+      eyebrow: g.shortLine || g.buyText,
+      modalTitle: g.offerLine || g.title,
       title: g.short,
       footer: g.earned && g.earned > 0 ? `حصلت على ${g.earned} هدية ✓` : g.scheduleText || 'تنضاف للسلة تلقائياً',
       isUnlocked: Boolean(g.earned && g.earned > 0),
-      modalTitle: g.title,
       giftBuyText: g.buyText,
       giftGetText: g.giftText,
       giftImg: g.img,
