@@ -1224,6 +1224,42 @@ export async function fetchAdminDatabaseOverviewApi(): Promise<AdminDbOverviewRe
   return parseApiJson(res);
 }
 
+export interface DbLiveSample {
+  t: number;
+  reqPerMin: number;
+  errors5xx: number;
+  qPerMin: number;
+  avgQueryMs: number;
+  failed: number;
+  slow: number;
+  pingMs: number | null;
+  poolActive: number;
+  poolFree: number;
+  poolQueued: number;
+  poolLimit: number;
+  heapMb: number;
+  rssMb: number;
+  loopLagMs: number;
+}
+export interface DbLiveResponse {
+  success: boolean;
+  sampleMs: number;
+  uptimeSec: number;
+  pid: number;
+  node: string;
+  samples: DbLiveSample[];
+}
+
+/** Last 10 minutes of live samples (one every 5 s), kept in server memory. */
+export async function fetchAdminDatabaseLiveApi(): Promise<DbLiveResponse> {
+  const res = await fetch('/api/admin/database/live', {
+    headers: getAuthHeaders(),
+    credentials: 'include',
+    cache: 'no-store',
+  });
+  return parseApiJson(res);
+}
+
 export async function reconnectAdminDatabaseApi(): Promise<{
   success: boolean;
   checkResult: Record<string, unknown>;

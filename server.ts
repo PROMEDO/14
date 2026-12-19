@@ -106,6 +106,7 @@ import {
   PRIMARY_PLATFORM_OWNER_TITLE,
 } from './server/owner-bootstrap.ts';
 import { createAdminRouter, removeRememberedDeletedUploads } from './server/admin-routes.ts';
+import { noteHttpRequest, startLiveMetrics } from './server/live-metrics.ts';
 import { createDevAgentRouter } from './server/dev-agent.ts';
 import { createAccountSelfRouter } from './server/account-self.ts';
 import { getGoogleClientId, verifyGoogleIdToken } from './server/google-auth.ts';
@@ -195,6 +196,14 @@ for (const envCandidate of [
 }
 
 const app = express();
+// Live status charts: count finished requests (the charts' own polling is left out).
+app.use((req, res, next) => {
+  if (!req.path.startsWith('/api/admin/database/live')) {
+    res.on('finish', () => noteHttpRequest(res.statusCode));
+  }
+  next();
+});
+startLiveMetrics();
 const rawPort = String(process.env.PORT || '3000').trim();
 const PORT: number | string = /^\d+$/.test(rawPort) ? Number(rawPort) : rawPort;
 const isProduction = process.env.NODE_ENV === 'production' || __filename.endsWith('.js');

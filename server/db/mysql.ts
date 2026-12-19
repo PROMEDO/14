@@ -3569,3 +3569,36 @@ export async function deleteAdminDatabaseTableRow(
   return { ok: true, deleted: res.deleted, source: res.source };
 }
 
+
+/** Running totals for the live status charts (cheap: no queries). */
+export function getMysqlLiveCounters(): {
+  connected: boolean;
+  totalQueries: number;
+  failedQueries: number;
+  slowQueries: number;
+  totalQueryMs: number;
+  pool: ReturnType<typeof getPoolInternalStats>;
+  lastErrorAt: number;
+} {
+  return {
+    connected: Boolean(sharedPool && sharedConfig),
+    totalQueries: totalMysqlQueries,
+    failedQueries: failedMysqlQueries,
+    slowQueries: slowMysqlQueries,
+    totalQueryMs: totalMysqlQueryMs,
+    pool: getPoolInternalStats(),
+    lastErrorAt: recentMysqlErrors[0]?.at || 0,
+  };
+}
+
+/** One `SELECT 1` round trip in ms, or null when MySQL is not connected / fails. */
+export async function pingMysqlMs(): Promise<number | null> {
+  if (!sharedPool) return null;
+  const started = Date.now();
+  try {
+    await sharedPool.query('SELECT 1');
+    return Date.now() - started;
+  } catch {
+    return null;
+  }
+}

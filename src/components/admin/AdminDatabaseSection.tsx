@@ -47,13 +47,15 @@ import {
   updateAdminDatabaseTableRowApi,
 } from '../../utils/adminApi';
 import { dashModalMotion, dashSectionMotion } from '../../utils/dashboardMotion';
+import { DbStatusPanel } from './DbStatusPanel';
+import { DbBrowsePanel } from './DbBrowsePanel';
 
 interface AdminDatabaseSectionProps {
   pageTitle?: string;
   showToast: (msg: string) => void;
 }
 
-type DatabaseSubView = 'overview' | 'editor' | 'studio';
+type DatabaseSubView = 'overview' | 'editor' | 'studio' | 'browse';
 
 const DB_TABLES_META: Array<{ id: AdminDbTableName; label: string }> = [
   { id: 'restaurants', label: 'المتاجر والمطاعم' },
@@ -192,6 +194,10 @@ export const AdminDatabaseSection: React.FC<AdminDatabaseSectionProps> = ({
       void loadUnusedImages();
     }
   }, [subView, selectedTable, page, appliedSearch, loadTableRows, studioLoadedOnce, loadUnusedImages]);
+
+  const refreshOverviewSilently = useCallback(() => {
+    void loadOverview(true);
+  }, [loadOverview]);
 
   const handleReconnect = async () => {
     setReconnecting(true);
@@ -416,356 +422,93 @@ export const AdminDatabaseSection: React.FC<AdminDatabaseSectionProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-      {/* Sub-navigation bar: قاعدة البيانات | التعديل على قواعد البيانات | استوديو صور الموقع */}
-      <div
-        className="mp-db-subbar"
-        style={{
-          display: 'flex',
-          flexWrap: 'wrap',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '12px',
-        }}
-      >
-        <div
-          className="mp-seg-group"
-          role="tablist"
-          aria-label="أقسام قاعدة البيانات"
-          style={{
-            display: 'inline-flex',
-            flexWrap: 'wrap',
-            gap: '4px',
-          }}
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subView === 'overview'}
-            className={`mp-seg-btn${subView === 'overview' ? ' is-active' : ''}`}
-            style={{ justifyContent: 'center', gap: '6px' }}
-            onClick={() => setSubView('overview')}
-          >
-            <Activity size={14} />
-            <span>قاعدة البيانات</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subView === 'editor'}
-            className={`mp-seg-btn${subView === 'editor' ? ' is-active' : ''}`}
-            style={{ justifyContent: 'center', gap: '6px' }}
-            onClick={() => setSubView('editor')}
-          >
-            <Table2 size={14} />
-            <span>التعديل على قواعد البيانات</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subView === 'studio'}
-            className={`mp-seg-btn${subView === 'studio' ? ' is-active' : ''}`}
-            style={{ justifyContent: 'center', gap: '6px' }}
-            onClick={() => setSubView('studio')}
-          >
-            <Images size={14} />
-            <span>استوديو صور الموقع</span>
-          </button>
+      {/* Three sections: الحالة | التعديل | العرض */}
+      <div className="mp-db-subbar mp-dbx-nav">
+        <div className="mp-dbx-tabs" role="tablist" aria-label="أقسام قاعدة البيانات">
+          {(
+            [
+              ['overview', 'الحالة', Activity],
+              ['editor', 'التعديل', Table2],
+              ['browse', 'العرض', Eye],
+            ] as const
+          ).map(([id, label, Icon]) => {
+            const active = id === 'editor' ? subView === 'editor' || subView === 'studio' : subView === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                className={`mp-dbx-tab${active ? ' is-active' : ''}`}
+                onClick={() => setSubView(id === 'editor' && subView === 'studio' ? 'studio' : id)}
+              >
+                {active && <motion.span layoutId="mp-dbx-pill" className="mp-dbx-pill" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
+                <Icon size={15} />
+                <span>{label}</span>
+              </button>
+            );
+          })}
         </div>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className="btn s"
-            onClick={() => {
-              void loadOverview(false);
-              if (subView === 'editor') void loadTableRows(selectedTable, page, appliedSearch);
-              if (subView === 'studio') void loadUnusedImages();
-            }}
-            disabled={loadingOverview || reconnecting || loadingStudio}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-          >
-            <RefreshCw size={14} className={loadingOverview || loadingStudio ? 'animate-spin' : ''} />
-            <span>تحديث الحالة</span>
-          </button>
-          <button
-            type="button"
-            className="btn s p"
-            onClick={handleReconnect}
-            disabled={reconnecting}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-          >
-            {reconnecting ? <Loader2 size={14} className="animate-spin" /> : <Server size={14} />}
-            <span>{reconnecting ? 'جارٍ الفحص والمزامنة...' : 'فحص وإعادة ربط MySQL'}</span>
-          </button>
-          <button
-            type="button"
-            className="btn s"
-            onClick={() => void openCleanup()}
-            disabled={cleanupBusy}
-            style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
-          >
-            <Sparkles size={14} />
-            <span>تنظيف قاعدة البيانات</span>
-          </button>
-        </div>
+        {(subView === 'editor' || subView === 'studio') && (
+          <div className="mp-dbx-subtabs">
+            <div className="mp-seg" role="tablist" aria-label="نوع التعديل">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={subView === 'editor'}
+                className={`mp-seg-btn${subView === 'editor' ? ' is-active' : ''}`}
+                onClick={() => setSubView('editor')}
+              >
+                <Table2 size={14} />
+                <span>الجداول</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={subView === 'studio'}
+                className={`mp-seg-btn${subView === 'studio' ? ' is-active' : ''}`}
+                onClick={() => setSubView('studio')}
+              >
+                <Images size={14} />
+                <span>استوديو صور الموقع</span>
+              </button>
+            </div>
+            <button
+              type="button"
+              className="btn s"
+              onClick={() => {
+                if (subView === 'editor') void loadTableRows(selectedTable, page, appliedSearch);
+                if (subView === 'studio') void loadUnusedImages();
+              }}
+              disabled={loadingRows || loadingStudio}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+            >
+              <RefreshCw size={14} className={loadingRows || loadingStudio ? 'animate-spin' : ''} />
+              <span>تحديث</span>
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* ================================================================= */}
-      {/* SUB-VIEW 1: DATABASE HEALTH, POOL STATS & TABLE METRICS           */}
-      {/* ================================================================= */}
       {subView === 'overview' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-          {/* Connection Status Frame */}
-          <motion.div className="mp-framed-wrap" {...dashSectionMotion(prefersReducedMotion, 0, true)}>
-            <div className="mp-framed-title">
-              <span>حالة الاتصال بقاعدة البيانات</span>
-            </div>
-            <div className="mp-framed-box" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {loadingOverview && !overview ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 0', color: 'var(--muted)' }}>
-                  <Loader2 size={16} className="animate-spin" />
-                  <span>جارٍ قراءة مؤشرات قاعدة البيانات...</span>
-                </div>
-              ) : overview ? (
-                <>
-                  <div
-                    style={{
-                      display: 'flex',
-                      flexWrap: 'wrap',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '12px',
-                      padding: '12px 14px',
-                      borderRadius: '12px',
-                      border: `1px solid ${overview.connected ? 'rgba(16,185,129,0.3)' : 'rgba(239,68,68,0.35)'}`,
-                      background: overview.connected ? 'rgba(16,185,129,0.08)' : 'rgba(239,68,68,0.08)',
-                    }}
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      {overview.connected ? (
-                        <CheckCircle2 size={20} style={{ color: '#10b981', flexShrink: 0 }} />
-                      ) : (
-                        <XCircle size={20} style={{ color: '#ef4444', flexShrink: 0 }} />
-                      )}
-                      <div>
-                        <div style={{ fontWeight: 800, fontSize: '14px' }}>
-                          {overview.connected
-                            ? 'متصل بقاعدة بيانات MySQL الحية'
-                            : 'يعمل حالياً على الذاكرة الاحتياطية (MySQL غير متصل)'}
-                        </div>
-                        <div style={{ fontSize: '12px', color: 'var(--muted)', marginTop: '2px' }} dir="ltr">
-                          {overview.user || '—'}@{overview.host || '—'} / {overview.database || '—'} ({overview.strategy})
-                        </div>
-                      </div>
-                    </div>
-
-                    <span
-                      style={{
-                        padding: '4px 10px',
-                        borderRadius: '8px',
-                        fontSize: '12px',
-                        fontWeight: 700,
-                        color: pressureBadge.color,
-                        background: pressureBadge.bg,
-                      }}
-                    >
-                      {pressureBadge.text}
-                    </span>
-                  </div>
-
-                  {!overview.connected && (overview.lastMysqlError || overview.hostingerFixHint) && (
-                    <div
-                      style={{
-                        padding: '12px 14px',
-                        borderRadius: '10px',
-                        border: '1px solid rgba(245,158,11,0.35)',
-                        background: 'rgba(245,158,11,0.08)',
-                        fontSize: '12.5px',
-                        lineHeight: 1.7,
-                      }}
-                    >
-                      <div style={{ fontWeight: 800, display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '4px', color: '#d97706' }}>
-                        <AlertTriangle size={15} />
-                        <span>سبب عدم الاتصال بـ MySQL الخارجي:</span>
-                      </div>
-                      {overview.lastMysqlError && (
-                        <div dir="ltr" style={{ fontFamily: 'monospace', fontSize: '11.5px', opacity: 0.9, marginBottom: '6px' }}>
-                          {overview.lastMysqlError}
-                        </div>
-                      )}
-                      {overview.hostingerFixHint && (
-                        <div style={{ fontSize: '12px', color: 'var(--ink)' }}>
-                          {overview.hostingerFixHint}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </>
-              ) : null}
-            </div>
-          </motion.div>
-
-          {/* Pool & Load Metrics Frame */}
-          {overview && (
-            <motion.div className="mp-framed-wrap" {...dashSectionMotion(prefersReducedMotion, 1, true)}>
-              <div className="mp-framed-title">
-                <span>أداء مجمع الاتصالات وضغط الاستعلامات (Pool & Load)</span>
-              </div>
-              <div className="mp-framed-box">
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-                    gap: '10px',
-                  }}
-                >
-                  <div className="stat-card" style={{ padding: '12px', borderRadius: '10px', border: '1px solid var(--line)' }}>
-                    <div style={{ fontSize: '11.5px', color: 'var(--muted)' }}>الاستعلامات / الدقيقة</div>
-                    <div className="tabular-nums" style={{ fontSize: '20px', fontWeight: 800, marginTop: '4px' }}>
-                      {overview.metrics.queriesLastMinute}
-                    </div>
-                  </div>
-                  <div className="stat-card" style={{ padding: '12px', borderRadius: '10px', border: '1px solid var(--line)' }}>
-                    <div style={{ fontSize: '11.5px', color: 'var(--muted)' }}>متوسط زمن الاستعلام</div>
-                    <div className="tabular-nums" style={{ fontSize: '20px', fontWeight: 800, marginTop: '4px' }}>
-                      {overview.metrics.avgQueryMs} ms
-                    </div>
-                  </div>
-                  <div className="stat-card" style={{ padding: '12px', borderRadius: '10px', border: '1px solid var(--line)' }}>
-                    <div style={{ fontSize: '11.5px', color: 'var(--muted)' }}>الاتصالات النشطة / الحد</div>
-                    <div className="tabular-nums" style={{ fontSize: '20px', fontWeight: 800, marginTop: '4px' }}>
-                      {overview.pool.activeConnections} / {overview.pool.connectionLimit}
-                    </div>
-                  </div>
-                  <div className="stat-card" style={{ padding: '12px', borderRadius: '10px', border: '1px solid var(--line)' }}>
-                    <div style={{ fontSize: '11.5px', color: 'var(--muted)' }}>إجمالي الاستعلامات</div>
-                    <div className="tabular-nums" style={{ fontSize: '20px', fontWeight: 800, marginTop: '4px' }}>
-                      {overview.metrics.totalQueries}
-                    </div>
-                  </div>
-                  <div className="stat-card" style={{ padding: '12px', borderRadius: '10px', border: '1px solid var(--line)' }}>
-                    <div style={{ fontSize: '11.5px', color: 'var(--muted)' }}>استعلامات بطيئة / أخطاء</div>
-                    <div className="tabular-nums" style={{ fontSize: '20px', fontWeight: 800, marginTop: '4px' }}>
-                      {overview.metrics.slowQueries} / {overview.metrics.failedQueries}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </motion.div>
-          )}
-
-          {/* Tables Row Counts & Sizes Frame */}
-          {overview && (
-            <motion.div className="mp-framed-wrap" {...dashSectionMotion(prefersReducedMotion, 2, true)}>
-              <div className="mp-framed-title">
-                <span>الجداول، عدد السجلات، الأحجام والفهارس</span>
-              </div>
-              <div className="mp-framed-box" style={{ overflowX: 'auto' }}>
-                <table className="tbl" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-                  <thead>
-                    <tr style={{ borderBottom: '1px solid var(--line)', textAlign: 'right', color: 'var(--muted)' }}>
-                      <th style={{ padding: '10px 8px' }}>القسم</th>
-                      <th style={{ padding: '10px 8px' }}>اسم الجدول</th>
-                      <th style={{ padding: '10px 8px' }}>عدد السجلات</th>
-                      <th style={{ padding: '10px 8px' }}>حجم البيانات</th>
-                      <th style={{ padding: '10px 8px' }}>الفهارس</th>
-                      <th style={{ padding: '10px 8px' }}>إجراء</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {overview.tables.map((tbl) => (
-                      <tr key={tbl.tableName} style={{ borderBottom: '1px solid var(--line)' }}>
-                        <td style={{ padding: '10px 8px', fontWeight: 700 }}>{tbl.labelAr}</td>
-                        <td style={{ padding: '10px 8px', fontFamily: 'monospace', fontSize: '12px', color: 'var(--muted)' }} dir="ltr">
-                          {tbl.tableName}
-                        </td>
-                        <td className="tabular-nums" style={{ padding: '10px 8px', fontWeight: 800 }}>
-                          {tbl.rowCount}
-                        </td>
-                        <td className="tabular-nums" style={{ padding: '10px 8px' }}>
-                          {formatBytes(tbl.totalBytes)}
-                        </td>
-                        <td className="tabular-nums" style={{ padding: '10px 8px' }}>
-                          {tbl.indexCount}
-                        </td>
-                        <td style={{ padding: '10px 8px' }}>
-                          <button
-                            type="button"
-                            className="btn s"
-                            onClick={() => {
-                              setSelectedTable(tbl.tableName);
-                              setPage(1);
-                              setAppliedSearch('');
-                              setSearchInput('');
-                              setSubView('editor');
-                            }}
-                          >
-                            عرض وتعديل
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </motion.div>
-          )}
-
-          {/* Recent Errors Log Frame */}
-          {overview && (
-            <motion.div className="mp-framed-wrap" {...dashSectionMotion(prefersReducedMotion, 3, true)}>
-              <div className="mp-framed-title">
-                <span>أحدث أخطاء قاعدة البيانات والخادم</span>
-              </div>
-              <div className="mp-framed-box">
-                {overview.idleDrops && overview.idleDrops.count > 0 && (
-                  <div
-                    style={{
-                      fontSize: '12.5px',
-                      color: 'var(--muted)',
-                      padding: '8px 10px',
-                      marginBottom: '8px',
-                      borderRadius: '8px',
-                      border: '1px solid var(--line)',
-                    }}
-                  >
-                    ملاحظة: خادم قاعدة البيانات سكّر {overview.idleDrops.count} اتصال واكف بدون شغل منذ آخر تشغيل
-                    (آخرها {formatTs(overview.idleDrops.lastAt)}). هذا طبيعي ولا يأثر على الطلبات أو الحفظ.
-                  </div>
-                )}
-                {overview.recentErrors.length === 0 ? (
-                  <div style={{ fontSize: '13px', color: 'var(--muted)', padding: '6px 0' }}>
-                    لا توجد أخطاء مسجلة مؤخراً.
-                  </div>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    {overview.recentErrors.slice(0, 12).map((ev, idx) => (
-                      <div
-                        key={`${ev.at}_${idx}`}
-                        style={{
-                          padding: '8px 10px',
-                          borderRadius: '8px',
-                          border: '1px solid rgba(239,68,68,0.25)',
-                          background: 'rgba(239,68,68,0.05)',
-                          fontSize: '12px',
-                        }}
-                      >
-                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', marginBottom: '2px' }}>
-                          <strong style={{ color: '#ef4444' }}>{ev.context}</strong>
-                          <span style={{ color: 'var(--muted)' }}>{formatTs(ev.at)}</span>
-                        </div>
-                        <div dir="ltr" style={{ fontFamily: 'monospace', fontSize: '11.5px', wordBreak: 'break-word' }}>
-                          {ev.message}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </motion.div>
-          )}
-        </div>
+        <DbStatusPanel
+          overview={overview}
+          loadingOverview={loadingOverview}
+          reconnecting={reconnecting}
+          onRefreshOverview={refreshOverviewSilently}
+          onReconnect={() => void handleReconnect()}
+          onCleanup={() => void openCleanup()}
+          onOpenTable={(t) => {
+            setSelectedTable(t);
+            setPage(1);
+            setAppliedSearch('');
+            setSearchInput('');
+            setSubView('editor');
+          }}
+        />
       )}
+
+      {subView === 'browse' && <DbBrowsePanel overview={overview} showToast={showToast} />}
 
       {/* ================================================================= */}
       {/* SUB-VIEW 2: EDIT DATABASES (التعديل على قواعد البيانات)           */}

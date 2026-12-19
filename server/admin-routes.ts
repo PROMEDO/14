@@ -23,6 +23,7 @@ import {
   clearChangeLogsFromStore,
 } from './db/store.ts';
 import { runDbCleanup } from './db-cleanup.ts';
+import { getLiveMetrics } from './live-metrics.ts';
 import { deleteMediaFile } from './media-storage.ts';
 import {
   checkMysqlWriteReady,
@@ -4880,6 +4881,13 @@ export function createAdminRouter(): Router {
       console.error('[GET /api/admin/database/overview] Error:', formatStoreError(err));
       return res.status(500).json({ success: false, error: 'تعذر قراءة حالة قاعدة البيانات' });
     }
+  });
+
+  // Live samples for the «الحالة» charts (memory only, no database queries).
+  router.get('/api/admin/database/live', requireAdminOrStaff(), (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!assertPlatformOwnerAdmin(req, res)) return;
+    return res.json({ success: true, ...getLiveMetrics() });
   });
 
   router.post('/api/admin/database/reconnect', requireAdminOrStaff(), async (req: Request, res: Response) => {
