@@ -740,6 +740,33 @@ function useDashboardController({
     [allOrders]
   );
 
+  // Refresh all branches' orders while the branch switcher is open so its
+  // per-branch "new orders" badges are current (realtime only tracks the active rid).
+  useEffect(() => {
+    if (!branchModalOpen) return;
+    let stopped = false;
+    const refresh = () => {
+      if (stopped) return;
+      void fetchDashboardBootstrapFast({ rid, force: true, bypassTtl: true }).catch(() => undefined);
+    };
+    refresh();
+    const t = window.setInterval(refresh, 15_000);
+    return () => {
+      stopped = true;
+      window.clearInterval(t);
+    };
+  }, [branchModalOpen, rid]);
+
+  // New (pending) orders per branch rid — used by the branch switcher badges.
+  const newOrdersByRid = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const o of getCollection<Order>('orders')) {
+      if (!o || !o.rid) continue;
+      if (o.st === 'new' || o.status === 'pending') map[o.rid] = (map[o.rid] || 0) + 1;
+    }
+    return map;
+  }, [dbRev]);
+
   // MULTI-BRANCH & MULTI-MENU SSO ACTIONS
   const switchActiveBranch = async (
     targetRid: string,
@@ -4791,6 +4818,7 @@ function useDashboardController({
     loadingOlderOrders,
     loadOlderOrders,
     newOrdersCount,
+    newOrdersByRid,
     filteredCategories,
     filteredItems,
     filteredOrders,

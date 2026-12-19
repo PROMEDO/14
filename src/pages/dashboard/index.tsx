@@ -181,6 +181,7 @@ const DashboardShell: React.FC = () => {
     setIsItemEditorOpen,
     editingItemId,
     newOrdersCount,
+    newOrdersByRid,
     ajaxDialog,
     setAjaxDialog,
     pauseModalTarget,
@@ -866,6 +867,7 @@ const DashboardShell: React.FC = () => {
         activeRid={activeRid}
         mainRest={mainRest}
         branchesList={branchesList}
+        newOrdersByRid={newOrdersByRid}
         ownedMenus={ownedMenus}
         isStore={terms.isStore}
         onSelectBranch={(targetRid) => void switchActiveBranch(targetRid)}

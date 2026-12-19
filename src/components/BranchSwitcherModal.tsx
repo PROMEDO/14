@@ -7,7 +7,7 @@
 import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Check, ChevronLeft, GitBranch, X } from 'lucide-react';
+import { ChevronLeft, GitBranch, X } from 'lucide-react';
 import '../styles/branch-switcher.css';
 import { Restaurant } from '../types';
 import { OwnedMenuSummary } from '../utils/storage';
@@ -20,6 +20,7 @@ interface BranchSwitcherModalProps {
   activeRid: string;
   mainRest: Restaurant;
   branchesList: Restaurant[];
+  newOrdersByRid?: Record<string, number>;
   ownedMenus?: OwnedMenuSummary[];
   isStore: boolean;
   onSelectBranch: (targetRid: string) => void;
@@ -33,6 +34,7 @@ export const BranchSwitcherModal: React.FC<BranchSwitcherModalProps> = ({
   mainRest,
   activeRid,
   branchesList,
+  newOrdersByRid,
   onSelectBranch,
   onClose,
 }) => {
@@ -173,6 +175,7 @@ export const BranchSwitcherModal: React.FC<BranchSwitcherModalProps> = ({
                 const isActive = b.id === activeRid;
                 const branchLabel = getBranchTitle(b, isMain);
                 const initial = (branchLabel || '').replace(/^فرع\s+/, '').trim().charAt(0) || '؟';
+                const newCount = Math.max(0, Number(newOrdersByRid?.[b.id] || 0));
 
                 return (
                   <button
@@ -182,6 +185,7 @@ export const BranchSwitcherModal: React.FC<BranchSwitcherModalProps> = ({
                     aria-selected={isActive}
                     className={`mp-bsw-item${isActive ? ' is-active' : ''}`}
                     onClick={() => (isActive ? onClose() : onSelectBranch(b.id))}
+                    aria-label={newCount > 0 ? `${branchLabel} — ${newCount} طلبات جديدة` : undefined}
                   >
                     <span className="mp-bsw-avatar" aria-hidden="true">
                       {initial}
@@ -193,9 +197,21 @@ export const BranchSwitcherModal: React.FC<BranchSwitcherModalProps> = ({
                         {isActive ? ' · مفتوح الآن' : ''}
                       </span>
                     </span>
-                    <span className="mp-bsw-end" aria-hidden="true">
-                      {isActive ? <Check size={16} strokeWidth={3} /> : <ChevronLeft size={18} />}
-                    </span>
+                    {newOrdersByRid && (
+                      <span
+                        className={`mp-bsw-orders${newCount > 0 ? ' has-new' : ''}`}
+                        aria-hidden="true"
+                        title={newCount > 0 ? `${newCount} طلبات جديدة` : 'لا توجد طلبات جديدة'}
+                      >
+                        <span className="mp-bsw-orders-num">{newCount > 99 ? '99+' : newCount}</span>
+                        <span className="mp-bsw-orders-lbl">{newCount > 0 ? 'طلب جديد' : 'لا جديد'}</span>
+                      </span>
+                    )}
+                    {!isActive && (
+                      <span className="mp-bsw-end" aria-hidden="true">
+                        <ChevronLeft size={18} />
+                      </span>
+                    )}
                   </button>
                 );
               })}

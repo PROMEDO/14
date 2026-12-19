@@ -103,3 +103,43 @@
   color: #fff;
   background: var(--brand);
 }
+
+/* New-orders count per branch */
+.mp-bsw-orders {
+  flex-shrink: 0;
+  min-width: 52px;
+  padding: 5px 8px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  line-height: 1.1;
+  color: var(--muted);
+  background: var(--mp-glass-bg, rgba(255, 255, 255, 0.05));
+  border: 1px solid var(--mp-glass-border, rgba(255, 255, 255, 0.1));
+}
+.mp-bsw-orders-num {
+  font-size: 16px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+.mp-bsw-orders-lbl {
+  font-size: 10px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.mp-bsw-orders.has-new {
+  color: #fff;
+  background: #ef4444;
+  border-color: transparent;
+  box-shadow: 0 4px 14px rgba(239, 68, 68, 0.35);
+  animation: mp-bsw-orders-pulse 2s ease-in-out infinite;
+}
+@keyframes mp-bsw-orders-pulse {
+  0%, 100% { box-shadow: 0 4px 14px rgba(239, 68, 68, 0.35); }
+  50% { box-shadow: 0 0 0 5px rgba(239, 68, 68, 0.18); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mp-bsw-orders.has-new { animation: none; }
+}

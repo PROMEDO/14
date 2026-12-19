@@ -112,7 +112,7 @@ import { getBusinessTerms } from '../utils/terminology';
 import { getNoImageBgColor, getNoImagePlaceholderUrl } from '../utils/noImagePlaceholder';
 import { AppSelect } from '../components/AppSelect';
 import { SeasonalHeroRibbon, SeasonalMenuOverlay } from '../components/SeasonalMenuDecor';
-import { XmasGreetingBar, XmasLights, XmasSantaHat, XmasSnowOverlay } from '../components/XmasMenuDecor';
+import { XmasLights, XmasSantaHat, XmasSnowOverlay } from '../components/XmasMenuDecor';
 import { MenuPromoTickets, buildMenuPromoTickets } from '../components/menu/MenuPromoTickets';
 import { UnavailablePage } from '../components/UnavailablePage';
 
@@ -3787,7 +3787,6 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
               </div>
             </motion.section>
 
-            {isTotersXmas && <XmasGreetingBar />}
 
             {/* Horizontal Promo Ticket Cards + Detail Bottom Sheet */}
             <MenuPromoTickets
