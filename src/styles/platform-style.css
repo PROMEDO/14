@@ -36200,3 +36200,23 @@ html[data-theme="dark"] .mp-dbs-alert { color: #fbbf24; }
 }
 [data-menu-mode="dark"] .pm-offer-pin-line, .pm-dark .pm-offer-pin-line { color: #fca5a5; }
 @media (prefers-reduced-motion: reduce) { .pm-offer-pin-gift { animation: none; } }
+
+/* ── Sliding cover banner (CoverSlideTrack) ── */
+.pm-cover-track { position: absolute; inset: 0; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.pm-cover-track-rail { display: flex; width: 100%; height: 100%; will-change: transform; }
+.pm-cover-track-img {
+  flex: 0 0 100%; width: 100%; height: 100%; object-fit: cover; object-position: center; display: block;
+  -webkit-user-drag: none; pointer-events: none;
+}
+.pm-cover-track-img.is-single { position: absolute; inset: 0; }
+.pm-cover-track-dots {
+  position: absolute; bottom: 12px; inset-inline-end: 10px; z-index: 3; display: flex; align-items: center; gap: 4px;
+  height: 20px; padding: 0 8px; border-radius: 50px; background: rgba(255, 255, 255, 0.2);
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+}
+.pm-cover-track-dots.is-toters { bottom: 36px; inset-inline-end: 14px; z-index: 5; }
+.pm-cover-track-dot {
+  width: 8px; height: 8px; padding: 0; border: 0; border-radius: 10px; cursor: pointer;
+  background: rgba(255, 255, 255, 0.7); transition: all 0.3s;
+}
+.pm-cover-track-dot.is-active { width: 10px; height: 10px; background: #fff; }

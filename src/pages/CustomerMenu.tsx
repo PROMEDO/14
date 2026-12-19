@@ -5,6 +5,7 @@
 
 
 import { isPastSubscriptionEnd } from '../utils/subscription';
+import { CoverSlideTrack } from '../components/menu/CoverSlideTrack';
 import { computeBuyGetGifts, describeBuyGetOffer, getLiveBuyGetOffers, offerBuyIds, offerGiftIds } from '../utils/buyGetGift';
 import React, { Suspense, lazy, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -3644,44 +3645,18 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
               : rest.aboutImage && rest.aboutImage !== failedBannerUrl
               ? [rest.aboutImage]
               : [];
-          const activeTotersIdx = totersBanners.length > 0 ? bannerIdx % totersBanners.length : 0;
           return (
         <>
           {/* TOTERS HERO BANNER + FLOATING OVERLAY ACTIONS + OVERLAPPING STORE HEADER */}
           <div className="pm-toters-hero-wrap">
             <div className="pm-toters-banner">
               {totersBanners.length > 0 ? (
-                totersBanners.map((imgUrl, idx) => (
-                  <img
-                    key={`${imgUrl}-${idx}`}
-                    src={imgUrl}
-                    alt={rest.n}
-                    className={`pm-toters-banner-img pm-toters-banner-slide ${
-                      idx === activeTotersIdx ? 'is-active' : ''
-                    }`}
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                    onError={() => setFailedBannerUrl(imgUrl)}
-                  />
-                ))
+                <CoverSlideTrack images={totersBanners} alt={rest.n} onImgError={setFailedBannerUrl} dotsClassName="is-toters" />
               ) : (
                 <div className="pm-toters-banner-fallback" aria-hidden="true" />
               )}
               <div className="pm-toters-banner-scrim" aria-hidden="true" />
               {isTotersXmas && <XmasLights />}
-              {totersBanners.length > 1 && (
-                <div className="pm-mnx-cover-dots pm-toters-cover-dots" aria-label="صور الغلاف">
-                  {totersBanners.map((_, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      className={`pm-mnx-cover-dot ${idx === activeTotersIdx ? 'is-active' : ''}`}
-                      onClick={() => setBannerIdx(idx)}
-                      aria-label={`صورة الغلاف ${idx + 1}`}
-                    />
-                  ))}
-                </div>
-              )}
 
               <header className="pm-toters-hero-actions">
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -4606,31 +4581,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
             <SeasonalHeroRibbon shape={activeShape} />
             <div className="pm-mnx-cover-wrap">
               <div className="pm-mnx-cover-slider">
-                {coverImages.length > 0 &&
-                  coverImages.map((imgUrl, idx) => (
-                    <img
-                      key={`${imgUrl}-${idx}`}
-                      src={imgUrl}
-                      alt={rest.n}
-                      className={`pm-mnx-cover-slide ${idx === bannerIdx % coverImages.length ? 'is-active' : ''}`}
-                      decoding="async"
-                      referrerPolicy="no-referrer"
-                      onError={() => setFailedBannerUrl(imgUrl)}
-                    />
-                  ))}
-                {coverImages.length > 1 && (
-                  <div className="pm-mnx-cover-dots" aria-label="صور الغلاف">
-                    {coverImages.map((_, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        className={`pm-mnx-cover-dot ${idx === bannerIdx % coverImages.length ? 'is-active' : ''}`}
-                        onClick={() => setBannerIdx(idx)}
-                        aria-label={`صورة الغلاف ${idx + 1}`}
-                      />
-                    ))}
-                  </div>
-                )}
+                <CoverSlideTrack images={coverImages} alt={rest.n} onImgError={setFailedBannerUrl} />
               </div>
 
               <div className="pm-mnx-identity">
@@ -5033,30 +4984,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
             {coverImages.length > 0 && (
               <div className="pm-mnx-cover-wrap" style={{ margin: '10px 0 14px' }}>
                 <div className="pm-mnx-cover-slider">
-                  {coverImages.map((imgUrl, idx) => (
-                    <img
-                      key={`${imgUrl}-${idx}`}
-                      src={imgUrl}
-                      alt={rest.n}
-                      className={`pm-mnx-cover-slide ${idx === bannerIdx % coverImages.length ? 'is-active' : ''}`}
-                      decoding="async"
-                      referrerPolicy="no-referrer"
-                      onError={() => setFailedBannerUrl(imgUrl)}
-                    />
-                  ))}
-                  {coverImages.length > 1 && (
-                    <div className="pm-mnx-cover-dots" aria-label="صور الغلاف">
-                      {coverImages.map((_, idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          className={`pm-mnx-cover-dot ${idx === bannerIdx % coverImages.length ? 'is-active' : ''}`}
-                          onClick={() => setBannerIdx(idx)}
-                          aria-label={`صورة الغلاف ${idx + 1}`}
-                        />
-                      ))}
-                    </div>
-                  )}
+                  <CoverSlideTrack images={coverImages} alt={rest.n} onImgError={setFailedBannerUrl} />
                 </div>
               </div>
             )}
