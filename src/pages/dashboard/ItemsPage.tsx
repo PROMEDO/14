@@ -461,7 +461,7 @@ export const ItemsPage: React.FC = () => {
             justifyContent: 'space-between',
             flexWrap: 'wrap',
             gap: '10px',
-            marginBottom: '14px',
+            marginBottom: editingItemId ? 0 : '14px',
           }}
         >
           {!editingItemId ? (
@@ -490,24 +490,6 @@ export const ItemsPage: React.FC = () => {
             <span />
           )}
 
-          <button
-            type="button"
-            onClick={() => setIsItemEditorOpen(false)}
-            className="mp-surface-card"
-            style={{
-              borderRadius: '999px',
-              padding: '7px 14px',
-              fontSize: '13px',
-              fontWeight: 700,
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              cursor: 'pointer',
-            }}
-          >
-            <ChevronRight size={15} />
-            <span>{terms.isStore ? 'العودة للمنتجات' : 'العودة للعناصر'}</span>
-          </button>
         </div>
 
         {/* Horizontal Top Underline Tabs */}

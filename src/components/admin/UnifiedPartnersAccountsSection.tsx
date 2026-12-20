@@ -5,6 +5,7 @@
 
 
 import { ListPager, usePagedList } from '../ListPager';
+import { clearReturnPoint, getNavState, getReturnPoint, saveNavReturnPoint, useNavState } from '../../utils/navHistory';
 import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -181,6 +182,8 @@ function generateStrongPassword(len = 10): string {
   return chars.join('');
 }
 
+let returnFlash: { rid: string; until: number; scrolled: boolean } | null = null;
+
 export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSectionProps> = ({
   session,
   plans,
@@ -202,9 +205,9 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
   const [stats, setStats] = useState<AccountsStats>(EMPTY_STATS);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useNavState<string>('partners:search', '');
   const deferredSearchQuery = useDeferredValue(searchQuery);
-  const [filterType, setFilterType] = useState<UnifiedFilter>('all');
+  const [filterType, setFilterType] = useNavState<UnifiedFilter>('partners:filter', 'all');
 
   // Unified "اتخذ إجراء" modal state
   const [actionTarget, setActionTarget] = useState<ManagedAccountRecord | null>(null);
@@ -802,6 +805,8 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
     setImpersonatingRid(rid);
     try {
       const res = await impersonateWithServer(rid);
+      // remember this exact spot (section, search, filter, page, scroll) to come back to
+      const point = res.ok ? saveNavReturnPoint('admin', { rid }) : null;
       if (!res.ok) {
         showToast(res.error || 'تعذر فتح لوحة الشريك');
         return;
@@ -815,7 +820,8 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
         menuLoggedOut: false,
       });
       const knownSlug = records.find((a) => a.rid === rid)?.slug;
-      onNavigate(getImpersonationDashboardPath(rid, knownSlug));
+      const dashPath = getImpersonationDashboardPath(rid, knownSlug);
+      onNavigate(point ? `${dashPath}${dashPath.includes('?') ? '&' : '?'}mpret=${point.idx}` : dashPath);
     } finally {
       setImpersonatingRid(null);
     }
@@ -895,6 +901,47 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
 
   const accountsPager = usePagedList(filteredRecords, 'admin_accounts', `${deferredSearchQuery}|${filterType}`);
   const visibleRecords = accountsPager.pageItems;
+
+  // Came back from a partner's dashboard: flash that partner so you see where you were.
+  // (kept at module level so a quick re-mount right after returning still shows it)
+  const [flashRid, setFlashRid] = useState<string | null>(null);
+  const [pageShowTick, setPageShowTick] = useState(0);
+  useEffect(() => {
+    // browser back-cache restores the page without re-mounting: check again
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) setPageShowTick((n) => n + 1);
+    };
+    window.addEventListener('pageshow', onShow);
+    return () => window.removeEventListener('pageshow', onShow);
+  }, []);
+  useEffect(() => {
+    if (isLoading || records.length === 0) return;
+    const now = Date.now();
+    if (!returnFlash || returnFlash.until < now) {
+      const point = getReturnPoint('admin');
+      if (!point?.rid || point.mpk !== getNavState().mpk) return;
+      clearReturnPoint('admin');
+      returnFlash = { rid: point.rid, until: now + 2800, scrolled: false };
+    }
+    const flash = returnFlash;
+    setFlashRid(flash.rid);
+    const scrollTimer = window.setTimeout(() => {
+      if (flash.scrolled) return;
+      flash.scrolled = true;
+      const el = Array.from(document.querySelectorAll<HTMLElement>(`[data-acc-rid="${CSS.escape(flash.rid)}"]`)).find(
+        (n) => n.getClientRects().length > 0
+      );
+      if (el) {
+        const r = el.getBoundingClientRect();
+        if (r.top < 70 || r.bottom > window.innerHeight) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      }
+    }, 700);
+    const endTimer = window.setTimeout(() => setFlashRid(null), Math.max(0, flash.until - now));
+    return () => {
+      window.clearTimeout(scrollTimer);
+      window.clearTimeout(endTimer);
+    };
+  }, [isLoading, records.length, pageShowTick]);
 
   /** Plan name on top, time left below — plain text, no tags. */
   const renderSubscriptionCell = (item: ManagedAccountRecord) => {
@@ -2409,7 +2456,11 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
                 visibleRecords.map((item) => {
                   const phone = phoneOf(item);
                   return (
-                    <tr key={item.id}>
+                    <tr
+                      key={item.id}
+                      data-acc-rid={item.rid || undefined}
+                      className={flashRid && item.rid === flashRid ? 'mp-nav-return-flash' : undefined}
+                    >
                       <td>{renderEmailCell(item)}</td>
                       <td>
                         {phone ? (
@@ -2448,7 +2499,11 @@ export const UnifiedPartnersAccountsSection: React.FC<UnifiedPartnersAccountsSec
           visibleRecords.map((item) => {
             const phone = phoneOf(item);
             return (
-              <div key={item.id} className="card mp-acc-mobile-card">
+              <div
+                key={item.id}
+                data-acc-rid={item.rid || undefined}
+                className={`card mp-acc-mobile-card${flashRid && item.rid === flashRid ? ' mp-nav-return-flash' : ''}`}
+              >
                 <div className="mp-acc-mobile-top">
                   <div style={{ minWidth: 0, flex: 1 }}>{renderEmailCell(item)}</div>
                   {phone && (

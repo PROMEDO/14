@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { useNavState } from '../../utils/navHistory';
 import { PLATFORM_OWNER_PHONE } from '../../utils/platformConstants';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
@@ -263,7 +264,7 @@ export const StaffManagementSection: React.FC<StaffManagementSectionProps> = ({
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
   const [dataSource, setDataSource] = useState<'database' | 'memory'>('memory');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useNavState<string>('staff:search', '');
 
   // Add / Edit Modal state
   const [showModal, setShowModal] = useState(false);

@@ -4,6 +4,8 @@
  */
 
 
+import { NavBackButton } from '../components/NavBackButton';
+import { useDialogBackWatch } from '../utils/navHistory';
 import { PLATFORM_OWNER_PHONE, PLATFORM_SUPPORT_PHONE } from '../utils/platformConstants';
 import React, { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
@@ -210,6 +212,8 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
   }, [initialSubTab]);
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  // phone back closes any open admin dialog first
+  useDialogBackWatch(true);
   const [dragAdminIdx, setDragAdminIdx] = useState<number | null>(null);
   const [dragDashIdx, setDragDashIdx] = useState<number | null>(null);
   const [cleaningImages, setCleaningImages] = useState(false);
@@ -1013,6 +1017,7 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
         {effectiveTab !== 'dev' && (
         <header className="app-topbar">
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+            <NavBackButton />
             <button
               type="button"
               className="hamburger-btn"

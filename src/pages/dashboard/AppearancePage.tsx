@@ -28,6 +28,7 @@ import {
 } from '../../utils/plans';
 import { dashCardMotion, dashSectionMotion } from '../../utils/dashboardMotion';
 import { useDashboard } from './DashboardContext';
+import { useNavLayer } from '../../utils/navHistory';
 
 type ReadyAppearanceId = 'toters' | 'theme4' | 'theme5' | 'menux' | 'totersxmas';
 type AppearanceEditMode = ReadyAppearanceId | 'custom' | null;
@@ -434,10 +435,21 @@ export const AppearancePage: React.FC = () => {
 
   const closeEditPage = () => {
     setEditingMode(null);
-    if (typeof window !== 'undefined') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    }
   };
+
+  useNavLayer('appearance-edit', Boolean(editingMode), {
+    screen: true,
+    data: { mode: editingMode },
+    onClose: () => {
+      void flushPendingAppearanceSave?.();
+      setEditingMode(null);
+      return true;
+    },
+    onRestore: (data) => {
+      const mode = (data as { mode?: AppearanceEditMode } | undefined)?.mode;
+      if (mode) setEditingMode(mode);
+    },
+  });
 
   useEffect(() => {
     if (!editingMode || typeof window === 'undefined') return;
@@ -678,22 +690,6 @@ export const AppearancePage: React.FC = () => {
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-            <button
-              type="button"
-              onClick={closeEditPage}
-              className="btn s"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                fontWeight: 800,
-                padding: '8px 14px',
-                borderRadius: '999px',
-              }}
-            >
-              <ArrowRight size={16} />
-              <span>رجوع</span>
-            </button>
             <div style={{ minWidth: 0 }}>
               <h2 className="mp-appearance-section-title" style={{ margin: 0, fontSize: '18px' }}>
                 {editingReadyMeta

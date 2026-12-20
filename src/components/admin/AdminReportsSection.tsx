@@ -4,6 +4,7 @@
  */
 
 
+import { useNavState } from '../../utils/navHistory';
 import { ListPager, usePagedList } from '../ListPager';
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -107,7 +108,7 @@ export const AdminReportsSection: React.FC<AdminReportsSectionProps> = ({
   showToast,
 }) => {
   const prefersReducedMotion = useReducedMotion();
-  const [reportFilter, setReportFilter] = useState<ReportFilter>('all');
+  const [reportFilter, setReportFilter] = useNavState<ReportFilter>('reports:filter', 'all');
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
   const [statusPickerReportId, setStatusPickerReportId] = useState<string | null>(null);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);

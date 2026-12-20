@@ -4,6 +4,7 @@
  */
 
 
+import { useNavLayer } from '../utils/navHistory';
 import { isPastSubscriptionEnd } from '../utils/subscription';
 import { CoverSlideTrack } from '../components/menu/CoverSlideTrack';
 import { computeBuyGetGifts, describeBuyGetOffer, getLiveBuyGetOffers, offerBuyIds, offerGiftIds } from '../utils/buyGetGift';
@@ -1579,6 +1580,25 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
   const [checkoutTriedSubmit, setCheckoutTriedSubmit] = useState<boolean>(false);
   const [isFloatingKeyboardOpen, setIsFloatingKeyboardOpen] = useState<boolean>(false);
   const [floatingBottomOffset, setFloatingBottomOffset] = useState<number>(94);
+
+  // Phone back closes the open sheet / modal instead of leaving the menu.
+  useNavLayer('menu-product', Boolean(activeProduct), { onClose: () => { setActiveProduct(null); } });
+  useNavLayer('menu-cart', cartOpen, { onClose: () => { setCartOpen(false); } });
+  useNavLayer('menu-checkout', estoreCheckoutOpen, { onClose: () => { setEstoreCheckoutOpen(false); } });
+  useNavLayer('menu-cart-note', cartNoteSheetOpen, { onClose: () => { setCartNoteSheetOpen(false); } });
+  useNavLayer('menu-allergens', allergensOpen, { onClose: () => { setAllergensOpen(false); } });
+  useNavLayer('menu-drawer', menuDrawerOpen, { onClose: () => { setMenuDrawerOpen(false); } });
+  useNavLayer('menu-store-info', storeInfoOpen, { onClose: () => { setStoreInfoOpen(false); } });
+  useNavLayer('menu-share', shareModalOpen, { onClose: () => { setShareModalOpen(false); } });
+  useNavLayer('menu-search', searchOpen, { onClose: () => { setSearchOpen(false); } });
+  useNavLayer('menu-cats', catsModalOpen, { onClose: () => { setCatsModalOpen(false); } });
+  useNavLayer('menu-order-type', orderTypeModalOpen, { onClose: () => { setOrderTypeModalOpen(false); } });
+  useNavLayer('menu-work', workModalOpen, { onClose: () => { setWorkModalOpen(false); } });
+  useNavLayer('menu-about', aboutModalOpen, { onClose: () => { setAboutModalOpen(false); } });
+  useNavLayer('menu-rate', rateModalOpen, { onClose: () => { setRateModalOpen(false); } });
+  useNavLayer('menu-offer', offerModalOpen, { onClose: () => { setOfferModalOpen(false); } });
+  useNavLayer('menu-mood', moodModalOpen, { onClose: () => { setMoodModalOpen(false); } });
+  useNavLayer('menu-spin', spinModalOpen, { onClose: () => { setSpinModalOpen(false); } });
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return;

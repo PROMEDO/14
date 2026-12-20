@@ -7,6 +7,7 @@
 // as friendly cards, with search, paging and a detail sheet. Nothing here can
 // change or delete data.
 
+import { useNavState } from '../../utils/navHistory';
 import React, { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
@@ -196,9 +197,9 @@ export const DbBrowsePanel: React.FC<{
   overview: AdminDbOverviewResponse | null;
   showToast: (m: string) => void;
 }> = ({ overview, showToast }) => {
-  const [table, setTable] = useState<AdminDbTableName>('restaurants');
-  const [query, setQuery] = useState('');
-  const [applied, setApplied] = useState('');
+  const [table, setTable] = useNavState<AdminDbTableName>('dbb:table', 'restaurants');
+  const [query, setQuery] = useNavState<string>('dbb:query', '');
+  const [applied, setApplied] = useNavState<string>('dbb:applied', '');
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<AdminDbTableRowItem[]>([]);
   const [total, setTotal] = useState(0);

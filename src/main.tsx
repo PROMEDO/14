@@ -10,11 +10,13 @@ import './styles/brand.css';
 import './styles/panel-playful.css';
 import { registerWebMcpTools } from './utils/webmcp';
 import { installCsrfFetchInterceptor } from './utils/csrf';
+import { installNavHistory } from './utils/navHistory';
 
 const IN_APP_BROWSER_RE =
   /\b(Instagram|FBAN|FBAV|FB_IAB|Threads|TikTok|BytedanceWebview|musical_ly|Snapchat|Line|MicroMessenger)\b/i;
 
 if (typeof window !== 'undefined') {
+  installNavHistory();
   installCsrfFetchInterceptor();
   registerWebMcpTools();
   try {

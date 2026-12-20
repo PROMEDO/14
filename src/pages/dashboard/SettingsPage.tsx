@@ -74,6 +74,7 @@ import { isRestaurantOpenNow } from '../../utils/storage';
 import type { Restaurant } from '../../types';
 import { SettingsSectionTab, WEEK_DAYS_ORDER, useDashboard } from './DashboardContext';
 import { dashSubTabMotion } from '../../utils/dashboardMotion';
+import { useNavLayer } from '../../utils/navHistory';
 import { TelegramPage } from './TelegramPage';
 import '../../styles/settings-v3.css';
 import '../../styles/order-alerts.css';
@@ -330,6 +331,19 @@ export const SettingsPage: React.FC = () => {
     setSectionTab('home');
     scrollToTop();
   };
+  // On phones a settings section is an inner screen: «رجوع» / phone back returns to the list.
+  useNavLayer('settings-section', !isDesktop && sectionTab !== 'home', {
+    screen: true,
+    data: { section: sectionTab },
+    onClose: () => {
+      setSectionTab('home');
+      return true;
+    },
+    onRestore: (data) => {
+      const sec = (data as { section?: SettingsSectionTab } | undefined)?.section;
+      if (sec && sec !== 'home') setSectionTab(sec);
+    },
+  });
 
   /* ---------------- live clock for the status card ---------------- */
 
@@ -1797,10 +1811,6 @@ export const SettingsPage: React.FC = () => {
         {/* ---------------- CONTENT ---------------- */}
         <section className="mp-s3-content" aria-label={activeSectionMeta.label}>
           <div className="mp-s3-content-head">
-            <button type="button" className="mp-s3-back" onClick={backToList} aria-label="رجوع لقائمة الإعدادات">
-              <ChevronRight size={20} />
-              <span>الإعدادات</span>
-            </button>
             <h2>{activeSectionMeta.label}</h2>
           </div>
 

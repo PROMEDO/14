@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavState } from '../utils/navHistory';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 /** Lists longer than this get the pager (page size + page buttons). */
@@ -26,13 +27,17 @@ export function usePagedList<T>(
   opts?: { total?: number }
 ) {
   const [pageSize, setPageSizeState] = useState<number>(() => readSize(storageKey));
-  const [page, setPage] = useState(1);
+  // remembered per history entry: coming back lands on the same page
+  const [page, setPage] = useNavState<number>(`pager:${storageKey}`, 1);
+  const lastResetKeyRef = useRef<unknown>(resetKey);
   // total can be larger than the list when the rest is still on the server (read page by page).
   const total = Math.max(list.length, opts?.total || 0);
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const safePage = Math.min(Math.max(1, page), pageCount);
 
   useEffect(() => {
+    if (Object.is(lastResetKeyRef.current, resetKey)) return;
+    lastResetKeyRef.current = resetKey;
     setPage(1);
   }, [resetKey]);
 

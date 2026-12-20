@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { useNavState } from '../../utils/navHistory';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -217,7 +218,7 @@ export const AdminMenuImporterSection: React.FC<AdminMenuImporterSectionProps> =
   const [demosLoading, setDemosLoading] = useState(true);
   const [newlyCreatedRid, setNewlyCreatedRid] = useState<string | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
-  const [demoSearch, setDemoSearch] = useState('');
+  const [demoSearch, setDemoSearch] = useNavState<string>('importer:demoSearch', '');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [cleaningExpired, setCleaningExpired] = useState(false);
   const [openingDashboardRid, setOpeningDashboardRid] = useState<string | null>(null);
@@ -261,7 +262,7 @@ export const AdminMenuImporterSection: React.FC<AdminMenuImporterSectionProps> =
   const [attachStrategy, setAttachStrategy] = useState<'add_menu' | 'replace_existing_menu'>('add_menu');
   const [targetAccounts, setTargetAccounts] = useState<TargetAccountOption[]>([]);
   const [accountsLoading, setAccountsLoading] = useState(false);
-  const [accountSearch, setAccountSearch] = useState('');
+  const [accountSearch, setAccountSearch] = useNavState<string>('importer:accountSearch', '');
   const [selectedAccountId, setSelectedAccountId] = useState('');
   const [adoptError, setAdoptError] = useState('');
   const [isAdopting, setIsAdopting] = useState(false);

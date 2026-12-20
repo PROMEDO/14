@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { useNavState } from '../../utils/navHistory';
 import { ListPager, usePagedList } from '../ListPager';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -95,7 +96,7 @@ export const AdminDatabaseSection: React.FC<AdminDatabaseSectionProps> = ({
   showToast,
 }) => {
   const prefersReducedMotion = useReducedMotion();
-  const [subView, setSubView] = useState<DatabaseSubView>('overview');
+  const [subView, setSubView] = useNavState<DatabaseSubView>('db:subview', 'overview');
 
   // Overview state
   const [overview, setOverview] = useState<AdminDbOverviewResponse | null>(null);
@@ -104,8 +105,8 @@ export const AdminDatabaseSection: React.FC<AdminDatabaseSectionProps> = ({
 
   // Table editor state
   const [selectedTable, setSelectedTable] = useState<AdminDbTableName>('restaurants');
-  const [searchInput, setSearchInput] = useState('');
-  const [appliedSearch, setAppliedSearch] = useState('');
+  const [searchInput, setSearchInput] = useNavState<string>('db:searchInput', '');
+  const [appliedSearch, setAppliedSearch] = useNavState<string>('db:appliedSearch', '');
   const [page, setPage] = useState(1);
   const [rows, setRows] = useState<AdminDbTableRowItem[]>([]);
   const [totalRows, setTotalRows] = useState(0);

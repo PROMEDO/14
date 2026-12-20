@@ -13,6 +13,7 @@ import {
   ChevronDown,
   Eye,
   GitBranch,
+  LayoutDashboard,
   Loader2,
   LogOut,
   MessageCircle,
@@ -34,12 +35,15 @@ import { AjaxConfirmModal } from '../../components/AjaxConfirmModal';
 import { OrderArrivalPopup } from '../../components/OrderArrivalPopup';
 import { PauseVisibilityModal } from '../../components/PauseVisibilityModal';
 import { BranchSwitcherModal } from '../../components/BranchSwitcherModal';
+import { NavBackButton } from '../../components/NavBackButton';
+import { getNavState, getReturnPoint, goBackToIndex, setReturnPoint, useDialogBackWatch } from '../../utils/navHistory';
 import {
   DashboardPWAInstallBanner,
   DashboardPushPermissionBanner,
   DashboardSidebarInstallButton,
 } from '../../components/DashboardPWAInstallPrompt';
 import { DEFAULT_SITE, getSlugForRestaurantId, impersonateWithServer, setSession } from '../../utils/storage';
+import type { Session } from '../../types';
 import { getMainSiteUrl, navigateToMainSite, sanitizeSlug } from '../../utils/businessDefaults';
 import { getDashboardTabPath } from '../../utils/router';
 import { AddEmailPrompt } from '../../components/account/AddEmailPrompt';
@@ -208,6 +212,8 @@ const DashboardShell: React.FC = () => {
 
   const [returningToAdmin, setReturningToAdmin] = React.useState(false);
   const canReturnToAdmin = Boolean(session.admin);
+  // «رجوع» to admin only when this dashboard was opened from the admin panel
+  const cameFromAdmin = Boolean(session.impersonating);
 
   useEffect(() => {
     if (session.admin && !session.rid && !session.personalRid) {
@@ -225,22 +231,50 @@ const DashboardShell: React.FC = () => {
       : '/admin/home';
     try {
       await flushAllPendingSaves().catch(() => {});
+      let exitedSession: Session | null = null;
       if (session.impersonating) {
         const res = await impersonateWithServer('__exit__').catch(() => ({ ok: false as const }));
         if (res.ok && res.session) {
-          setSession({
-            ...session,
-            ...res.session,
-            admin: true,
-            impersonating: false,
-          });
+          exitedSession = { ...session, ...res.session, admin: true, impersonating: false } as Session;
         }
       }
+      // Go back to the exact admin entry we came from (same section, search, page, scroll).
+      const point = session.impersonating ? getReturnPoint('admin') : null;
+      if (point && point.idx < getNavState().mpIdx) {
+        if (exitedSession) {
+          const next = exitedSession;
+          // apply the session only once we are back on the admin entry
+          window.addEventListener('popstate', () => setSession(next), { once: true });
+        }
+        if (goBackToIndex(point.idx)) return;
+      }
+      if (exitedSession) setSession(exitedSession);
       onNavigate(backTarget);
     } finally {
       setReturningToAdmin(false);
     }
   };
+
+  // Admin opened this dashboard: remember where to return (works across admin.* and main host).
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const url = new URL(window.location.href);
+      const raw = url.searchParams.get('mpret');
+      if (raw === null) return;
+      const idx = Number(raw);
+      const existing = getReturnPoint('admin');
+      if (Number.isFinite(idx) && (!existing || existing.idx !== idx)) {
+        setReturnPoint('admin', { idx, t: Date.now() });
+      }
+      url.searchParams.delete('mpret');
+      window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  useDialogBackWatch(true);
 
   const isTabLocked = (tabId: DashboardTab): boolean => {
     if (tabId === 'stats') return !resolvedPlan.perms.analytics;
@@ -483,7 +517,7 @@ const DashboardShell: React.FC = () => {
       <div className="sb-nav-divider" />
 
       <div className="sb-footer-inline">
-        {canReturnToAdmin && (
+        {canReturnToAdmin && !cameFromAdmin && (
           <button
             type="button"
             className="sb-footer-item"
@@ -493,11 +527,10 @@ const DashboardShell: React.FC = () => {
               void handleReturnToAdmin();
             }}
           >
-            <ArrowRight size={17} className="mp-footer-ico-brand" />
-            <span>{returningToAdmin ? 'جارٍ الرجوع...' : 'العودة للإدارة'}</span>
+            <LayoutDashboard size={17} className="mp-footer-ico-brand" />
+            <span>لوحة الإدارة</span>
           </button>
         )}
-
         {closeDrawer && (
           <DashboardSidebarInstallButton
             restaurantName={rest.n || mainRest.n}
@@ -728,6 +761,11 @@ const DashboardShell: React.FC = () => {
       <main className="mn">
         <header className="app-topbar">
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+            <NavBackButton
+              fallbackVisible={canReturnToAdmin && cameFromAdmin}
+              onFallback={() => void handleReturnToAdmin()}
+              busy={returningToAdmin}
+            />
             <button
               type="button"
               className="hamburger-btn"
@@ -752,20 +790,6 @@ const DashboardShell: React.FC = () => {
           </div>
 
           <div className="mp-dash-topbar-actions">
-            {canReturnToAdmin && (
-              <button
-                type="button"
-                className="mp-dash-topbar-btn"
-                disabled={returningToAdmin}
-                onClick={() => void handleReturnToAdmin()}
-                aria-label="العودة للإدارة"
-                title="العودة لإدارة المنصة"
-              >
-                {returningToAdmin ? <Loader2 size={18} className="animate-spin" /> : <ArrowRight size={18} />}
-                <span className="mp-dash-topbar-label">العودة للإدارة</span>
-              </button>
-            )}
-
             <button
               type="button"
               className="mp-dash-topbar-btn"

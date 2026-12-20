@@ -138,6 +138,7 @@ import {
   sanitizeSlug,
 } from '../../utils/businessDefaults';
 import { getBusinessTerms, isStoreProject } from '../../utils/terminology';
+import { useNavLayer } from '../../utils/navHistory';
 import {
   DEFAULT_AVAILABILITY_SCHEDULE,
   computePauseUntil,
@@ -3661,6 +3662,56 @@ function useDashboardController({
     setIsItemEditorOpen(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+
+  // ---- Back navigation: the item editor is an inner screen with its own history entry ----
+  const pendingItemRestoreRef = useRef<string | null>(null);
+  useNavLayer('item-editor', isItemEditorOpen, {
+    screen: true,
+    data: { id: editingItemId || null },
+    onClose: () => {
+      if (!editingItemId) {
+        if (formName.trim()) {
+          if (!hasVariableSizes && formPrice === '') {
+            setItemEditorTab('info');
+            showToast(`أدخل السعر حتى ينحفظ ${terms.isStore ? 'المنتج' : 'العنصر'}، أو امسح الاسم للرجوع بدون حفظ`);
+            return false;
+          }
+          // auto-save the new item; the editor closes itself once it is saved
+          void handleSaveItem();
+          return false;
+        }
+      } else {
+        if (itemEditSyncTimerRef.current !== null) {
+          window.clearTimeout(itemEditSyncTimerRef.current);
+          itemEditSyncTimerRef.current = null;
+        }
+        const payload = buildItemPayloadFromForm(editingItemId);
+        if (payload) putItem<MenuItem>(`items/${editingItemId}`, payload);
+      }
+      setIsItemEditorOpen(false);
+      setEditingItemId(null);
+      return true;
+    },
+    onRestore: (data) => {
+      const id = (data as { id?: string | null } | undefined)?.id || null;
+      if (!id) {
+        openNewItemEditor();
+        return;
+      }
+      const item = allItems.find((i) => i.id === id);
+      if (item) handleEditItem(item);
+      else pendingItemRestoreRef.current = id;
+    },
+  });
+  useEffect(() => {
+    const id = pendingItemRestoreRef.current;
+    if (!id) return;
+    const item = allItems.find((i) => i.id === id);
+    if (item) {
+      pendingItemRestoreRef.current = null;
+      handleEditItem(item);
+    }
+  }, [allItems]);
 
   useEffect(() => {
     if (!isItemEditorOpen || !editingItemId) return;
