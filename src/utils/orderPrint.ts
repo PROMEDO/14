@@ -10,6 +10,7 @@
  */
 
 import type { Order, Restaurant } from '../types';
+import { hasPosPrinter, posPrintOrder } from './posPrint';
 
 export interface PrintPrefs {
   kitchen: boolean;
@@ -48,17 +49,17 @@ const esc = (v: unknown) =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
-const num = (n: unknown) => {
+export const num = (n: unknown) => {
   const v = Math.round(Number(n) || 0);
   return v.toLocaleString('en-US');
 };
 
-function orderNumber(order: Order): string {
+export function orderNumber(order: Order): string {
   const seq = order.orderSeq || order.seq;
   return seq ? `#${seq}` : `#${String(order.id || '').slice(-6).toUpperCase()}`;
 }
 
-function orderTime(order: Order): string {
+export function orderTime(order: Order): string {
   const ts = Number(order.at || 0) || (order.createdAt ? Date.parse(order.createdAt) : 0);
   if (!ts) return '';
   try {
@@ -71,7 +72,7 @@ function orderTime(order: Order): string {
   }
 }
 
-function orderType(order: Order, isStore: boolean): string {
+export function orderType(order: Order, isStore: boolean): string {
   const type = order.type || order.cu?.orderType || 'delivery';
   const table = String(order.table || order.cu?.table || '').trim();
   if (type === 'table') return `${isStore ? 'داخل المعرض' : 'طاولة'}${table ? ` ${table}` : ''}`;
@@ -79,7 +80,7 @@ function orderType(order: Order, isStore: boolean): string {
   return 'توصيل';
 }
 
-function itemDetails(it: any): string[] {
+export function itemDetails(it: any): string[] {
   const extras = Array.isArray(it.extras)
     ? it.extras.map((ex: any) => (typeof ex === 'string' ? ex : ex?.n || '')).filter(Boolean)
     : [];
@@ -258,5 +259,9 @@ export function printOrder(order: Order, rest: Restaurant, opts: { isStore?: boo
   const prefs = getPrintPrefs(rest.id);
   const kitchen = opts.only ? opts.only === 'kitchen' : prefs.kitchen;
   const receipt = opts.only ? opts.only === 'receipt' : prefs.receipt;
+  // Inside the MenuPlus POS app (SUNMI): print straight to the built-in printer, no dialog.
+  if (hasPosPrinter()) {
+    return posPrintOrder(order, rest, { kitchen, receipt, isStore: opts.isStore }).then(() => undefined);
+  }
   return printHtml(buildOrderPrintHtml(order, rest, { kitchen, receipt, isStore: opts.isStore }));
 }

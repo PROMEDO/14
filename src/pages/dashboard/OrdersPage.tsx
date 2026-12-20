@@ -37,6 +37,7 @@ import '../../styles/order-alerts.css';
 import { dashModalMotion, dashRowMotion, dashSectionMotion } from '../../utils/dashboardMotion';
 import { MenuMascot } from '../../components/MenuMascot';
 import { printOrder } from '../../utils/orderPrint';
+import { getPosAutoPrint, getPosPrinterStatus, hasPosPrinter, setPosAutoPrint } from '../../utils/posPrint';
 
 function formatOrderDayAndTime(order: Order): string {
   const locale = 'ar-IQ-u-nu-latn';
@@ -348,6 +349,9 @@ export const OrdersPage: React.FC = () => {
     [rest, terms.isStore]
   );
   const handlePrintFromRow = useCallback((id: string) => handlePrintOrder(id), [handlePrintOrder]);
+  const onPosDevice = hasPosPrinter();
+  const [posAuto, setPosAuto] = useState(() => (onPosDevice ? getPosAutoPrint(rest.id) : false));
+  const posStatus = onPosDevice ? getPosPrinterStatus() : '';
 
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
 
@@ -478,6 +482,28 @@ export const OrdersPage: React.FC = () => {
             <small>اضغط هنا لتفعيلها على هذا الجهاز من الإعدادات</small>
           </span>
         </button>
+      )}
+      {onPosDevice && (
+        <div className={`mp-pos-bar ${posAuto ? 'is-on' : ''}`}>
+          <Printer size={18} />
+          <span className="mp-pos-bar-text">
+            <strong>طباعة تلقائية للطلبات الجديدة</strong>
+            <small>{posAuto ? 'كل طلب جديد ينطبع وصل مطبخ + وصل زبون' : 'متوقفة — اطبع يدوياً من زر «طباعة»'}{posStatus && posStatus !== 'ok' ? ` • الطابعة: ${posStatus}` : ''}</small>
+          </span>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={posAuto}
+            className="mp-pos-switch"
+            onClick={() => {
+              const next = !posAuto;
+              setPosAuto(next);
+              setPosAutoPrint(rest.id, next);
+            }}
+          >
+            <span />
+          </button>
+        </div>
       )}
       <motion.div
         className="mp-orders-toolbar"

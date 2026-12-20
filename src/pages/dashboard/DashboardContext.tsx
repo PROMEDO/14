@@ -138,6 +138,7 @@ import {
   sanitizeSlug,
 } from '../../utils/businessDefaults';
 import { getBusinessTerms, isStoreProject } from '../../utils/terminology';
+import { posAutoPrintNewOrders, setPosMenuUrl, hasPosPrinter } from '../../utils/posPrint';
 import { useNavLayer } from '../../utils/navHistory';
 import {
   DEFAULT_AVAILABILITY_SCHEDULE,
@@ -1297,10 +1298,11 @@ function useDashboardController({
         hydratedRidsRef.current.add(rid);
         if (firstTimeForRid || isInitialMountPoll || silentSwitchBaseline) {
           // On branch switch, silently baseline existing orders so prior orders in another branch don't blast alerts on entry
-          checkAndNotifyPendingOrders(rid, showToast, {
+          const arrived = checkAndNotifyPendingOrders(rid, showToast, {
             ...dashboardAnnounceOptions(rid),
             ...(silentSwitchBaseline ? { silentBaselineOnly: true } : {}),
           });
+          posAutoPrintNewOrders(getItem<Restaurant>(`restaurants/${rid}`), arrived, isStoreProject(getItem<Restaurant>(`restaurants/${rid}`)?.projectType));
         }
         if (!res.ok || res.unchanged) return;
         const afterSig = getSnapshotSig();
@@ -1359,8 +1361,16 @@ function useDashboardController({
   useEffect(() => {
     if (!hydratedRidsRef.current.has(rid)) return;
     if (pendingBranchSwitchBaselineRef.current === rid) return;
-    checkAndNotifyPendingOrders(rid, showToast, dashboardAnnounceOptions(rid));
+    const arrived = checkAndNotifyPendingOrders(rid, showToast, dashboardAnnounceOptions(rid));
+    // SUNMI POS app: print the kitchen ticket + receipt for each genuinely new order
+    posAutoPrintNewOrders(getItem<Restaurant>(`restaurants/${rid}`), arrived, isStoreProject(getItem<Restaurant>(`restaurants/${rid}`)?.projectType));
   }, [rid, allOrders, showToast]);
+
+  // SUNMI POS app: point its «المنيو» tab at this restaurant's public menu
+  useEffect(() => {
+    if (!hasPosPrinter() || !rest?.id) return;
+    setPosMenuUrl(`${window.location.origin}${getPublicMenuUrlPath(rest)}`);
+  }, [rest?.id, rest?.slug, rest?.subdomain]);
 
   // Keep dynamic PWA manifest & icons pointed to this restaurant / branch dashboard and logo
   const effectivePwaLogo = (rest.logo || mainRest?.logo || '').trim();

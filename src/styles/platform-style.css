@@ -36256,3 +36256,14 @@ html[data-theme="dark"] .mp-dbs-alert { color: #fbbf24; }
   background: rgba(255, 255, 255, 0.7); transition: all 0.3s;
 }
 .pm-cover-track-dot.is-active { width: 10px; height: 10px; background: #fff; }
+
+/* SUNMI POS app: auto-print switch above the orders list */
+.mp-pos-bar { display: flex; align-items: center; gap: 10px; padding: 10px 12px; margin-bottom: 10px; border-radius: 14px; border: 1.5px solid var(--line, #e5e7eb); background: var(--card, #fff); color: var(--ink, #111); }
+.mp-pos-bar.is-on { border-color: color-mix(in srgb, var(--brand, #16a34a) 55%, transparent); background: color-mix(in srgb, var(--brand, #16a34a) 9%, var(--card, #fff)); }
+.mp-pos-bar-text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mp-pos-bar-text strong { font-size: 14px; }
+.mp-pos-bar-text small { font-size: 12px; opacity: .75; }
+.mp-pos-switch { position: relative; width: 46px; height: 26px; flex-shrink: 0; border-radius: 999px; border: 0; background: #cbd5e1; cursor: pointer; transition: background .2s; }
+.mp-pos-switch span { position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .2s; }
+.mp-pos-switch[aria-checked="true"] { background: var(--brand, #16a34a); }
+.mp-pos-switch[aria-checked="true"] span { transform: translateX(-20px); }

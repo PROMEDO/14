@@ -1,0 +1,47 @@
+plugins {
+    id 'com.android.application'
+}
+
+def ksFile = System.getenv('POS_KEYSTORE_FILE')
+
+android {
+    namespace 'io.menuplus.pos'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'io.menuplus.pos'
+        minSdk 21
+        targetSdk 34
+        versionCode((System.getenv('POS_VERSION_CODE') ?: '1') as int)
+        versionName "1.0.${System.getenv('POS_VERSION_CODE') ?: '1'}"
+    }
+
+    signingConfigs {
+        release {
+            if (ksFile) {
+                storeFile file(ksFile)
+                storeType 'pkcs12'
+                storePassword System.getenv('POS_KEYSTORE_PASSWORD')
+                keyAlias 'menuplus-pos'
+                keyPassword System.getenv('POS_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (ksFile) signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+dependencies {
+    // SUNMI built-in printer service (V2 / V2 SE / V2s ...)
+    implementation 'com.sunmi:printerlibrary:1.0.24'
+}
