@@ -275,3 +275,14 @@ a { color: var(--brand); }
 .pos-linkcard b { font-size: 17px; }
 .pos-linkcard small { color: var(--muted); }
 .pos-wait p { font-size: 22px; }
+
+/* v6: stacked new-order alerts + home list */
+.pos-alert-stack { position: relative; width: 100%; max-width: 380px; }
+.pos-alert-stack > .pos-modal-box { position: relative; z-index: 3; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); }
+.pos-alert-behind { position: absolute; inset-inline: 14px; bottom: -10px; height: 40px; border-radius: 18px; background: var(--card); border: 2px solid var(--new); z-index: 2; opacity: 0.85; }
+.pos-alert-behind.is-2 { inset-inline: 28px; bottom: -20px; z-index: 1; opacity: 0.6; }
+.pos-alert-count { margin: -4px 0 8px; font-size: 15px; font-weight: 800; color: var(--muted); }
+.pos-list { display: flex; flex-direction: column; gap: 10px; }
+.pos-list .pos-card { margin: 0; }
+.pos-alert-ask { margin: 14px 0 0 !important; font-size: 16px !important; font-weight: 800; color: var(--muted); }
+.pos-alert-ask + .pos-modal-actions { margin-top: 8px; }

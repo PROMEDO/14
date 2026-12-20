@@ -498,8 +498,7 @@ function handleArrivals() {
     if (state.autoKitchen) for (let i = 0; i < state.kitchenCopies; i++) printKitchen(o);
     if (!state.alerts.some((a) => a.id === o.id)) state.alerts.push(o);
   }
-  state.tab = 'home';
-  state.menuCat = '';
+  // Stay on the current page (settings / menu / orders): the alert pops up above it.
   ringAlert();
   try {
     navigator.vibrate?.([400, 150, 400, 150, 400]);
@@ -736,14 +735,14 @@ function tone() {
 }
 
 let ringTimer = 0;
-/** Rings every 6s until the order is completed or its delivery ticket is printed. */
+/** Rings every 3s until the order is completed or its delivery ticket is printed. */
 function ringAlert() {
   tone();
   window.clearInterval(ringTimer);
   ringTimer = window.setInterval(() => {
     if (!state.alerts.length) window.clearInterval(ringTimer);
     else tone();
-  }, 6000);
+  }, 3000);
 }
 
 let toastTimer = 0;
@@ -834,7 +833,7 @@ function orderCard(o: Order, big = false): string {
     <div class="pos-actions">
       ${st === 'new' ? `<button class="pos-btn is-main" data-act="done" data-id="${esc(o.id)}" ${busy ? 'disabled' : ''}>${busy ? '...' : 'إتمام'}</button>` : ''}
       <button class="pos-btn" data-act="kitchen" data-id="${esc(o.id)}">وصل المطبخ</button>
-      <button class="pos-btn" data-act="receipt" data-id="${esc(o.id)}">${kind === 'delivery' ? 'وصل الدليفري' : 'وصل الزبون'}</button>
+      <button class="pos-btn" data-act="receipt" data-id="${esc(o.id)}">${kind === 'delivery' ? 'وصل الدليفري' : 'وصل الكاشير'}</button>
     </div>
   </article>`;
 }
@@ -870,7 +869,11 @@ function homeView(): string {
       !state.loaded
         ? '<p class="pos-empty">جاري التحميل…</p>'
         : waiting.length
-        ? `<h2 class="pos-h2">طلبات جديدة <span class="pos-badge">${waiting.length}</span></h2>${waiting.map((o) => orderCard(o, true)).join('')}`
+        ? `<h2 class="pos-h2">طلبات جديدة <span class="pos-badge">${waiting.length}</span></h2><div class="pos-list">${waiting
+            .slice()
+            .sort((a, b) => ts(b) - ts(a))
+            .map((o) => orderCard(o))
+            .join('')}</div>`
         : '<div class="pos-wait"><p>بانتظار الطلبات…</p></div>'
     }`;
 }
@@ -998,7 +1001,7 @@ function settingsView(): string {
     </div>
     <div class="pos-set">
       <div class="pos-set-title">التنبيه</div>
-      ${switchRow('صوت الطلب الجديد', 'نغمة هادئة تتكرر لحد ما تضغط «إتمام» أو «وصل الدليفري»', state.sound, 'sound')}
+      ${switchRow('صوت الطلب الجديد', 'نغمة هادئة تتكرر لحد ما تضغط «إتمام» أو تطبع الوصل', state.sound, 'sound')}
       <div class="pos-mrow"><span class="pos-mname">تجربة التنبيه<small>يطلع إشعار طلب وهمي ويرن — بدون طباعة</small></span>
         <button class="pos-btn is-sm" data-act="testalert">جرّب</button></div>
     </div>
@@ -1021,7 +1024,11 @@ function alertView(): string {
   if (!o) return '';
   const kind = orderKind(o);
   const isTest = o.id === '__test__';
-  return `<div class="pos-modal is-alert"><div class="pos-modal-box">
+  const more = state.alerts.length - 1;
+  // Several orders at once: the first is on top, the others peek out behind it as neat stacked cards.
+  const behind = Array.from({ length: Math.min(more, 2) }, (_, i) => `<div class="pos-alert-behind is-${i + 1}"></div>`).join('');
+  return `<div class="pos-modal is-alert"><div class="pos-alert-stack">${behind}<div class="pos-modal-box">
+    ${more > 0 ? `<div class="pos-alert-count">طلب 1 من ${state.alerts.length}</div>` : ''}
     <div class="pos-alert-tag">${isTest ? 'تجربة تنبيه' : 'طلب جديد'}</div>
     <div class="pos-modal-num">${esc(orderNumber(o))}</div>
     <div class="pos-alert-type">${esc(orderTypeLabel(o, isStoreRest(currentRest())))}</div>
@@ -1031,13 +1038,27 @@ function alertView(): string {
       ${
         isTest
           ? '<button class="pos-btn is-main" data-act="alert-close">تمام</button>'
-          : `<button class="pos-btn is-main" data-act="alert-print">اطبع ${kind === 'delivery' ? 'وصل الدليفري' : 'وصل الزبون'}</button>
+          : kind === 'delivery'
+          ? `<button class="pos-btn is-main" data-act="alert-print">اطبع وصل الدليفري</button>
              <button class="pos-btn is-done" data-act="alert-done">إتمام الطلب</button>`
+          : '<button class="pos-btn is-done" data-act="alert-done">إتمام الطلب</button>'
       }
     </div>
-    ${!isTest && !state.autoKitchen ? '<button class="pos-btn is-wide" data-act="alert-kitchen">اطبع وصل المطبخ</button>' : ''}
-    ${state.alerts.length > 1 ? `<small>${state.alerts.length - 1} طلبات بعد تنتظر</small>` : ''}
-  </div></div>`;
+    ${
+      isTest
+        ? ''
+        : kind === 'delivery'
+        ? state.autoKitchen
+          ? ''
+          : '<button class="pos-btn is-wide" data-act="alert-kitchen">اطبع وصل المطبخ</button>'
+        : `<p class="pos-alert-ask">${state.autoKitchen ? 'تريد تطبع مرة ثانية؟' : 'شنو تريد تطبع؟'}</p>
+           <div class="pos-modal-actions">
+             <button class="pos-btn" data-act="alert-kitchen">${state.autoKitchen ? 'وصل المطبخ مرة ثانية' : 'وصل المطبخ'}</button>
+             <button class="pos-btn" data-act="alert-print">وصل الكاشير</button>
+           </div>`
+    }
+    ${more > 0 ? `<small>${more === 1 ? 'طلب واحد ثاني ينتظر وراه' : `${more} طلبات ثانية تنتظر وراه`}</small>` : ''}
+  </div></div></div>`;
 }
 
 function pauseView(): string {
@@ -1119,7 +1140,7 @@ function render() {
         `<button class="${state.tab === t ? 'is-on' : ''}" data-act="tab" data-id="${t}">${l}${t === 'home' && waiting ? `<i>${waiting}</i>` : ''}</button>`
     )
     .join('')}</nav>`;
-  const overlay = pauseView() || branchSheetView() || alertView();
+  const overlay = alertView() || pauseView() || branchSheetView();
   const sig = `${head}${main}${nav}${overlay}`;
   if (sig === state.lastSig) return;
   state.lastSig = sig;

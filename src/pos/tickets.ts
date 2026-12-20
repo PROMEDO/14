@@ -296,7 +296,7 @@ function kitchenBlocks(order: Order, rest: Restaurant, isStore: boolean): Block[
 function receiptBlocks(order: Order, rest: Restaurant, isStore: boolean): Block[] {
   const z = scale(false);
   const kind = orderKind(order);
-  const b: Block[] = [...headerBlocks(order, rest, isStore, kind === 'delivery' ? 'وصل الدليفري' : 'وصل الزبون', false)];
+  const b: Block[] = [...headerBlocks(order, rest, isStore, kind === 'delivery' ? 'وصل الدليفري' : 'وصل الكاشير', false)];
   b.push(...orderBlocks(order, rest, false));
   // Part 3 — everything the driver needs
   const name = customerName(order);
@@ -304,7 +304,7 @@ function receiptBlocks(order: Order, rest: Restaurant, isStore: boolean): Block[
   const area = customerArea(order);
   const addr = customerAddress(order);
   b.push({ t: 'line', heavy: true });
-  b.push({ t: 'section', s: 'معلومات التوصيل' });
+  b.push({ t: 'section', s: kind === 'delivery' ? 'معلومات التوصيل' : 'الزبون' });
   if (name) b.push({ t: 'kv', k: 'الاسم', v: name, size: z.row });
   if (phone) b.push({ t: 'kv', k: 'الهاتف', v: phone, size: 23 });
   if (area) b.push({ t: 'kv', k: 'المنطقة', v: area, size: z.row });
