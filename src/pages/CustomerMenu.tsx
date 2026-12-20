@@ -11120,8 +11120,19 @@ export const PublicMenuView: React.FC<PublicMenuViewProps> = ({
   const [syncTick, setSyncTick] = useState(0);
   const [branchNowMs, setBranchNowMs] = useState(() => Date.now());
   const [branchPickerOpen, setBranchPickerOpen] = useState(false);
-  const [hasChosenBranch, setHasChosenBranch] = useState(false);
-  const [selectedBranchId, setSelectedBranchId] = useState<string>(restaurantId);
+  // Read the 24 h branch choice before the first paint so the picker never flashes.
+  const savedEntryBranch = useMemo(() => {
+    try {
+      const raw = window.localStorage.getItem(`mp_branch_choice_entry:${restaurantId}`);
+      const saved = raw ? (JSON.parse(raw) as { id?: string; at?: number }) : null;
+      return saved?.id && Date.now() - Number(saved.at || 0) < 24 * 3600 * 1000 ? saved.id : '';
+    } catch {
+      return '';
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const [hasChosenBranch, setHasChosenBranch] = useState(Boolean(savedEntryBranch));
+  const [selectedBranchId, setSelectedBranchId] = useState<string>(savedEntryBranch || restaurantId);
 
   useEffect(() => {
     let active = true;
@@ -11310,6 +11321,10 @@ export const PublicMenuView: React.FC<PublicMenuViewProps> = ({
     if (typeof window !== 'undefined') {
       try {
         window.localStorage.setItem(`mp_branch_choice:${rootRid}`, JSON.stringify({ id: branchId, at: Date.now() }));
+        window.localStorage.setItem(
+          `mp_branch_choice_entry:${restaurantId}`,
+          JSON.stringify({ id: branchId, at: Date.now() })
+        );
       } catch {
         /* ignore */
       }
