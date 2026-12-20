@@ -598,6 +598,8 @@ export interface Restaurant {
     [key: string]: any;
   };
   deliveryZones?: DeliveryZone[];
+  /** Hide «منطقتي غير موجودة – يحددها الكاشير لاحقاً» in the customer area list. */
+  hideUnlistedArea?: boolean;
   freeDeliveryMin?: number;
   offerPopup?: {
     enabled?: boolean;

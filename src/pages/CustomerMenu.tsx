@@ -1938,6 +1938,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
   const [gpsCoords, setGpsCoords] = useState<{ lat: string; lng: string } | null>(null);
   const [gpsLoading, setGpsLoading] = useState(false);
   const [gpsAttempted, setGpsAttempted] = useState(false);
+  const [gpsSkipped, setGpsSkipped] = useState(false);
   const [gpsErrorMsg, setGpsErrorMsg] = useState('');
   const gpsSectionRef = useRef<HTMLDivElement | null>(null);
   const [isSubmittingOrder, setIsSubmittingOrder] = useState(false);
@@ -2944,7 +2945,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
     if (!isTwoPartNameValid(customerName) || !isValidWhatsAppPhone(customerPhone)) return false;
     if (orderType !== 'delivery' || estoreCheckoutOpen) return true;
     if (deliveryZones.length > 0 && !activeZone && !unlistedAreaSelected) return false;
-    if (!gpsCoords) return false;
+    if (!gpsCoords && !gpsSkipped) return false;
     return customerAddress.trim().length >= 5;
   };
   const coRestoredRef = useRef(false);
@@ -3035,7 +3036,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
       return;
     }
 
-    if (!estoreCheckoutOpen && orderType === 'delivery' && !gpsCoords) {
+    if (!estoreCheckoutOpen && orderType === 'delivery' && !gpsCoords && !gpsSkipped) {
       gpsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       showToast('يرجى الضغط على زر "تحديد موقعي الحالي" أولاً لتحديد موقعك');
       return;
@@ -8771,7 +8772,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
 
                   {/* 3. Clean Single-Surface Location & Detailed Address */}
                   {orderType === 'delivery' && (() => {
-                    const hasLocError = checkoutTriedSubmit && !gpsCoords;
+                    const hasLocError = checkoutTriedSubmit && !gpsCoords && !gpsSkipped;
                     const hasAddrError = checkoutTriedSubmit && customerAddress.trim().length < 5;
 
                     return (
@@ -8847,6 +8848,15 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
 
                           {gpsErrorMsg && !gpsCoords && (
                             <div className="pm-co-warn">{gpsErrorMsg}</div>
+                          )}
+                          {gpsAttempted && !gpsCoords && !gpsLoading && (
+                            <button
+                              type="button"
+                              className={`pm-gps-skip-btn ${gpsSkipped ? 'is-on' : ''}`}
+                              onClick={() => setGpsSkipped((v) => !v)}
+                            >
+                              {gpsSkipped ? '✓ ' : ''}أرسل بدون موقع — الكاشير يتصل بيك لتأكيد العنوان
+                            </button>
                           )}
                         </div>
 
@@ -9095,6 +9105,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                                     );
                                   })
                                 )}
+                                {!rest?.hideUnlistedArea && (
                                 <button
                                   type="button"
                                   role="option"
@@ -9116,6 +9127,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                                     <span className="pm-zone-row-name">منطقتي غير موجودة – يحددها الكاشير لاحقاً</span>
                                   </span>
                                 </button>
+                                )}
                               </div>
   
                             </div>

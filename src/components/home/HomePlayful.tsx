@@ -108,6 +108,16 @@ const reveal = (reduced: boolean | null, delay = 0) =>
         transition: { duration: 0.9, delay, ease: EASE_APPLE as any },
       };
 
+/** Hero: plays at once on load (no wait for scroll), short and quick. */
+const heroReveal = (reduced: boolean | null, delay = 0) =>
+  reduced
+    ? {}
+    : {
+        initial: { opacity: 0, y: 14 },
+        animate: { opacity: 1, y: 0 },
+        transition: { duration: 0.45, delay, ease: EASE_APPLE as any },
+      };
+
 /** Cards and big panels: rise 60px from 94% scale and fade in. */
 const revealCard = (reduced: boolean | null, delay = 0) =>
   reduced
@@ -128,7 +138,7 @@ const MaskLine: React.FC<{ children: React.ReactNode; delay: number; className?:
         className="mp-hp-mask-in"
         initial={reduced ? false : { y: '100%', opacity: 0 }}
         animate={{ y: '0%', opacity: 1 }}
-        transition={{ duration: 1.05, delay, ease: EASE_APPLE as any }}
+        transition={{ duration: 0.55, delay: delay * 0.4, ease: EASE_APPLE as any }}
       >
         {children}
       </motion.span>
@@ -250,7 +260,7 @@ export const PlayfulHero: React.FC<HeroProps> = ({
         >
           <TapMascot variant="yellow" />
         </motion.div>
-        <motion.span className="mp-hp-pill" {...reveal(reduced, 0.15)}>
+        <motion.span className="mp-hp-pill" {...heroReveal(reduced, 0.05)}>
           SCAN · ORDER · ENJOY
         </motion.span>
         <h1 className="mp-hp-title">
@@ -261,10 +271,10 @@ export const PlayfulHero: React.FC<HeroProps> = ({
             </MaskLine>
           ) : null}
         </h1>
-        <motion.p className="mp-hp-lead" {...reveal(reduced, 0.3)}>
+        <motion.p className="mp-hp-lead" {...heroReveal(reduced, 0.1)}>
           {lead}
         </motion.p>
-        <motion.div className="mp-hp-cta-row" {...reveal(reduced, 0.38)}>
+        <motion.div className="mp-hp-cta-row" {...heroReveal(reduced, 0.15)}>
           <button type="button" className="mp-hp-btn" onClick={onPrimary}>
             {primaryText}
           </button>
@@ -274,7 +284,7 @@ export const PlayfulHero: React.FC<HeroProps> = ({
             </a>
           ) : null}
         </motion.div>
-        <motion.div className="mp-hp-chips" {...reveal(reduced, 0.46)}>
+        <motion.div className="mp-hp-chips" {...heroReveal(reduced, 0.2)}>
           <span className="mp-hp-chip">
             <QrCode size={15} /> {L('QR للطاولات', 'Table QR')}
           </span>

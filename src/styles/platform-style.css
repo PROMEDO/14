@@ -36381,3 +36381,22 @@ html[data-theme="dark"] .mp-dbs-alert { color: #fbbf24; }
 .pm-co-zone-inline .pm-zone-card.has-error { border-color: #f87171; box-shadow: 0 0 0 1px #f87171; }
 .pm-co-zone-inline.is-open .pm-zone-card { border-color: var(--pm-brand); }
 .pm-co-scroll .pm-checkout-input.has-error { border-color: #f87171 !important; box-shadow: 0 0 0 1px #f87171; }
+
+/* Promo ticket: readable small lines (were 9–9.5px and faint) */
+.mp-promo-ticket-eyebrow { font-size: 11px; font-weight: 800; color: var(--mp-ticket-ink); opacity: 0.85; }
+.mp-promo-ticket .mp-promo-ticket-footer,
+.mp-promo-ticket.is-compact-promo .mp-promo-ticket-footer { font-size: 10.5px; font-weight: 700; }
+.mp-promo-ticket.is-compact-promo .mp-promo-ticket-title { font-size: 13px; }
+.pm-gps-skip-btn {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px dashed var(--pm-line);
+  background: var(--pm-card);
+  color: var(--pm-ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.pm-gps-skip-btn.is-on { border-style: solid; border-color: var(--pm-brand); background: color-mix(in srgb, var(--pm-brand) 8%, var(--pm-card)); }

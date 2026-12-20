@@ -299,6 +299,8 @@ export const SettingsPage: React.FC = () => {
     weeklyHours,
     setWeeklyHours,
     deliveryZonesState,
+    hideUnlistedArea,
+    toggleHideUnlistedArea,
     setDeliveryZonesState,
     terms,
     showToast,
@@ -1296,6 +1298,18 @@ export const SettingsPage: React.FC = () => {
                 placeholder="مثال: 30 دقيقة"
               />
             </label>
+
+            <div className="mp-s3-row">
+              <div className="mp-s3-row-main">
+                <div>
+                  <div className="mp-s3-row-title">خيار «منطقتي غير موجودة»</div>
+                  <div className="mp-s3-row-sub">
+                    {hideUnlistedArea ? 'مخفي — الزبون يختار من مناطقك فقط' : 'يطلع آخر القائمة والكاشير يحدد المنطقة لاحقاً'}
+                  </div>
+                </div>
+              </div>
+              <Switch on={!hideUnlistedArea} label="إظهار خيار منطقتي غير موجودة" onToggle={toggleHideUnlistedArea} />
+            </div>
 
             {deliveryZonesState.length === 0 ? (
               <button

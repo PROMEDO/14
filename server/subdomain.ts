@@ -696,7 +696,7 @@ export function injectSubdomainHtmlMeta(
   }).replace(/</g, '\\u003c');
 
   const embedImg = escapeHtml(resolvedStoreImg);
-  const pageTitleText = `${storeName} – المنيو الإلكتروني الذكي | Menu Plus`;
+  const pageTitleText = `${storeName} — المنيو الإلكتروني وطلبات الواتساب | Menu Plus`;
 
   let out = html
     .replace(/<script[^>]*type="application\/ld\+json"[^>]*>[\s\S]*?<\/script>/gi, '')

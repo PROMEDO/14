@@ -5395,6 +5395,7 @@ async function startServer() {
           const base = path.basename(filePath).toLowerCase();
           if (base === 'sw.js' || base === 'manifest.webmanifest' || base === 'index.html') {
             setNoStoreHtmlHeaders(res);
+            if (base === 'manifest.webmanifest') res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
           } else {
             res.setHeader('Cache-Control', 'public, max-age=604800');
           }

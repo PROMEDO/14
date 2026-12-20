@@ -5105,6 +5105,11 @@ function useDashboardController({
     acceptClosedOrders,
     setAcceptClosedOrders,
     toggleAcceptClosedOrders,
+    hideUnlistedArea: Boolean(rest?.hideUnlistedArea),
+    toggleHideUnlistedArea: () => {
+      const payload: Restaurant = { ...buildSettingsPayloadFromState(), hideUnlistedArea: !rest?.hideUnlistedArea };
+      void putItemAndSync<Restaurant>(`restaurants/${rid}`, payload).then(() => onRefresh());
+    },
     orderChannel,
     whatsappEnabled,
     telegramEnabled,
