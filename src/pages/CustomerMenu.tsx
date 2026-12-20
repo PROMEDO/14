@@ -9020,7 +9020,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                                   </button>
                                 </div>
                               )}
-                              <div className="pm-zone-search-wrap">
+                              <div className="pm-zone-search-wrap" style={estoreFullPdp ? undefined : { display: 'none' }}>
                                 <div className="pm-zone-search-box">
                                   <Search size={15} className="pm-zone-search-ico" aria-hidden="true" />
                                   <input
