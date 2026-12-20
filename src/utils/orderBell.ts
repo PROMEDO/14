@@ -34,80 +34,25 @@ function scheduleBellChime(ctx: AudioContext, tone: 'chime' | 'bell' | 'alert') 
   if (nowMs - lastBellTriggeredAt < 900) return;
   lastBellTriggeredAt = nowMs;
 
-  const baseNow = ctx.currentTime + 0.02;
-  // Boosted by +50% over original levels (with soft compressor headroom protection)
-  const VOLUME_BOOST = 1.5;
-
-  let outputNode: AudioNode = ctx.destination;
-  try {
-    if (typeof ctx.createDynamicsCompressor === 'function') {
-      const comp = ctx.createDynamicsCompressor();
-      comp.threshold.setValueAtTime(-10, baseNow);
-      comp.knee.setValueAtTime(12, baseNow);
-      comp.ratio.setValueAtTime(6, baseNow);
-      comp.attack.setValueAtTime(0.004, baseNow);
-      comp.release.setValueAtTime(0.18, baseNow);
-      comp.connect(ctx.destination);
-      outputNode = comp;
-    }
-  } catch {
-    outputNode = ctx.destination;
-  }
-
-  const baseNotes: Array<{ freq: number; delay: number; duration: number; gain: number; shimmer?: number }> =
-    tone === 'bell'
-      ? [
-          { freq: 987.77, delay: 0, duration: 0.48, gain: 0.11 * VOLUME_BOOST, shimmer: 1975.53 },
-          { freq: 1318.51, delay: 0.13, duration: 0.68, gain: 0.125 * VOLUME_BOOST, shimmer: 2637.02 },
-        ]
-      : tone === 'alert'
-      ? [
-          { freq: 659.25, delay: 0, duration: 0.28, gain: 0.1 * VOLUME_BOOST, shimmer: 1318.51 },
-          { freq: 880, delay: 0.14, duration: 0.42, gain: 0.115 * VOLUME_BOOST, shimmer: 1760 },
-        ]
-      : [
-          { freq: 587.33, delay: 0, duration: 0.34, gain: 0.1 * VOLUME_BOOST },
-          { freq: 783.99, delay: 0.11, duration: 0.4, gain: 0.11 * VOLUME_BOOST },
-          { freq: 1046.5, delay: 0.22, duration: 0.56, gain: 0.105 * VOLUME_BOOST, shimmer: 2093 },
-        ];
-
-  // Ring 3 consecutive times on each incoming order arrival
-  const REPEAT_COUNT = 3;
-  const REPEAT_INTERVAL_SEC = 0.72;
-
-  for (let rep = 0; rep < REPEAT_COUNT; rep++) {
-    const repOffset = rep * REPEAT_INTERVAL_SEC;
-    baseNotes.forEach(({ freq, delay, duration, gain: peakGain, shimmer }) => {
-      const start = baseNow + repOffset + delay;
+  // Same soft two-note chime as the POS app (src/pos/main.ts tone()), so the order sound is identical everywhere.
+  void tone;
+  const t0 = ctx.currentTime + 0.02;
+  const note = (freq: number, at: number) => {
+    for (const [mult, vol] of [[1, 0.32], [2, 0.06]] as const) {
       const osc = ctx.createOscillator();
-      const gainNode = ctx.createGain();
-      osc.type = tone === 'alert' ? 'triangle' : 'sine';
-      osc.frequency.setValueAtTime(freq, start);
-
-      gainNode.gain.setValueAtTime(0.0001, start);
-      gainNode.gain.linearRampToValueAtTime(peakGain, start + 0.014);
-      gainNode.gain.exponentialRampToValueAtTime(0.0001, start + duration);
-
-      osc.connect(gainNode);
-      gainNode.connect(outputNode);
-      osc.start(start);
-      osc.stop(start + duration + 0.03);
-
-      if (shimmer) {
-        const shimmerOsc = ctx.createOscillator();
-        const shimmerGain = ctx.createGain();
-        shimmerOsc.type = 'sine';
-        shimmerOsc.frequency.setValueAtTime(shimmer, start);
-        shimmerGain.gain.setValueAtTime(0.0001, start);
-        shimmerGain.gain.linearRampToValueAtTime(0.02 * VOLUME_BOOST, start + 0.012);
-        shimmerGain.gain.exponentialRampToValueAtTime(0.0001, start + duration * 0.72);
-        shimmerOsc.connect(shimmerGain);
-        shimmerGain.connect(outputNode);
-        shimmerOsc.start(start);
-        shimmerOsc.stop(start + duration + 0.03);
-      }
-    });
-  }
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq * mult;
+      g.gain.setValueAtTime(0.0001, t0 + at);
+      g.gain.exponentialRampToValueAtTime(vol, t0 + at + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + 1.1);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(t0 + at);
+      osc.stop(t0 + at + 1.15);
+    }
+  };
+  note(880, 0); // A5
+  note(1174.66, 0.22); // D6
 }
 
 export function unlockBellAudio() {
