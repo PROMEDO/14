@@ -7,19 +7,16 @@
  * /pos-lite — very light screen for the SUNMI POS app (and any weak device). Plain TypeScript, no React.
  *
  *  Bottom bar (right → left): الإعدادات · الرئيسية · الطلبات · المنيو
- *  - الرئيسية: new orders waiting (the screen returns here after 5 idle minutes).
- *  - الطلبات: current + finished orders of the open branch.
- *  - المنيو: categories / items on-off with a pause popup (duration + hide or «غير متوفر»).
- *  - الإعدادات: branch, receiving orders, printing, sound, test print, update.
  *
- * Only the open branch: its orders, its alerts, its prints. New orders arrive through the
- * server's live channel (SSE) instantly; a slow database check every 20s is only a safety net.
+ * How new orders arrive (same path the dashboard uses on Hostinger, where long-lived SSE is cut by the proxy):
+ *  - every 2s: /api/realtime/version (memory only, no database) → when it changes, fetch the orders;
+ *  - every 10s: fetch the orders anyway (one indexed query, 30 rows, this branch only) as a safety net.
+ *  Every request has a timeout, so one stuck request can never freeze the screen.
  */
 
 import './pos.css';
-import type { Category, MenuItem, Order, Restaurant } from '../types';
+import type { Category, ManualPauseBehavior, ManualPauseDurationPreset, MenuItem, Order, Restaurant } from '../types';
 import { computePauseUntil } from '../utils/availability';
-import type { ManualPauseBehavior, ManualPauseDurationPreset } from '../types';
 import {
   customerAddress,
   customerArea,
@@ -29,10 +26,10 @@ import {
   locationCodes,
   num,
   orderClock,
+  orderDate,
   orderKind,
   orderNotes,
   orderNumber,
-  orderTs,
   orderTypeLabel,
   receiptTicketPng,
   waNumber,
@@ -95,19 +92,22 @@ const appVersion = () => {
 type Tab = 'settings' | 'home' | 'orders' | 'menu';
 type ReceiptMode = 'ask' | 'always' | 'never';
 
+const mem: Record<string, string> = {};
 const pref = {
   get(key: string, def: string) {
     try {
-      return localStorage.getItem(`mp_pos_${key}`) ?? def;
+      const v = localStorage.getItem(`mp_pos_${key}`);
+      return v ?? mem[key] ?? def;
     } catch {
-      return def;
+      return mem[key] ?? def;
     }
   },
   set(key: string, val: string) {
+    mem[key] = val;
     try {
       localStorage.setItem(`mp_pos_${key}`, val);
     } catch {
-      // ignore
+      // memory copy above still works for this session
     }
   },
 };
@@ -116,45 +116,49 @@ const pref = {
 // State
 // ---------------------------------------------------------------------------
 
+interface PauseDraft {
+  kind: 'cat' | 'item';
+  id: string;
+  name: string;
+  count: number;
+  preset: ManualPauseDurationPreset;
+  behavior: ManualPauseBehavior;
+  step: 1 | 2;
+}
+
 const state = {
   tab: 'home' as Tab,
   rid: pref.get('rid', ''),
   rests: new Map<string, Restaurant>(),
   cats: [] as Category[],
   items: [] as MenuItem[],
-  orders: [] as Order[],
-  ordersFilter: 'active' as 'active' | 'done',
+  orders: [] as Order[], // newest page (home + top of the log)
+  older: [] as Order[], // «تحميل المزيد» pages of the log
+  olderDone: false,
+  loadingOlder: false,
+  logFilter: 'all' as 'all' | 'active' | 'done',
   expanded: '',
-  openCat: '',
+  menuCat: '', // open category page in المنيو
   online: false,
-  live: false,
+  lastOk: 0,
+  lastError: '',
+  version: 0,
   loaded: false,
   loggedOut: false,
   autoKitchen: pref.get('auto_kitchen', 'on') !== 'off',
+  kitchenCopies: Math.max(1, Math.min(3, Number(pref.get('kitchen_copies', '1')) || 1)),
+  autoAccept: pref.get('auto_accept', 'off') === 'on',
   receiptMode: (pref.get('receipt_mode', 'ask') as ReceiptMode) || 'ask',
   sound: pref.get('sound', 'on') !== 'off',
-  alerts: [] as string[],
+  alerts: [] as Order[],
   branchSheet: false,
-  pause: null as null | { kind: 'cat' | 'item'; id: string; name: string; preset: ManualPauseDurationPreset; behavior: ManualPauseBehavior },
+  pause: null as PauseDraft | null,
   busy: new Set<string>(),
   lastSig: '',
 };
 
-const seenKey = () => `seen_${state.rid}`;
-function readSeen(): Set<string> | null {
-  try {
-    const raw = pref.get(seenKey(), '');
-    if (!raw) return null;
-    const v = JSON.parse(raw);
-    return Array.isArray(v) ? new Set(v.map(String)) : null;
-  } catch {
-    return null;
-  }
-}
-const writeSeen = (s: Set<string>) => pref.set(seenKey(), JSON.stringify(Array.from(s).slice(-400)));
-
 // ---------------------------------------------------------------------------
-// Server
+// Server (every request times out — a hung request must never freeze the app)
 // ---------------------------------------------------------------------------
 
 function csrf(): string {
@@ -162,24 +166,37 @@ function csrf(): string {
   return m ? decodeURIComponent(m[1]) : '';
 }
 
+async function req(url: string, init: RequestInit = {}, ms = 8000): Promise<Response> {
+  const ctl = new AbortController();
+  const t = window.setTimeout(() => ctl.abort(), ms);
+  try {
+    return await fetch(url, { credentials: 'include', cache: 'no-store', ...init, signal: ctl.signal });
+  } finally {
+    window.clearTimeout(t);
+  }
+}
+
 async function getJson(url: string): Promise<any> {
-  const res = await fetch(url, { credentials: 'include', cache: 'no-store' });
+  const res = await req(url);
   if (res.status === 401) {
     state.loggedOut = true;
     throw new Error('401');
   }
-  if (!res.ok) throw new Error(String(res.status));
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
   state.loggedOut = false;
   return res.json();
 }
 
 async function putRecord(key: string, value: unknown): Promise<void> {
-  const res = await fetch('/api/db', {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'content-type': 'application/json', 'x-csrf-token': csrf() },
-    body: JSON.stringify({ put: { [key]: value } }),
-  });
+  const res = await req(
+    '/api/db',
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-csrf-token': csrf() },
+      body: JSON.stringify({ put: { [key]: value } }),
+    },
+    15000
+  );
   if (!res.ok) {
     let msg = 'تعذر الحفظ';
     try {
@@ -209,10 +226,23 @@ async function loadCatalog(): Promise<void> {
   state.items = items;
   if (!state.rid || !rests.has(state.rid)) {
     const target = String(data?.targetRid || '');
-    const main = branches()[0];
-    setRid(rests.has(target) ? target : main?.id || '', false);
+    setRid(rests.has(target) ? target : branches()[0]?.id || '', false);
   }
 }
+
+function parseOrders(data: any, rid: string): Order[] {
+  const recs = (data?.records || {}) as Record<string, any>;
+  const keys: string[] = Array.isArray(data?.orderKeys) ? data.orderKeys : Object.keys(recs);
+  const list: Order[] = [];
+  for (const k of keys) {
+    const v = recs[k];
+    if (v && typeof v === 'object' && (v.rid === rid || !v.rid)) list.push({ ...v, id: v.id || k.slice(7) });
+  }
+  return list.sort((a, b) => ts(b) - ts(a));
+}
+
+const ordersUrl = (rid: string, offset = 0) =>
+  `/api/dashboard/orders?exact=1&limit=30&offset=${offset}&rid=${encodeURIComponent(rid)}`;
 
 let fetching = false;
 let refetch = false;
@@ -225,22 +255,17 @@ async function fetchOrders(): Promise<void> {
   fetching = true;
   const rid = state.rid;
   try {
-    const data = await getJson(`/api/dashboard/orders?exact=1&limit=40&rid=${encodeURIComponent(rid)}`);
+    const data = await getJson(ordersUrl(rid));
     if (rid !== state.rid) return;
-    const recs = (data?.records || {}) as Record<string, any>;
-    const keys: string[] = Array.isArray(data?.orderKeys) ? data.orderKeys : Object.keys(recs);
-    const list: Order[] = [];
-    for (const k of keys) {
-      const v = recs[k];
-      if (v && typeof v === 'object' && (v.rid === rid || !v.rid)) list.push({ ...v, id: v.id || k.slice(7) });
-    }
-    list.sort((a, b) => orderTs(b) - orderTs(a));
-    state.orders = list;
+    state.orders = parseOrders(data, rid);
     state.online = true;
+    state.lastOk = Date.now();
+    state.lastError = '';
     state.loaded = true;
     handleArrivals();
-  } catch {
+  } catch (err) {
     state.online = false;
+    state.lastError = err instanceof Error ? (err.name === 'AbortError' ? 'انتهت مهلة الاتصال' : err.message) : 'خطأ';
   } finally {
     fetching = false;
     render();
@@ -251,51 +276,52 @@ async function fetchOrders(): Promise<void> {
   }
 }
 
-// Live channel: the server pushes «something changed for this branch» the moment an order lands.
-let es: EventSource | null = null;
-let esRetry = 0;
-let soonTimer = 0;
-const fetchSoon = () => {
-  window.clearTimeout(soonTimer);
-  soonTimer = window.setTimeout(() => void fetchOrders(), 150);
-};
-
-function connectLive() {
-  if (es) {
-    es.close();
-    es = null;
+async function loadOlder() {
+  if (state.loadingOlder || state.olderDone) return;
+  state.loadingOlder = true;
+  render();
+  const rid = state.rid;
+  try {
+    const data = await getJson(ordersUrl(rid, state.orders.length + state.older.length));
+    if (rid !== state.rid) return;
+    const known = new Set([...state.orders, ...state.older].map((o) => o.id));
+    const more = parseOrders(data, rid).filter((o) => !known.has(o.id));
+    state.older.push(...more);
+    if (!data?.hasMore || !more.length) state.olderDone = true;
+  } catch {
+    toast('تعذر تحميل الطلبات الأقدم');
+  } finally {
+    state.loadingOlder = false;
+    render();
   }
-  if (!state.rid || typeof EventSource === 'undefined') return;
-  const src = new EventSource(`/api/realtime/events?scope=dashboard&rid=${encodeURIComponent(state.rid)}`, {
-    withCredentials: true,
-  });
-  es = src;
-  src.addEventListener('ready', () => {
-    state.live = true;
-    esRetry = 0;
-    fetchSoon();
-  });
-  src.addEventListener('update', (ev) => {
-    try {
-      const d = JSON.parse((ev as MessageEvent).data || '{}');
-      if (Array.isArray(d.rids) && d.rids.length && !d.rids.includes(state.rid)) return;
-    } catch {
-      // ignore
+}
+
+/** Cheap check (server memory, no database): has anything changed for this branch? */
+let checking = false;
+async function checkVersion() {
+  if (!state.rid || checking || state.loggedOut) return;
+  checking = true;
+  try {
+    const res = await req(`/api/realtime/version?scope=dashboard&rid=${encodeURIComponent(state.rid)}`, {}, 5000);
+    if (res.status === 401) {
+      state.loggedOut = true;
+      render();
+      return;
     }
-    fetchSoon();
-  });
-  src.addEventListener('reconnect', () => {
-    src.close();
-    if (es === src) es = null;
-    window.setTimeout(connectLive, 300);
-  });
-  src.onerror = () => {
-    state.live = false;
-    src.close();
-    if (es === src) es = null;
-    esRetry = Math.min(esRetry + 1, 6);
-    window.setTimeout(connectLive, 1000 * esRetry);
-  };
+    if (!res.ok) return;
+    const v = Number((await res.json())?.version || 0);
+    if (v && v !== state.version) {
+      const first = state.version === 0;
+      state.version = v;
+      if (!first) void fetchOrders();
+    }
+    state.online = true;
+    state.lastOk = Math.max(state.lastOk, Date.now());
+  } catch {
+    // the 10s order check still runs
+  } finally {
+    checking = false;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -318,17 +344,20 @@ function brandName(): string {
   return (parent?.n || r.n || 'منيو بلس') as string;
 }
 
-function setRid(rid: string, reconnect = true) {
+function setRid(rid: string, refresh = true) {
   if (!rid) return;
   state.rid = rid;
   pref.set('rid', rid);
   state.orders = [];
+  state.older = [];
+  state.olderDone = false;
   state.alerts = [];
   state.loaded = false;
-  state.openCat = '';
-  if (reconnect) {
-    connectLive();
+  state.menuCat = '';
+  state.version = 0;
+  if (refresh) {
     void fetchOrders();
+    void checkVersion();
   }
 }
 
@@ -337,6 +366,14 @@ const isStoreRest = (r: Restaurant) => ['store', 'market', 'shop', 'boutique'].i
 // ---------------------------------------------------------------------------
 // Orders
 // ---------------------------------------------------------------------------
+
+/** Order time in ms (same rule as the server: seconds are accepted too). */
+function ts(o: Order): number {
+  const raw = Number((o as any).at || 0);
+  if (Number.isFinite(raw) && raw > 0) return raw < 1e12 ? raw * 1000 : raw;
+  const p = Date.parse(String((o as any).createdAt || ''));
+  return Number.isFinite(p) ? p : 0;
+}
 
 function statusOf(o: Order): string {
   const raw = String(o.st || o.status || 'new').toLowerCase();
@@ -365,26 +402,46 @@ function nextStatus(o: Order): { value: string; label: string } | null {
   return null;
 }
 
+/** Orders already known on this device (per branch). First load only remembers, it does not ring. */
+let seen: Set<string> | null = null;
+let seenRid = '';
+function loadSeen(): Set<string> | null {
+  try {
+    const raw = pref.get(`seen_${state.rid}`, '');
+    const v = raw ? JSON.parse(raw) : null;
+    return Array.isArray(v) ? new Set(v.map(String)) : null;
+  } catch {
+    return null;
+  }
+}
+
 function handleArrivals() {
-  const seen = readSeen();
+  if (seenRid !== state.rid) {
+    seen = loadSeen();
+    seenRid = state.rid;
+  }
   if (!seen) {
-    writeSeen(new Set(state.orders.map((o) => o.id)));
+    seen = new Set(state.orders.map((o) => o.id));
+    pref.set(`seen_${state.rid}`, JSON.stringify(Array.from(seen)));
     return;
   }
-  const fresh = state.orders
-    .filter((o) => !seen.has(o.id) && statusOf(o) === 'new' && Date.now() - orderTs(o) < 30 * 60_000)
-    .sort((a, b) => orderTs(a) - orderTs(b));
+  const fresh = state.orders.filter((o) => !seen!.has(o.id) && statusOf(o) === 'new').sort((a, b) => ts(a) - ts(b));
   for (const o of state.orders) seen.add(o.id);
-  writeSeen(seen);
+  pref.set(`seen_${state.rid}`, JSON.stringify(Array.from(seen).slice(-400)));
   if (!fresh.length) return;
   for (const o of fresh) {
-    if (state.autoKitchen) printKitchen(o);
-    if (state.autoKitchen && state.receiptMode === 'always') printReceipt(o);
-    if (!state.alerts.includes(o.id)) state.alerts.push(o.id);
+    if (state.autoKitchen) {
+      for (let i = 0; i < state.kitchenCopies; i++) printKitchen(o);
+      if (state.receiptMode === 'always') printReceipt(o);
+      if (state.autoAccept) void setStatus(o, 'preparing', true);
+    }
+    if (!state.alerts.some((a) => a.id === o.id)) state.alerts.push(o);
   }
+  state.tab = 'home';
+  state.menuCat = '';
   ringAlert();
   try {
-    navigator.vibrate?.([300, 150, 300, 150, 300]);
+    navigator.vibrate?.([400, 150, 400, 150, 400]);
   } catch {
     // ignore
   }
@@ -400,16 +457,19 @@ function printReceipt(o: Order) {
   if (!printPng(receiptTicketPng(o, r, isStoreRest(r)))) toast('تعذرت الطباعة — تأكد من الطابعة والورق');
 }
 
-async function setStatus(o: Order, value: string) {
+async function setStatus(o: Order, value: string, quiet = false) {
   if (state.busy.has(o.id)) return;
   state.busy.add(o.id);
   render();
   try {
-    const next = { ...o, st: value, status: value === 'new' ? 'pending' : value };
+    const cur = state.orders.find((x) => x.id === o.id) || state.older.find((x) => x.id === o.id) || o;
+    const next = { ...cur, st: value, status: value === 'new' ? 'pending' : value };
     await putRecord(`orders/${o.id}`, next);
-    state.orders = state.orders.map((x) => (x.id === o.id ? next : x));
+    const swap = (x: Order) => (x.id === o.id ? next : x);
+    state.orders = state.orders.map(swap);
+    state.older = state.older.map(swap);
   } catch (err) {
-    toast(err instanceof Error ? err.message : 'تعذر الحفظ');
+    if (!quiet) toast(err instanceof Error ? err.message : 'تعذر الحفظ');
   } finally {
     state.busy.delete(o.id);
     render();
@@ -431,13 +491,16 @@ function activePause(e: any): { until: number | null; behavior: string } | null 
   return null;
 }
 
+function clock(t: number): string {
+  return new Date(t).toLocaleTimeString('ar-IQ-u-nu-latn', { hour: '2-digit', minute: '2-digit' }).replace(/[\u200e\u200f\u061c]/g, '');
+}
+
 function pauseLabel(p: { until: number | null; behavior: string }): string {
   const what = p.behavior === 'badge' ? 'غير متوفر' : 'مخفي';
   if (p.until === null) return `${what} — دائماً`;
   const d = new Date(p.until);
   const sameDay = d.toDateString() === new Date().toDateString();
-  const t = d.toLocaleTimeString('ar-IQ-u-nu-latn', { hour: '2-digit', minute: '2-digit' }).replace(/[\u200e\u200f\u061c]/g, '');
-  return `${what} حتى ${sameDay ? t : `${d.getDate()}/${d.getMonth() + 1} ${t}`}`;
+  return `${what} حتى ${sameDay ? clock(p.until) : `${d.getDate()}/${d.getMonth() + 1} ${clock(p.until)}`}`;
 }
 
 function menuRid(): string {
@@ -445,6 +508,9 @@ function menuRid(): string {
   if (state.cats.some((c) => c.rid === r.id)) return r.id;
   return r.parentRid && state.cats.some((c) => c.rid === r.parentRid) ? String(r.parentRid) : r.id;
 }
+
+const itemsOf = (c: Category) =>
+  state.items.filter((i) => i.cat === c.id && i.rid === c.rid).sort((a, b) => (Number(a.o) || 0) - (Number(b.o) || 0));
 
 async function saveEntity(kind: 'cat' | 'item', id: string, mutate: (rec: any) => any, okMsg: string) {
   const list: any[] = kind === 'cat' ? state.cats : state.items;
@@ -476,7 +542,7 @@ function resumeEntity(kind: 'cat' | 'item', id: string) {
       if (kind === 'item') r.available = true;
       return r;
     },
-    'رجع متوفر بالمنيو'
+    kind === 'cat' ? 'القسم رجع متوفر' : 'الصنف رجع متوفر'
   );
 }
 
@@ -495,41 +561,84 @@ function confirmPause() {
       if (p.kind === 'item') r.available = !permanentHide;
       return r;
     },
-    p.behavior === 'hide' ? 'انخفى من المنيو' : 'صار «غير متوفر» بالمنيو'
+    `${p.kind === 'cat' ? 'القسم' : 'الصنف'} ${p.behavior === 'hide' ? 'انخفى من المنيو' : 'صار «غير متوفر»'}`
   );
 }
 
 // ---------------------------------------------------------------------------
-// Settings that live on the restaurant (affect the dashboard and the menu too)
+// Settings stored on the restaurant (they change the dashboard and the menu too)
 // ---------------------------------------------------------------------------
 
-async function setReceiving(on: boolean) {
+type OrderTypes = { delivery?: boolean; pickup?: boolean; table?: boolean };
+
+const typesOf = (r: Restaurant): OrderTypes => ({ delivery: true, pickup: true, table: false, ...((r as any).enabledOrderTypes || {}) });
+
+const receivingOn = () => {
+  const r = currentRest();
+  const t = typesOf(r);
+  return !r.viewOnlyMode && Boolean(t.delivery || t.pickup || t.table);
+};
+
+async function saveRest(change: (r: any) => any, okMsg: string, busyKey: string) {
   const rid = state.rid;
-  if (state.busy.has('receiving')) return;
-  state.busy.add('receiving');
+  if (state.busy.has(busyKey)) return;
+  state.busy.add(busyKey);
   render();
   try {
     await loadCatalog(); // fresh copy before writing the whole record
     const rec = state.rests.get(rid);
     if (!rec) throw new Error('تعذر قراءة بيانات الفرع');
-    const next = { ...rec, viewOnlyMode: !on };
+    const next = change({ ...rec });
     await putRecord(`restaurants/${rid}`, next);
     state.rests.set(rid, next);
-    toast(on ? 'الطلبات مفتوحة' : 'الطلبات متوقفة — المنيو للعرض فقط');
+    toast(okMsg);
   } catch (err) {
     toast(err instanceof Error ? err.message : 'تعذر الحفظ');
   } finally {
-    state.busy.delete('receiving');
+    state.busy.delete(busyKey);
     render();
   }
 }
 
-const receivingOn = () => {
-  const r = currentRest();
-  if (r.viewOnlyMode) return false;
-  const t = (r as any).enabledOrderTypes || {};
-  return t.delivery !== false || t.pickup !== false || Boolean(t.table);
-};
+function setReceiving(on: boolean) {
+  void saveRest(
+    (r) => {
+      if (on) {
+        const t = typesOf(r);
+        if (!t.delivery && !t.pickup && !t.table) r.enabledOrderTypes = { ...t, delivery: true, pickup: true };
+      }
+      r.viewOnlyMode = !on;
+      return r;
+    },
+    on ? 'الطلبات مفتوحة' : 'الطلبات متوقفة — المنيو للعرض فقط',
+    'receiving'
+  );
+}
+
+function toggleType(type: 'delivery' | 'pickup') {
+  void saveRest(
+    (r) => {
+      const t = typesOf(r);
+      t[type] = !t[type];
+      r.enabledOrderTypes = t;
+      r.viewOnlyMode = !(t.delivery || t.pickup || t.table); // same rule as the dashboard
+      return r;
+    },
+    'انحفظ — يتغير بالمنيو هسه',
+    `type_${type}`
+  );
+}
+
+function toggleClosedOrders() {
+  void saveRest(
+    (r) => {
+      r.acceptOrdersWhenClosed = !r.acceptOrdersWhenClosed;
+      return r;
+    },
+    'انحفظ',
+    'closed'
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Sound, toast, idle
@@ -541,6 +650,7 @@ function tone() {
   try {
     audio = audio || new (window.AudioContext || (window as any).webkitAudioContext)();
     const ctx = audio!;
+    if (ctx.state === 'suspended') void ctx.resume();
     [0, 0.25, 0.5, 0.9, 1.15, 1.4].forEach((t, i) => {
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
@@ -563,7 +673,6 @@ function ringAlert() {
   tone();
   window.clearInterval(ringTimer);
   let n = 0;
-  // keep ringing (max ~1 min) until someone touches the alert
   ringTimer = window.setInterval(() => {
     if (!state.alerts.length || ++n > 12) window.clearInterval(ringTimer);
     else tone();
@@ -588,6 +697,7 @@ function resetIdle() {
     state.branchSheet = false;
     state.pause = null;
     state.expanded = '';
+    state.menuCat = '';
     window.scrollTo(0, 0);
     render();
   }, 5 * 60_000);
@@ -600,15 +710,20 @@ function resetIdle() {
 const esc = (v: unknown) =>
   String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
-function ago(o: Order): string {
-  const mins = Math.max(0, Math.round((Date.now() - orderTs(o)) / 60_000));
+function ago(t: number): string {
+  if (!t) return '';
+  const mins = Math.max(0, Math.floor((Date.now() - t) / 60_000));
   if (mins < 1) return 'هسه';
-  if (mins < 60) return `قبل ${mins} د`;
+  if (mins < 60) return `قبل ${mins} دقيقة`;
   const h = Math.floor(mins / 60);
-  return h < 24 ? `قبل ${h} س` : orderClock(o);
+  if (h < 24) return `قبل ${h} ساعة`;
+  const d = Math.floor(h / 24);
+  return d === 1 ? 'قبل يوم' : d === 2 ? 'قبل يومين' : `قبل ${d} أيام`;
 }
 
 const cur = () => currentRest().currency || 'د.ع';
+
+const connOk = () => state.online && Date.now() - state.lastOk < 25_000;
 
 function orderCard(o: Order, big = false): string {
   const st = statusOf(o);
@@ -642,8 +757,8 @@ function orderCard(o: Order, big = false): string {
       <span class="pos-num">${esc(orderNumber(o))}</span>
       <span class="pos-type is-${kind}">${esc(orderTypeLabel(o, isStoreRest(currentRest())))}</span>
       <span class="pos-status st-${st}">${STATUS_TEXT[st]}</span>
-      <span class="pos-time">${ago(o)}</span>
     </div>
+    <div class="pos-when" data-act="expand" data-id="${esc(o.id)}"><span>${esc(orderDate(o))} · ${esc(orderClock(o))}</span><b>${esc(ago(ts(o)))}</b></div>
     <div class="pos-card-body" data-act="expand" data-id="${esc(o.id)}">
       <div class="pos-line"><b>${esc(customerName(o) || 'زبون')}</b>${kind === 'delivery' && area ? ` — ${esc(area)}` : ''}</div>
       ${open ? '' : `<div class="pos-sum">${items.slice(0, 4).map((it) => `${esc(it.q)}× ${esc(it.n)}`).join('، ')}${items.length > 4 ? ' …' : ''}</div>`}
@@ -658,10 +773,21 @@ function orderCard(o: Order, big = false): string {
   </article>`;
 }
 
+function connLine(): string {
+  if (!state.lastOk) return '<span class="pos-conn is-bad">جاري الاتصال…</span>';
+  const secs = Math.max(0, Math.round((Date.now() - state.lastOk) / 1000));
+  return connOk()
+    ? `<span class="pos-conn is-ok">متصل · آخر فحص قبل ${secs} ث</span>`
+    : `<span class="pos-conn is-bad">غير متصل · ${esc(state.lastError || 'تأكد من الإنترنت')} — يعيد المحاولة</span>`;
+}
+
+const allOrders = (): Order[] => [...state.orders, ...state.older];
+
 function homeView(): string {
   const waiting = state.orders.filter((o) => statusOf(o) === 'new');
+  const working = state.orders.filter((o) => ['preparing', 'ready', 'delivering'].includes(statusOf(o)));
   const today = new Date().toDateString();
-  const todays = state.orders.filter((o) => new Date(orderTs(o)).toDateString() === today && statusOf(o) !== 'cancelled');
+  const todays = state.orders.filter((o) => new Date(ts(o)).toDateString() === today && statusOf(o) !== 'cancelled');
   const pstat = bridge() ? printerStatus() : '';
   const recv = receivingOn();
   return `
@@ -670,103 +796,147 @@ function homeView(): string {
       <div class="pos-stat"><b>${todays.length}</b><small>طلبات اليوم</small></div>
       <div class="pos-stat ${pstat && pstat !== 'ok' ? 'is-bad' : 'is-ok'}"><b>${!bridge() ? '—' : pstat === 'ok' ? 'جاهزة' : esc(pstat || '...')}</b><small>الطابعة</small></div>
     </div>
+    <div class="pos-connrow">${connLine()}</div>
     <h2 class="pos-h2">طلبات جديدة ${waiting.length ? `<span class="pos-badge">${waiting.length}</span>` : ''}</h2>
     ${
       !state.loaded
         ? '<p class="pos-empty">جاري التحميل…</p>'
         : waiting.length
         ? waiting.map((o) => orderCard(o, true)).join('')
-        : `<div class="pos-wait"><div class="pos-wait-dot ${state.live ? 'is-live' : ''}"></div><p>بانتظار الطلبات…</p><small>${
-            state.live ? 'متصل مباشر — أي طلب يوصل خلال ثانية' : 'جاري الاتصال…'
-          }</small></div>`
-    }`;
+        : `<div class="pos-wait"><div class="pos-wait-dot ${connOk() ? 'is-live' : ''}"></div><p>بانتظار الطلبات…</p><small>أي طلب جديد يطلع هنا ويرن ويطبع</small></div>`
+    }
+    ${working.length ? `<h2 class="pos-h2">قيد العمل <span class="pos-badge is-soft">${working.length}</span></h2>${working.map((o) => orderCard(o)).join('')}` : ''}`;
 }
 
 function ordersView(): string {
-  const active = state.orders.filter((o) => !['completed', 'cancelled'].includes(statusOf(o)));
-  const done = state.orders.filter((o) => ['completed', 'cancelled'].includes(statusOf(o)));
-  const list = state.ordersFilter === 'active' ? active : done;
+  const all = allOrders();
+  const isDone = (o: Order) => ['completed', 'cancelled'].includes(statusOf(o));
+  const list = state.logFilter === 'all' ? all : state.logFilter === 'active' ? all.filter((o) => !isDone(o)) : all.filter(isDone);
+  const chip = (id: string, label: string) =>
+    `<button class="pos-chip ${state.logFilter === id ? 'is-on' : ''}" data-act="filter" data-id="${id}">${label}</button>`;
   return `
-    <div class="pos-filters">
-      <button class="pos-chip ${state.ordersFilter === 'active' ? 'is-on' : ''}" data-act="filter" data-id="active">الحالية (${active.length})</button>
-      <button class="pos-chip ${state.ordersFilter === 'done' ? 'is-on' : ''}" data-act="filter" data-id="done">السجل (${done.length})</button>
-    </div>
+    <div class="pos-filters">${chip('all', 'الكل')}${chip('active', 'الحالية')}${chip('done', 'المنتهية')}</div>
+    <p class="pos-hint">سجل طلبات «${esc(branchLabel(currentRest()))}» من قاعدة البيانات — الأحدث فوق.</p>
     ${
       !state.loaded
         ? '<p class="pos-empty">جاري التحميل…</p>'
         : list.length
         ? list.map((o) => orderCard(o)).join('')
-        : `<p class="pos-empty">${state.ordersFilter === 'active' ? 'ماكو طلبات حالية' : 'ماكو طلبات منتهية'}</p>`
+        : '<p class="pos-empty">ماكو طلبات</p>'
+    }
+    ${
+      state.loaded && !state.olderDone && all.length >= 30
+        ? `<button class="pos-btn is-wide" data-act="older" ${state.loadingOlder ? 'disabled' : ''}>${state.loadingOlder ? 'جاري التحميل…' : 'تحميل طلبات أقدم'}</button>`
+        : ''
     }`;
 }
 
-function switchRow(label: string, sub: string, on: boolean, act: string, id: string, disabled = false, extraClass = ''): string {
-  return `<div class="pos-mrow ${extraClass}">
-    <span class="pos-mname">${label}<small>${sub}</small></span>
-    <button class="pos-switch" role="switch" aria-checked="${on}" data-act="${act}" data-id="${esc(id)}" ${disabled ? 'disabled' : ''}><span></span></button>
-  </div>`;
+function switchBtn(on: boolean, act: string, id: string, disabled = false): string {
+  return `<button class="pos-switch" role="switch" aria-checked="${on}" data-act="${act}" data-id="${esc(id)}" ${disabled ? 'disabled' : ''}><span></span></button>`;
+}
+
+function switchRow(label: string, sub: string, on: boolean, act: string, id = '', disabled = false): string {
+  return `<div class="pos-mrow"><span class="pos-mname">${label}<small>${sub}</small></span>${switchBtn(on, act, id, disabled)}</div>`;
 }
 
 function menuView(): string {
   if (!state.cats.length) return '<p class="pos-empty">جاري تحميل المنيو…</p>';
   const rid = menuRid();
+  const shared = rid !== state.rid ? '<p class="pos-hint is-warn">هذا الفرع يستخدم منيو الفرع الرئيسي — أي إيقاف يشمل كل الفروع.</p>' : '';
+  const open = state.menuCat ? state.cats.find((c) => c.id === state.menuCat) : null;
+
+  if (open) {
+    const p = activePause(open);
+    const its = itemsOf(open);
+    return `${shared}
+      <button class="pos-back" data-act="menuback">→ رجوع للأقسام</button>
+      <div class="pos-cathead ${p ? 'is-off' : ''}">
+        <span class="pos-tag is-cat">قسم</span>
+        <span class="pos-mname"><b>${esc(open.n)}</b><small>${p ? esc(pauseLabel(p)) : 'القسم شغال'}</small></span>
+        ${switchBtn(!p, 'cat', open.id, state.busy.has(open.id))}
+      </div>
+      ${p ? '<p class="pos-hint is-warn">القسم موقف — أصنافه ما تبين بالمنيو حتى لو مفعّلة.</p>' : ''}
+      <div class="pos-itemlist">${
+        its
+          .map((i) => {
+            const ip = activePause(i);
+            return `<div class="pos-irow ${ip ? 'is-off' : ''}">
+              <span class="pos-tag is-item">صنف</span>
+              <span class="pos-mname">${esc(i.n)}<small>${ip ? esc(pauseLabel(ip)) : `متوفر · ${num((i as any).p ?? (i as any).pr ?? 0)}`}</small></span>
+              ${switchBtn(!ip, 'item', i.id, state.busy.has(i.id))}
+            </div>`;
+          })
+          .join('') || '<p class="pos-empty">ماكو أصناف بهذا القسم</p>'
+      }</div>`;
+  }
+
   const cats = state.cats.filter((c) => c.rid === rid).sort((a, b) => (Number(a.o) || 0) - (Number(b.o) || 0));
-  const shared = rid !== state.rid ? '<p class="pos-hint">هذا الفرع يستخدم منيو الفرع الرئيسي — التغيير يشمل كل الفروع.</p>' : '';
-  const rows = cats
-    .map((c) => {
-      const p = activePause(c);
-      const open = state.openCat === c.id;
-      const its = open
-        ? state.items
-            .filter((i) => i.cat === c.id && i.rid === c.rid)
-            .sort((a, b) => (Number(a.o) || 0) - (Number(b.o) || 0))
-            .map((i) => {
-              const ip = activePause(i);
-              return switchRow(esc(i.n), ip ? esc(pauseLabel(ip)) : 'متوفر', !ip, 'item', i.id, state.busy.has(i.id), `is-item ${ip ? 'is-off' : ''}`);
-            })
-            .join('') || '<p class="pos-empty">ماكو عناصر بهذا القسم</p>'
-        : '';
-      return `<div class="pos-mcat ${p ? 'is-off' : ''}">
-        <div class="pos-mrow">
-          <button class="pos-mname is-btn" data-act="opencat" data-id="${esc(c.id)}">${open ? '▾' : '◂'} ${esc(c.n)}<small>${p ? esc(pauseLabel(p)) : 'القسم متوفر'}</small></button>
-          <button class="pos-switch" role="switch" aria-checked="${!p}" data-act="cat" data-id="${esc(c.id)}" ${state.busy.has(c.id) ? 'disabled' : ''}><span></span></button>
-        </div>
-        ${its}
-      </div>`;
-    })
-    .join('');
-  return `${shared}<p class="pos-hint">اضغط اسم القسم حتى تشوف عناصره. المفتاح يطفي أو يشغّل.</p>${rows || '<p class="pos-empty">ماكو أقسام</p>'}`;
+  return `${shared}
+    <p class="pos-hint">اضغط على القسم حتى تفتح أصنافه وتطفي صنف معيّن.</p>
+    ${
+      cats
+        .map((c) => {
+          const p = activePause(c);
+          const its = itemsOf(c);
+          const off = its.filter((i) => activePause(i)).length;
+          return `<div class="pos-catcard ${p ? 'is-off' : ''}">
+            <button class="pos-catopen" data-act="opencat" data-id="${esc(c.id)}">
+              <span class="pos-tag is-cat">قسم</span>
+              <span class="pos-mname"><b>${esc(c.n)}</b><small>${p ? esc(pauseLabel(p)) : `${its.length} صنف${off ? ` · ${off} متوقف` : ''}`}</small></span>
+              <span class="pos-chev">‹</span>
+            </button>
+            ${switchBtn(!p, 'cat', c.id, state.busy.has(c.id))}
+          </div>`;
+        })
+        .join('') || '<p class="pos-empty">ماكو أقسام</p>'
+    }`;
 }
 
 function settingsView(): string {
   const multi = state.rests.size > 1;
+  const r = currentRest();
+  const t = typesOf(r);
   const recv = receivingOn();
   const ver = appVersion();
-  const mode = (m: ReceiptMode, label: string) =>
-    `<button class="pos-chip ${state.receiptMode === m ? 'is-on' : ''}" data-act="rmode" data-id="${m}">${label}</button>`;
+  const chip = (act: string, val: string, on: boolean, label: string) =>
+    `<button class="pos-chip ${on ? 'is-on' : ''}" data-act="${act}" data-id="${val}">${label}</button>`;
+  const ps = printerStatus();
   return `
     ${
       multi
-        ? `<div class="pos-set"><div class="pos-set-title">الفرع</div><div class="pos-filters is-wrap">${branches()
-            .map((r) => `<button class="pos-chip ${r.id === state.rid ? 'is-on' : ''}" data-act="branch" data-id="${esc(r.id)}">${esc(branchLabel(r))}</button>`)
-            .join('')}</div><small class="pos-set-note">الجهاز يعرض ويطبع طلبات الفرع المختار فقط.</small></div>`
+        ? `<div class="pos-set"><div class="pos-set-title">الفرع</div><div class="pos-filters is-wrap is-pad">${branches()
+            .map((b) => chip('branch', b.id, b.id === state.rid, esc(branchLabel(b))))
+            .join('')}</div><small class="pos-set-note">الجهاز يعرض ويطبع ويرن لطلبات هذا الفرع فقط.</small></div>`
         : ''
     }
     <div class="pos-set">
-      <div class="pos-set-title">الطلبات</div>
-      ${switchRow('استقبال الطلبات', recv ? 'مفتوح — الزبائن يگدرون يطلبون' : 'متوقف — المنيو للعرض فقط (يتغير بالموقع ولوحة التحكم)', recv, 'receiving', '', state.busy.has('receiving'))}
+      <div class="pos-set-title">استقبال الطلبات <em>يتغير بالمنيو ولوحة التحكم</em></div>
+      ${switchRow('استقبال الطلبات', recv ? 'مفتوح — الزبائن يگدرون يطلبون' : 'متوقف — المنيو للعرض فقط', recv, 'receiving', '', state.busy.has('receiving'))}
+      ${switchRow('التوصيل', t.delivery ? 'الزبون يگدر يطلب توصيل' : 'التوصيل مطفي', Boolean(t.delivery), 'type', 'delivery', state.busy.has('type_delivery'))}
+      ${switchRow('حجز واستلام', t.pickup ? 'الزبون يگدر يطلب ويستلم' : 'الاستلام مطفي', Boolean(t.pickup), 'type', 'pickup', state.busy.has('type_pickup'))}
+      ${switchRow('طلبات خارج الدوام', r.acceptOrdersWhenClosed ? 'يستقبل حتى لو المطعم مسكّر' : 'لا — بس وقت الدوام', Boolean(r.acceptOrdersWhenClosed), 'closed', '', state.busy.has('closed'))}
     </div>
     <div class="pos-set">
       <div class="pos-set-title">الطباعة</div>
-      ${switchRow('طباعة وصل المطبخ تلقائياً', 'أول ما يوصل طلب جديد', state.autoKitchen, 'autok', '')}
+      ${switchRow('طباعة وصل المطبخ تلقائياً', 'أول ما يوصل طلب جديد', state.autoKitchen, 'autok')}
+      <div class="pos-mrow is-col"><span class="pos-mname">عدد نسخ وصل المطبخ</span>
+        <div class="pos-filters">${chip('copies', '1', state.kitchenCopies === 1, 'نسخة')}${chip('copies', '2', state.kitchenCopies === 2, 'نسختين')}${chip('copies', '3', state.kitchenCopies === 3, '3 نسخ')}</div></div>
       <div class="pos-mrow is-col"><span class="pos-mname">وصل الدليفري / الزبون<small>بعد وصل المطبخ</small></span>
-        <div class="pos-filters">${mode('ask', 'اسألني')}${mode('always', 'دائماً')}${mode('never', 'لا')}</div></div>
-      <div class="pos-mrow"><span class="pos-mname">طباعة تجريبية<small>${bridge() ? `الطابعة: ${esc(printerStatus() === 'ok' ? 'جاهزة' : printerStatus() || '...')}` : 'بالمتصفح تفتح نافذة طباعة'}</small></span>
+        <div class="pos-filters">${chip('rmode', 'ask', state.receiptMode === 'ask', 'اسألني')}${chip('rmode', 'always', state.receiptMode === 'always', 'دائماً')}${chip('rmode', 'never', state.receiptMode === 'never', 'لا')}</div></div>
+      ${switchRow('قبول الطلب تلقائياً', 'بعد الطباعة يصير «قيد التجهيز» والزبون يشوفها', state.autoAccept, 'autoaccept')}
+      <div class="pos-mrow"><span class="pos-mname">طباعة تجريبية<small>${bridge() ? `الطابعة: ${esc(ps === 'ok' ? 'جاهزة' : ps || '...')}` : 'بالمتصفح تفتح نافذة طباعة'}</small></span>
         <button class="pos-btn is-sm" data-act="testprint">اطبع تجربة</button></div>
     </div>
     <div class="pos-set">
       <div class="pos-set-title">التنبيه</div>
-      ${switchRow('صوت الطلب الجديد', 'يرن لحد ما تضغط على الطلب', state.sound, 'sound', '')}
+      ${switchRow('صوت الطلب الجديد', 'يرن لحد ما تضغط على الطلب', state.sound, 'sound')}
+      <div class="pos-mrow"><span class="pos-mname">تجربة التنبيه<small>يطلع إشعار طلب وهمي ويرن — بدون طباعة</small></span>
+        <button class="pos-btn is-sm" data-act="testalert">جرّب</button></div>
+    </div>
+    <div class="pos-set">
+      <div class="pos-set-title">الاتصال</div>
+      <div class="pos-mrow"><span class="pos-mname">الحالة<small>${connLine()}</small></span>
+        <button class="pos-btn is-sm" data-act="refresh">تحديث هسه</button></div>
     </div>
     <div class="pos-set">
       <div class="pos-set-title">البرنامج</div>
@@ -778,24 +948,20 @@ function settingsView(): string {
 }
 
 function alertView(): string {
-  const id = state.alerts[0];
-  const o = id ? state.orders.find((x) => x.id === id) : null;
+  const o = state.alerts[0];
   if (!o) return '';
   const kind = orderKind(o);
-  const askReceipt = state.receiptMode === 'ask';
+  const isTest = o.id === '__test__';
+  const showPrint = !isTest && (state.receiptMode === 'ask' || !state.autoKitchen);
   return `<div class="pos-modal is-alert"><div class="pos-modal-box">
-    <div class="pos-alert-tag">طلب جديد</div>
+    <div class="pos-alert-tag">${isTest ? 'تجربة تنبيه' : 'طلب جديد'}</div>
     <div class="pos-modal-num">${esc(orderNumber(o))}</div>
     <div class="pos-alert-type">${esc(orderTypeLabel(o, isStoreRest(currentRest())))}</div>
     <p><b>${esc(customerName(o) || 'زبون')}</b>${customerArea(o) ? ` — ${esc(customerArea(o))}` : ''}<br>${(o.items || []).length} أصناف · <b>${num(o.tot || o.total || 0)} ${esc(cur())}</b></p>
-    ${state.autoKitchen ? '<small class="pos-alert-ok">✓ انطبع وصل المطبخ</small>' : ''}
+    ${!isTest && state.autoKitchen ? '<small class="pos-alert-ok">✓ انطبع وصل المطبخ</small>' : ''}
     <div class="pos-modal-actions">
-      ${
-        askReceipt || !state.autoKitchen
-          ? `<button class="pos-btn is-main" data-act="alert-print">اطبع ${kind === 'delivery' ? 'وصل الدليفري' : 'وصل الزبون'}</button>`
-          : ''
-      }
-      ${!state.autoKitchen ? '<button class="pos-btn" data-act="alert-kitchen">وصل المطبخ</button>' : ''}
+      ${showPrint ? `<button class="pos-btn is-main" data-act="alert-print">اطبع ${kind === 'delivery' ? 'وصل الدليفري' : 'وصل الزبون'}</button>` : ''}
+      ${!isTest && !state.autoKitchen ? '<button class="pos-btn" data-act="alert-kitchen">وصل المطبخ</button>' : ''}
       <button class="pos-btn" data-act="alert-close">تمام</button>
     </div>
     ${state.alerts.length > 1 ? `<small>${state.alerts.length - 1} طلبات بعد تنتظر</small>` : ''}
@@ -805,18 +971,32 @@ function alertView(): string {
 function pauseView(): string {
   const p = state.pause;
   if (!p) return '';
+  const what = p.kind === 'cat' ? 'القسم' : 'الصنف';
+  if (p.step === 2) {
+    const durText: Record<string, string> = { '1h': 'لمدة ساعة', '2h': 'لمدة ساعتين', end_of_day: 'لنهاية اليوم', end_of_week: 'لمدة أسبوع', permanent: 'دائماً' };
+    return `<div class="pos-modal"><div class="pos-modal-box is-danger">
+      <h3>متأكد تطفي القسم كامل؟</h3>
+      <p class="pos-confirm-name">«${esc(p.name)}»</p>
+      <p>راح يتوقف <b>${p.count} صنف</b> بالمنيو ${esc(durText[p.preset] || '')}، ${p.behavior === 'hide' ? 'ويختفي' : 'ويبين «غير متوفر»'}.</p>
+      <div class="pos-modal-actions">
+        <button class="pos-btn is-danger" data-act="pconfirm">نعم، اطفي القسم</button>
+        <button class="pos-btn" data-act="pcancel">لا، رجوع</button>
+      </div>
+    </div></div>`;
+  }
   const pre = (v: ManualPauseDurationPreset, l: string) =>
     `<button class="pos-chip ${p.preset === v ? 'is-on' : ''}" data-act="ppreset" data-id="${v}">${l}</button>`;
   const beh = (v: ManualPauseBehavior, l: string) =>
     `<button class="pos-chip ${p.behavior === v ? 'is-on' : ''}" data-act="pbeh" data-id="${v}">${l}</button>`;
   return `<div class="pos-modal"><div class="pos-modal-box is-left">
-    <h3>إيقاف «${esc(p.name)}»</h3>
+    <span class="pos-tag ${p.kind === 'cat' ? 'is-cat' : 'is-item'}">${p.kind === 'cat' ? 'قسم' : 'صنف'}</span>
+    <h3>إيقاف ${what} «${esc(p.name)}»</h3>
     <div class="pos-set-title">المدة</div>
     <div class="pos-filters is-wrap">${pre('1h', 'ساعة')}${pre('2h', 'ساعتين')}${pre('end_of_day', 'لنهاية اليوم')}${pre('end_of_week', 'أسبوع')}${pre('permanent', 'دائماً')}</div>
     <div class="pos-set-title">بالمنيو</div>
     <div class="pos-filters">${beh('badge', 'يبين «غير متوفر»')}${beh('hide', 'يختفي')}</div>
     <div class="pos-modal-actions">
-      <button class="pos-btn is-main" data-act="pconfirm">إيقاف</button>
+      <button class="pos-btn is-main" data-act="pnext">${p.kind === 'cat' ? 'التالي' : 'إيقاف الصنف'}</button>
       <button class="pos-btn" data-act="pcancel">رجوع</button>
     </div>
   </div></div>`;
@@ -850,7 +1030,7 @@ function render() {
   const main = views[state.tab]();
   const multi = state.rests.size > 1;
   const head = `<header class="pos-head">
-      <span class="pos-dot ${state.online ? (state.live ? 'is-on' : 'is-warn') : ''}"></span>
+      <span class="pos-dot ${connOk() ? 'is-on' : ''}"></span>
       <h1>${esc(brandName())}</h1>
       ${multi ? `<button class="pos-branch-chip" data-act="sheet">${esc(branchLabel(currentRest()))} ▾</button>` : ''}
     </header>`;
@@ -884,33 +1064,50 @@ document.addEventListener(
   'pointerdown',
   () => {
     resetIdle();
-    if (!audio) {
-      try {
-        audio = new (window.AudioContext || (window as any).webkitAudioContext)();
-      } catch {
-        // ignore
-      }
+    try {
+      audio = audio || new (window.AudioContext || (window as any).webkitAudioContext)();
+      if (audio.state === 'suspended') void audio.resume();
+    } catch {
+      // ignore
     }
   },
   { passive: true }
 );
+
+const sampleOrder = (): Order =>
+  ({
+    id: '__test__',
+    rid: state.rid,
+    orderSeq: 0,
+    st: 'new',
+    at: Date.now(),
+    type: 'delivery',
+    tot: 12000,
+    cu: { n: 'تجربة', ph: '07700000000', city: 'بغداد', area: 'المنصور', deliveryFee: 2000, lat: 33.31, lng: 44.36 },
+    items: [{ n: 'صنف تجريبي', q: 2, pr: 5000, notes: 'ملاحظة تجريبية' }],
+  }) as unknown as Order;
 
 document.addEventListener('click', (ev) => {
   const el = (ev.target as HTMLElement).closest('[data-act]') as HTMLElement | null;
   if (!el) return;
   const act = el.dataset.act;
   const id = el.dataset.id || '';
-  const order = id ? state.orders.find((o) => o.id === id) : undefined;
+  const order = id ? allOrders().find((o) => o.id === id) : undefined;
   if (act === 'sheet-close' && ev.target !== el) return; // clicks inside the sheet box
   switch (act) {
     case 'tab':
       state.tab = id as Tab;
+      state.menuCat = '';
       if (state.tab === 'menu' || state.tab === 'settings') void loadCatalog().then(render).catch(() => null);
+      if (state.tab === 'orders' || state.tab === 'home') void fetchOrders();
       window.scrollTo(0, 0);
       break;
     case 'filter':
-      state.ordersFilter = id as 'active' | 'done';
+      state.logFilter = id as 'all' | 'active' | 'done';
       break;
+    case 'older':
+      void loadOlder();
+      return;
     case 'expand':
       state.expanded = state.expanded === id ? '' : id;
       break;
@@ -929,13 +1126,12 @@ document.addEventListener('click', (ev) => {
       if (order) printReceipt(order);
       break;
     case 'alert-print': {
-      const o = state.orders.find((x) => x.id === state.alerts[0]);
+      const o = state.alerts.shift();
       if (o) printReceipt(o);
-      state.alerts.shift();
       break;
     }
     case 'alert-kitchen': {
-      const o = state.orders.find((x) => x.id === state.alerts[0]);
+      const o = state.alerts[0];
       if (o) printKitchen(o);
       break;
     }
@@ -956,7 +1152,11 @@ document.addEventListener('click', (ev) => {
       }
       break;
     case 'opencat':
-      state.openCat = state.openCat === id ? '' : id;
+      state.menuCat = id;
+      window.scrollTo(0, 0);
+      break;
+    case 'menuback':
+      state.menuCat = '';
       break;
     case 'cat':
     case 'item': {
@@ -964,7 +1164,16 @@ document.addEventListener('click', (ev) => {
       const rec: any = (kind === 'cat' ? state.cats : state.items).find((x) => x.id === id);
       if (!rec) break;
       if (activePause(rec)) resumeEntity(kind, id);
-      else state.pause = { kind, id, name: rec.n, preset: '1h', behavior: 'badge' };
+      else
+        state.pause = {
+          kind,
+          id,
+          name: rec.n,
+          count: kind === 'cat' ? itemsOf(rec).length : 1,
+          preset: '1h',
+          behavior: 'badge',
+          step: 1,
+        };
       break;
     }
     case 'ppreset':
@@ -973,6 +1182,10 @@ document.addEventListener('click', (ev) => {
     case 'pbeh':
       if (state.pause) state.pause.behavior = id as ManualPauseBehavior;
       break;
+    case 'pnext':
+      if (state.pause?.kind === 'cat') state.pause.step = 2;
+      else confirmPause();
+      break;
     case 'pconfirm':
       confirmPause();
       break;
@@ -980,11 +1193,25 @@ document.addEventListener('click', (ev) => {
       state.pause = null;
       break;
     case 'receiving':
-      void setReceiving(!receivingOn());
+      setReceiving(!receivingOn());
+      break;
+    case 'type':
+      toggleType(id as 'delivery' | 'pickup');
+      break;
+    case 'closed':
+      toggleClosedOrders();
       break;
     case 'autok':
       state.autoKitchen = !state.autoKitchen;
       pref.set('auto_kitchen', state.autoKitchen ? 'on' : 'off');
+      break;
+    case 'copies':
+      state.kitchenCopies = Number(id) || 1;
+      pref.set('kitchen_copies', String(state.kitchenCopies));
+      break;
+    case 'autoaccept':
+      state.autoAccept = !state.autoAccept;
+      pref.set('auto_accept', state.autoAccept ? 'on' : 'off');
       break;
     case 'rmode':
       state.receiptMode = id as ReceiptMode;
@@ -995,27 +1222,25 @@ document.addEventListener('click', (ev) => {
       pref.set('sound', state.sound ? 'on' : 'off');
       if (state.sound) tone();
       break;
-    case 'testprint': {
-      const r = currentRest();
-      const sample = {
-        id: 'test',
-        rid: r.id,
-        orderSeq: 0,
-        st: 'new',
-        at: Date.now(),
-        type: 'delivery',
-        tot: 12000,
-        cu: { n: 'تجربة', ph: '07700000000', city: 'بغداد', area: 'المنصور', deliveryFee: 2000 },
-        items: [{ n: 'صنف تجريبي', q: 2, pr: 5000, notes: 'ملاحظة تجريبية' }],
-      } as unknown as Order;
-      printKitchen(sample);
+    case 'testalert':
+      state.alerts.unshift(sampleOrder());
+      ringAlert();
       break;
-    }
+    case 'testprint':
+      printKitchen(sampleOrder());
+      break;
+    case 'refresh':
+      void fetchOrders();
+      void checkVersion();
+      toast('جاري التحديث…');
+      break;
     case 'logout':
       if (window.confirm('تسجيل الخروج من هذا الجهاز؟')) {
-        void fetch('/api/auth/logout', { method: 'POST', credentials: 'include', headers: { 'x-csrf-token': csrf() } }).finally(() => {
-          location.href = '/login';
-        });
+        void req('/api/auth/logout', { method: 'POST', headers: { 'x-csrf-token': csrf() } })
+          .catch(() => null)
+          .finally(() => {
+            location.href = '/login';
+          });
       }
       return;
     default:
@@ -1037,23 +1262,38 @@ async function start() {
   render();
   await loadCatalog().catch(() => null);
   render();
-  connectLive();
   await fetchOrders();
-  // Safety net only (the live channel does the real work): a light DB check every 20s.
-  window.setInterval(() => {
-    if (document.visibilityState === 'visible') void fetchOrders();
-  }, 20_000);
-  // «قبل X د» + printer status refresh
+  void checkVersion();
+  // 2s: memory-only «anything new?» check → fetch only when something changed.
+  window.setInterval(() => void checkVersion(), 2000);
+  // 10s: direct order check from the database (works even if the server runs several copies).
+  window.setInterval(() => void fetchOrders(), 10_000);
+  // refresh «قبل X» and the connection line
   window.setInterval(() => {
     state.lastSig = '';
     render();
-  }, 30_000);
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-      if (!es) connectLive();
-      void fetchOrders();
+  }, 5000);
+  // New version on the site → reload by itself (only when no popup is open), so the device never stays on old code.
+  const myScript = (document.querySelector('script[type="module"][src*="/assets/"]') as HTMLScriptElement | null)?.src || '';
+  window.setInterval(async () => {
+    if (!myScript || state.alerts.length || state.pause || state.busy.size) return;
+    try {
+      const html = await (await req(`/pos-lite?v=${Date.now()}`, {}, 8000)).text();
+      const m = html.match(/src="([^"]*\/assets\/pos-[^"]+\.js)"/);
+      if (m && !myScript.endsWith(m[1])) location.reload();
+    } catch {
+      // try again later
     }
-  });
+  }, 5 * 60_000);
+  const wake = () => {
+    if (document.visibilityState === 'visible') {
+      void fetchOrders();
+      void checkVersion();
+    }
+  };
+  document.addEventListener('visibilitychange', wake);
+  window.addEventListener('focus', wake);
+  window.addEventListener('online', wake);
 }
 
 void start();
