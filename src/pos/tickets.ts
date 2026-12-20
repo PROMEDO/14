@@ -195,8 +195,8 @@ if (typeof Image !== 'undefined') {
  */
 function scale(big: boolean) {
   return big
-    ? { title: 20, name: 22, num: 44, type: 20, meta: 19, item: 25, detail: 19, note: 20, row: 20, total: 28, label: 17 }
-    : { title: 19, name: 21, num: 40, type: 19, meta: 18, item: 22, detail: 18, note: 19, row: 20, total: 27, label: 17 };
+    ? { title: 22, name: 22, num: 44, type: 20, meta: 21, item: 25, detail: 20, note: 20, row: 21, total: 28, label: 18 }
+    : { title: 21, name: 21, num: 40, type: 19, meta: 20, item: 22, detail: 19, note: 19, row: 21, total: 27, label: 18 };
 }
 
 /** Part 1 — logo, ticket name, restaurant · type · number, then time | date. */
@@ -268,7 +268,7 @@ function orderBlocks(order: Order, rest: Restaurant, big: boolean): Block[] {
 function footerBlocks(): Block[] {
   return [
     { t: 'gap', h: 14 },
-    { t: 'text', s: `بواسطة منيو بلس · ${SITE}`, size: 15, center: true, muted: true },
+    { t: 'text', s: `بواسطة منيو بلس · ${SITE}`, size: 18, center: true, muted: true },
     { t: 'gap', h: 18 },
   ];
 }
@@ -323,10 +323,33 @@ function receiptBlocks(order: Order, rest: Restaurant, isStore: boolean): Block[
 // ---------------------------------------------------------------------------
 
 const INK = '#000';
-const SOFT = '#333';
+// Thermal paper cannot print grey (it comes out faint and broken), so every text is pure black.
+const SOFT = '#000';
 
+let fontIsBold = false;
 function font(size: number, bold?: boolean): string {
+  fontIsBold = Boolean(bold);
   return `${bold ? '700' : '400'} ${size}px ${FONT}`;
+}
+
+/**
+ * Regular-weight text prints too thin on the SUNMI thermal head, so it gets a thin outline of the same
+ * colour: thicker and clearer, but still visibly lighter than the bold lines (keeps the visual hierarchy).
+ */
+function thickenRegularText(ctx: CanvasRenderingContext2D): void {
+  const fill = ctx.fillText.bind(ctx);
+  ctx.fillText = (text: string, x: number, y: number, maxWidth?: number) => {
+    if (maxWidth === undefined) fill(text, x, y);
+    else fill(text, x, y, maxWidth);
+    if (fontIsBold) return;
+    ctx.save();
+    ctx.lineWidth = 0.9;
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = ctx.fillStyle;
+    if (maxWidth === undefined) ctx.strokeText(text, x, y);
+    else ctx.strokeText(text, x, y, maxWidth);
+    ctx.restore();
+  };
 }
 
 function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string[] {
@@ -414,13 +437,13 @@ function layout(ctx: CanvasRenderingContext2D, blocks: Block[], draw: boolean): 
       }
       case 'section': {
         if (draw) {
-          ctx.font = font(17, true);
+          ctx.font = font(19, true);
           ctx.textAlign = 'right';
           ctx.fillStyle = SOFT;
-          ctx.fillText(bl.s, R, y + 18);
+          ctx.fillText(bl.s, R, y + 20);
           ctx.fillStyle = INK;
         }
-        y += 28;
+        y += 30;
         break;
       }
       case 'head3': {
@@ -431,7 +454,7 @@ function layout(ctx: CanvasRenderingContext2D, blocks: Block[], draw: boolean): 
         ctx.font = font(z.name, true);
         const nameLines = wrap(ctx, bl.name, rightW - 4);
         const nameLh = Math.round(z.name * 1.3);
-        const branchH = bl.branch ? 22 : 0;
+        const branchH = bl.branch ? 25 : 0;
         ctx.font = font(z.type, true);
         const typeLines = wrap(ctx, bl.type, midW - 16);
         const typeLh = Math.round(z.type * 1.3);
@@ -443,7 +466,7 @@ function layout(ctx: CanvasRenderingContext2D, blocks: Block[], draw: boolean): 
           const nameTop = y + (h - (nameLines.length * nameLh + branchH)) / 2;
           nameLines.forEach((ln, i) => ctx.fillText(ln, R, nameTop + nameLh * (i + 1) - 6));
           if (bl.branch) {
-            ctx.font = font(16, false);
+            ctx.font = font(18, false);
             ctx.fillStyle = SOFT;
             ctx.fillText(bl.branch, R, nameTop + nameLines.length * nameLh + 15, rightW);
             ctx.fillStyle = INK;
@@ -616,6 +639,7 @@ export function renderTicketPng(blocks: Block[]): string {
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, TICKET_WIDTH, height);
   ctx.textBaseline = 'alphabetic';
+  thickenRegularText(ctx);
   layout(ctx, blocks, true);
   return canvas.toDataURL('image/png').replace(/^data:image\/png;base64,/, '');
 }
