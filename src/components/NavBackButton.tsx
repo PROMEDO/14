@@ -16,17 +16,19 @@ interface NavBackButtonProps {
   busy?: boolean;
   /** Called before stepping back (e.g. flush pending saves). */
   beforeBack?: () => void;
+  /** Hide on main pages (e.g. dashboard home) where going back makes no sense. */
+  suppressed?: boolean;
 }
 
 /**
  * The one and only «رجوع» button of the panels. It sits at the start (right side)
  * of the top bar and appears only on inner screens.
  */
-export const NavBackButton: React.FC<NavBackButtonProps> = ({ fallbackVisible, onFallback, busy, beforeBack }) => {
+export const NavBackButton: React.FC<NavBackButtonProps> = ({ fallbackVisible, onFallback, busy, beforeBack, suppressed }) => {
   useNavSnapshot();
   const reduced = useReducedMotion();
   const hasScreen = hasActiveScreenLayer();
-  const visible = hasScreen || Boolean(fallbackVisible);
+  const visible = !suppressed && (hasScreen || Boolean(fallbackVisible));
 
   const handleClick = () => {
     if (busy) return;

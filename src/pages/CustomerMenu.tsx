@@ -20,6 +20,7 @@ import {
   Car,
   Check,
   ChevronDown,
+  LayoutDashboard,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -9425,6 +9426,22 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                   <ChevronLeft size={16} />
                 </a>
               )}
+
+              <button
+                type="button"
+                className="pm-option-row"
+                onClick={() => {
+                  setMenuDrawerOpen(false);
+                  // Platform admin → admin panel; menu owner → its dashboard; anyone else → login.
+                  const target = session?.admin && !isOwner ? '/admin/home' : isOwner ? '/dashboard/home' : '/login';
+                  navigateToMainSite(target, onNavigate, getSite());
+                }}
+              >
+                <span style={{ fontWeight: 800, fontSize: '14.5px', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <LayoutDashboard size={16} /> لوحة التحكم
+                </span>
+                <ChevronLeft size={16} />
+              </button>
 
               <button
                 type="button"

@@ -761,11 +761,6 @@ const DashboardShell: React.FC = () => {
       <main className="mn">
         <header className="app-topbar">
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-            <NavBackButton
-              fallbackVisible={canReturnToAdmin && cameFromAdmin}
-              onFallback={() => void handleReturnToAdmin()}
-              busy={returningToAdmin}
-            />
             <button
               type="button"
               className="hamburger-btn"
@@ -783,6 +778,12 @@ const DashboardShell: React.FC = () => {
               <span></span>
               <span></span>
             </button>
+            <NavBackButton
+              fallbackVisible={canReturnToAdmin && cameFromAdmin}
+              onFallback={() => void handleReturnToAdmin()}
+              busy={returningToAdmin}
+              suppressed={activeTab === 'home' && !(canReturnToAdmin && cameFromAdmin)}
+            />
 
             <span style={{ fontWeight: 800, fontSize: '14px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: 1.3 }}>
               {activeTabTitle}
