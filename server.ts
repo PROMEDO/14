@@ -323,6 +323,7 @@ const SENSITIVE_EXACT_FILES = new Set([
   '/eslint.config.js',
   '/index.html',
   '/dev.html',
+  '/pos.html',
   '/readme.md',
   '/dockerfile',
   '/docker-compose.yml',
@@ -5073,6 +5074,15 @@ const ADMIN_HOST_TAB_SEGMENTS = new Set([
 // «برمجة الموقع» lives on its own host with its own page (dist/dev.html), owner only.
 const DEV_HOST = `dev.${BASE_DOMAIN}`;
 const isDevConsoleHost = (host: string): boolean => host === DEV_HOST || host === 'dev.localhost';
+/** Light orders page for the SUNMI POS app: dist/pos.html served at /pos-lite. */
+function findPosLiteHtml(): string {
+  const candidates = [
+    path.resolve(__dirname, 'dist', 'pos.html'),
+    path.resolve(process.cwd(), 'dist', 'pos.html'),
+  ];
+  return candidates.find((p) => fs.existsSync(p)) || '';
+}
+
 function findDevConsoleHtml(): string {
   const candidates = [
     path.resolve(__dirname, 'dist', 'dev.html'),
@@ -5103,6 +5113,18 @@ app.use((req, res, next) => {
 
   const host = extractEffectiveHostname(req);
   const query = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '';
+
+  if (req.path === '/pos-lite' || req.path === '/pos-lite/') {
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    const htmlPath = isProduction ? findPosLiteHtml() : '';
+    if (!htmlPath) {
+      req.url = '/pos.html';
+      return next();
+    }
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.sendFile(htmlPath);
+  }
 
   if (isDevConsoleHost(host)) {
     res.setHeader('X-Robots-Tag', 'noindex, nofollow');

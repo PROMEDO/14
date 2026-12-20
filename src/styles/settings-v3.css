@@ -1595,3 +1595,13 @@
     font-size: 12px;
   }
 }
+
+/* POS app download card (orders settings) */
+.mp-s3-pos-app { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.mp-s3-pos-app .mp-s3-row-main { flex: 1; min-width: 220px; }
+.mp-s3-pos-dl {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 0 18px; border-radius: 12px;
+  background: var(--brand); color: var(--on-brand, #fff); font-weight: 800; text-decoration: none;
+}
+.mp-s3-pos-dl:active { transform: scale(0.98); }

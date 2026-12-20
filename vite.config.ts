@@ -50,6 +50,8 @@ export default defineConfig(() => {
         input: {
           main: path.resolve(import.meta.dirname, 'index.html'),
           dev: path.resolve(import.meta.dirname, 'dev.html'),
+          // Light orders page for the SUNMI POS app (/pos-lite)
+          pos: path.resolve(import.meta.dirname, 'pos.html'),
         },
         output: {
           manualChunks(id) {

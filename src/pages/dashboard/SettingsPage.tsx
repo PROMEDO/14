@@ -56,6 +56,7 @@ import {
   UtensilsCrossed,
   Volume2,
   X,
+  Download,
 } from 'lucide-react';
 import { CustomSubdomainPanel } from '../../components/CustomSubdomainPanel';
 import { MediaLibraryModal } from '../../components/MediaLibraryModal';
@@ -851,6 +852,27 @@ export const SettingsPage: React.FC = () => {
           </div>
         </div>
         <Switch big on={isViewOnly} label="وضع العرض فقط" onToggle={handleViewOnlySwitch} />
+      </div>
+
+      {/* POS app download: always the latest build (the file is replaced on each app update) */}
+      <div className="mp-s3-card mp-s3-pos-app">
+        <div className="mp-s3-row-main">
+          <span className="mp-s3-row-ico is-lg">
+            <Printer size={22} />
+          </span>
+          <div>
+            <div className="mp-s3-row-title">برنامج POS للأجهزة</div>
+            <div className="mp-s3-row-sub">لأجهزة SUNMI بطابعة: يعرض الطلبات ويطبعها تلقائياً — دائماً أحدث نسخة</div>
+          </div>
+        </div>
+        <a
+          className="mp-s3-pos-dl"
+          href={`/pos/menuplus-pos.apk?v=${encodeURIComponent(String((window as { __MENUPLUS_BUILD__?: string }).__MENUPLUS_BUILD__ || Date.now()))}`}
+          download="MenuPlus-POS.apk"
+        >
+          <Download size={18} />
+          <span>تنزيل البرنامج</span>
+        </a>
       </div>
 
       {/* 9 — order methods as icon cards */}
