@@ -786,8 +786,63 @@ export function syncPrefixToCache(prefix: string, entries: Array<[string, unknow
   markStoreMutated();
 }
 
+// ---------------------------------------------------------------------------
+// Cross-process sync. On the hosting every address (menuplus.io, store subdomains, admin) runs its own
+// server process with its own memory copy of the data. Each local write is announced here; the database
+// adapter writes the changed keys to a small journal that the other processes poll and reload.
+// ---------------------------------------------------------------------------
+
+type CrossProcessPublisher = (keys: string[]) => void;
+let crossProcessPublisher: CrossProcessPublisher | null = null;
+let applyingRemoteChanges = false;
+
+export function setCrossProcessPublisher(fn: CrossProcessPublisher | null): void {
+  crossProcessPublisher = fn;
+}
+
+/** Announce locally written keys to the other server processes (no-op while applying their changes). */
+export function announceCrossProcessChanges(keys: string[]): void {
+  if (!crossProcessPublisher || applyingRemoteChanges || keys.length === 0) return;
+  const out = keys.filter((k) => k !== '__full_sync__' && !k.startsWith('logs/') && !isBlobInternalKey(k) && isSafeStoreKey(k));
+  if (out.length) {
+    try {
+      crossProcessPublisher(out);
+    } catch {
+      // never break a local write because of sync
+    }
+  }
+}
+
+/** Apply records another process changed: value === undefined means the key was deleted. */
+export function applyRemoteChanges(changes: Array<[string, unknown]>): void {
+  if (changes.length === 0) return;
+  ensureInitialized();
+  const keys: string[] = [];
+  const deletedRids: string[] = [];
+  for (const [key, value] of changes) {
+    if (!isSafeStoreKey(key)) continue;
+    if (value === undefined) {
+      const rid = extractRidFromKeyOrRecord(key);
+      if (!Object.prototype.hasOwnProperty.call(memoryStore, key)) continue;
+      if (rid) deletedRids.push(rid);
+      delete memoryStore[key];
+    } else {
+      memoryStore[key] = value;
+    }
+    keys.push(key);
+  }
+  if (keys.length === 0) return;
+  applyingRemoteChanges = true;
+  try {
+    bumpAndEmitCacheChanges(keys, deletedRids.length ? deletedRids : undefined);
+  } finally {
+    applyingRemoteChanges = false;
+  }
+}
+
 export function bumpAndEmitCacheChanges(changedKeys: string[], extraRids?: string[]): void {
   if (changedKeys.length === 0) return;
+  announceCrossProcessChanges(changedKeys);
   markStoreMutated();
   const publicChanged = changedKeys.filter((k) => k === '__full_sync__' || !isReservedInternalKey(k));
   if (publicChanged.length > 0) {
@@ -929,6 +984,7 @@ export function commitCoreEntriesToCache(entries: Record<string, unknown>): void
     changedKeys.push(k);
   }
   if (changedKeys.length > 0) {
+    announceCrossProcessChanges(changedKeys);
     markStoreMutated();
     bumpStoreVersion(changedKeys);
     emitStoreChanges(changedKeys);

@@ -3,11 +3,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { randomUUID } from 'node:crypto';
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import mysql, { type Pool, type PoolConnection, type RowDataPacket } from 'mysql2/promise';
 import {
   buildAutoAuditDescription,
+  announceCrossProcessChanges,
+  applyRemoteChanges,
   bumpAndEmitCacheChanges,
   deleteCacheEntrySilent,
   formatStoreError,
@@ -22,6 +25,7 @@ import {
   normalizeRecordForCollection,
   putCacheEntrySilent,
   resolveCoreCollectionForKey,
+  setCrossProcessPublisher,
   setDatabaseAdapter,
   syncPrefixToCache,
 } from './store.ts';
@@ -1245,6 +1249,13 @@ export class MySqlDatabaseAdapter implements DatabaseAdapter {
   private lastError: string | undefined;
   private lastHealthCache: { at: number; status: DbHealthStatus } | null = null;
   private readonly internalFetchTimestamps = new Map<string, number>();
+  // Cross-process sync (see startCrossProcessSync)
+  private readonly syncOrigin = randomUUID().slice(0, 12);
+  private syncReady = false;
+  private syncLastId = 0;
+  private syncPolling = false;
+  private readonly syncOutbox = new Set<string>();
+  private syncFlushTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(pool: Pool, config: MysqlResolvedConfig) {
     this.pool = pool;
@@ -1253,8 +1264,10 @@ export class MySqlDatabaseAdapter implements DatabaseAdapter {
 
   async initialize(): Promise<{ hydratedCount: number; tables: string[] }> {
     await this.ensureSchema();
+    await this.prepareCrossProcessSync(); // remember the journal position BEFORE loading, so nothing is missed
     const entries = await this.loadAllFromDatabase();
     hydrateMemoryStore(entries);
+    this.startCrossProcessSync();
     return {
       hydratedCount: Object.keys(entries).length,
       tables: this.listKnownTables(),
@@ -1727,6 +1740,159 @@ export class MySqlDatabaseAdapter implements DatabaseAdapter {
     return { entries, total };
   }
 
+  // -------------------------------------------------------------------------
+  // Cross-process sync
+  //
+  // The hosting runs one server process per address (menuplus.io, every store subdomain, admin…), each
+  // with its own memory copy loaded at start-up. Writes already go straight to MySQL; what was missing
+  // is telling the OTHER processes. Every local write appends the changed keys to `mp_sync_journal`;
+  // every process polls it (one primary-key range query every 1.5s) and reloads just those records.
+  // -------------------------------------------------------------------------
+
+  private async prepareCrossProcessSync(): Promise<void> {
+    try {
+      await this.pool.query(
+        'CREATE TABLE IF NOT EXISTS `mp_sync_journal` (' +
+          '`id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT, ' +
+          '`k` VARCHAR(255) NOT NULL, ' +
+          '`origin` VARCHAR(16) NOT NULL, ' +
+          '`at` BIGINT NOT NULL, ' +
+          'PRIMARY KEY (`id`), KEY `idx_mp_sync_at` (`at`)' +
+          ') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci'
+      );
+      const [rows] = await this.pool.query<RowDataPacket[]>('SELECT COALESCE(MAX(`id`), 0) AS m FROM `mp_sync_journal`');
+      this.syncLastId = Number(rows[0]?.m || 0) || 0;
+      this.syncReady = true;
+    } catch (err) {
+      this.syncReady = false;
+      console.warn('[MySQL sync] journal unavailable, processes will not share live changes:', formatDetailedMysqlError(err));
+    }
+  }
+
+  private startCrossProcessSync(): void {
+    if (!this.syncReady) return;
+    setCrossProcessPublisher((keys) => {
+      for (const k of keys) if (k.length <= 255) this.syncOutbox.add(k);
+      if (!this.syncFlushTimer) {
+        this.syncFlushTimer = setTimeout(() => {
+          this.syncFlushTimer = null;
+          void this.flushSyncOutbox();
+        }, 40);
+      }
+    });
+    const poll = setInterval(() => void this.pollSyncJournal(), 1500);
+    poll.unref?.();
+    const prune = setInterval(() => {
+      this.pool
+        .query('DELETE FROM `mp_sync_journal` WHERE `at` < ? LIMIT 5000', [Date.now() - 6 * 3600_000])
+        .catch(() => null);
+    }, 15 * 60_000);
+    prune.unref?.();
+    console.log(`[MySQL sync] cross-process sync on (origin ${this.syncOrigin}, from journal #${this.syncLastId})`);
+  }
+
+  private async flushSyncOutbox(): Promise<void> {
+    if (this.syncOutbox.size === 0) return;
+    const keys = Array.from(this.syncOutbox);
+    this.syncOutbox.clear();
+    const now = Date.now();
+    for (let i = 0; i < keys.length; i += 200) {
+      const chunk = keys.slice(i, i + 200);
+      try {
+        await withRetry(() =>
+          this.pool.query('INSERT INTO `mp_sync_journal` (`k`, `origin`, `at`) VALUES ?', [
+            chunk.map((k) => [k, this.syncOrigin, now]),
+          ])
+        );
+      } catch (err) {
+        console.warn('[MySQL sync] journal write failed:', formatDetailedMysqlError(err));
+      }
+    }
+  }
+
+  private async pollSyncJournal(): Promise<void> {
+    if (this.syncPolling) return;
+    this.syncPolling = true;
+    try {
+      for (let round = 0; round < 5; round++) {
+        const [rows] = await this.pool.query<RowDataPacket[]>(
+          'SELECT `id`, `k`, `origin` FROM `mp_sync_journal` WHERE `id` > ? ORDER BY `id` LIMIT 1000',
+          [this.syncLastId]
+        );
+        if (!rows.length) break;
+        this.syncLastId = Number(rows[rows.length - 1].id) || this.syncLastId;
+        const keys = new Set<string>();
+        for (const r of rows) {
+          if (String(r.origin) !== this.syncOrigin) keys.add(String(r.k));
+        }
+        if (keys.size) await this.reloadKeysFromDatabase(Array.from(keys));
+        if (rows.length < 1000) break;
+      }
+    } catch (err) {
+      console.warn('[MySQL sync] poll failed:', formatDetailedMysqlError(err));
+    } finally {
+      this.syncPolling = false;
+    }
+  }
+
+  /** Re-read these keys from MySQL and put them in this process's memory (missing = deleted). */
+  private async reloadKeysFromDatabase(keys: string[]): Promise<void> {
+    const changes: Array<[string, unknown]> = [];
+    const byCollection = new Map<CoreCollection, Map<string, string[]>>(); // collection → id → keys
+    const kvKeys: string[] = [];
+    for (const key of keys) {
+      if (!isSafeStoreKey(key)) continue;
+      const core = resolveCoreCollectionForKey(key);
+      if (core) {
+        if (core.collection === 'change_logs') continue;
+        const ids = byCollection.get(core.collection) || new Map<string, string[]>();
+        ids.set(core.id, [...(ids.get(core.id) || []), key]);
+        byCollection.set(core.collection, ids);
+      } else if (this.hasAppKv) {
+        kvKeys.push(key);
+      }
+    }
+    for (const [collection, ids] of byCollection) {
+      const schema = this.getCoreSchema(collection);
+      if (!schema?.pkCol) continue;
+      const idList = Array.from(ids.keys());
+      const [rows] = await withRetry(() =>
+        this.pool.query<RowDataPacket[]>(
+          `SELECT * FROM ${qIdent(schema.tableName)} WHERE ${qIdent(schema.pkCol!)} IN (?)`,
+          [idList]
+        )
+      );
+      const found = new Set<string>();
+      for (const row of rows) {
+        const hydrated = hydrateRecordFromDbRow(collection, schema, row);
+        if (!hydrated) continue;
+        const key =
+          collection === 'accounts' && isStaffAccountRow(hydrated.record)
+            ? `staff/${hydrated.id}`
+            : `${COLLECTION_PREFIX[collection]}${hydrated.id}`;
+        changes.push([key, hydrated.record]);
+        found.add(key);
+      }
+      for (const wanted of ids.values()) {
+        for (const k of wanted) if (!found.has(k)) changes.push([k, undefined]);
+      }
+    }
+    if (kvKeys.length) {
+      const [rows] = await withRetry(() =>
+        this.pool.query<RowDataPacket[]>('SELECT `k`, `v` FROM `app_kv` WHERE `k` IN (?)', [kvKeys])
+      );
+      const found = new Set<string>();
+      for (const row of rows) {
+        const k = String(row.k || '').trim();
+        const parsed = parseJsonSafe(row.v);
+        changes.push([k, parsed !== undefined ? parsed : row.v]);
+        found.add(k);
+      }
+      for (const k of kvKeys) if (!found.has(k)) changes.push([k, undefined]);
+    }
+    applyRemoteChanges(changes);
+  }
+
   private async loadCollectionRows(collection: CoreCollection): Promise<Array<[string, Record<string, unknown>]>> {
     const schema = this.getCoreSchema(collection);
     if (!schema) return [];
@@ -1956,6 +2122,7 @@ export class MySqlDatabaseAdapter implements DatabaseAdapter {
     try {
       await withRetry(() => this.persistKeyValue(this.pool, key, value));
       putCacheEntrySilent(key, value);
+      announceCrossProcessChanges([key]);
       this.lastError = undefined;
     } catch (err) {
       this.lastError = formatDetailedMysqlError(err);
