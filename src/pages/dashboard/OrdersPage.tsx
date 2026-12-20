@@ -93,29 +93,26 @@ function getOrderTypeInfo(order: Order, isStore = false) {
 }
 
 function getOrderStatusOptions() {
+  // Only two states now: new and completed (older orders with other states show as «جديد»).
   return [
     { value: 'new', text: 'جديد', bg: '#ea580c' },
-    { value: 'preparing', text: 'قيد التجهيز', bg: '#f59e0b' },
-    { value: 'ready', text: 'جاهز', bg: '#3b82f6' },
-    { value: 'delivering', text: 'قيد التوصيل', bg: '#8b5cf6' },
     { value: 'completed', text: 'مكتمل', bg: '#10b981' },
-    { value: 'cancelled', text: 'ملغي', bg: '#ef4444' },
   ] as const;
 }
 
 function getNormalizedOrderStatus(order: Order): string {
   const raw = String(order.st || order.status || 'new').toLowerCase();
-  if (raw === 'pending' || raw === 'new') return 'new';
-  if (raw === 'preparing') return 'preparing';
-  if (raw === 'ready') return 'ready';
-  if (raw === 'delivering') return 'delivering';
   if (raw === 'completed') return 'completed';
-  return 'cancelled';
+  if (raw === 'cancelled' || raw === 'canceled' || raw === 'rejected') return 'cancelled';
+  return 'new';
 }
 
-function getOrderStatusInfo(order: Order) {
-  const opts = getOrderStatusOptions();
+const CANCELLED_STATUS_INFO = { value: 'cancelled', text: 'ملغي', bg: '#ef4444' } as const;
+
+function getOrderStatusInfo(order: Order): { value: string; text: string; bg: string } {
   const key = getNormalizedOrderStatus(order);
+  if (key === 'cancelled') return CANCELLED_STATUS_INFO;
+  const opts = getOrderStatusOptions();
   return opts.find((s) => s.value === key) || opts[0];
 }
 
@@ -924,65 +921,46 @@ export const OrdersPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* 3. Sticky Compact Status Footer */}
+              {/* 3. Footer: one clear main action + the two tickets */}
               <div className="mp-od-footer">
+                {statusInfo.value === 'completed' ? (
+                  <button
+                    type="button"
+                    className="mp-od-main-btn is-undo"
+                    onClick={() => handleUpdateOrderStatus(selectedOrder.id, 'new')}
+                  >
+                    رجّعه طلب جديد
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="mp-od-main-btn"
+                    onClick={() => handleUpdateOrderStatus(selectedOrder.id, 'completed')}
+                  >
+                    <Check size={18} />
+                    <span>إتمام الطلب</span>
+                  </button>
+                )}
                 {canPrint && (
                   <div className="mp-od-print-bar">
-                    <button
-                      type="button"
-                      className="mp-od-print-btn is-main"
-                      onClick={() => handlePrintOrder(selectedOrder.id)}
-                    >
-                      <Printer size={15} />
-                      <span>طباعة</span>
-                    </button>
                     <button
                       type="button"
                       className="mp-od-print-btn"
                       onClick={() => handlePrintOrder(selectedOrder.id, 'kitchen')}
                     >
-                      وصل المطبخ
+                      <Printer size={15} />
+                      <span>وصل المطبخ</span>
                     </button>
                     <button
                       type="button"
                       className="mp-od-print-btn"
                       onClick={() => handlePrintOrder(selectedOrder.id, 'receipt')}
                     >
-                      وصل الزبون
+                      <Printer size={15} />
+                      <span>{typeInfo.key === 'delivery' ? 'وصل الدليفري' : 'وصل الزبون'}</span>
                     </button>
                   </div>
                 )}
-                <div className="mp-od-status-grid">
-                  {statusOptions.map((opt) => {
-                    const active = statusInfo.value === opt.value;
-                    return (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        onClick={() => handleUpdateOrderStatus(selectedOrder.id, opt.value)}
-                        className={`mp-od-status-btn ${active ? 'is-active' : ''}`}
-                        style={
-                          active
-                            ? {
-                                background: opt.bg,
-                                borderColor: opt.bg,
-                                color: '#ffffff',
-                              }
-                            : {
-                                borderColor: `color-mix(in srgb, ${opt.bg} 30%, var(--line))`,
-                              }
-                        }
-                      >
-                        <span
-                          className="mp-order-status-circle"
-                          style={{ background: active ? '#ffffff' : opt.bg }}
-                          aria-hidden="true"
-                        />
-                        <span>{opt.text}</span>
-                      </button>
-                    );
-                  })}
-                </div>
               </div>
             </motion.div>
           </div>

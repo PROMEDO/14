@@ -90,7 +90,6 @@ const appVersion = () => {
 // ---------------------------------------------------------------------------
 
 type Tab = 'settings' | 'home' | 'orders' | 'menu';
-type ReceiptMode = 'ask' | 'always' | 'never';
 
 const mem: Record<string, string> = {};
 const pref = {
@@ -147,8 +146,9 @@ const state = {
   loggedOut: false,
   autoKitchen: pref.get('auto_kitchen', 'on') !== 'off',
   kitchenCopies: Math.max(1, Math.min(3, Number(pref.get('kitchen_copies', '1')) || 1)),
-  autoAccept: pref.get('auto_accept', 'off') === 'on',
-  receiptMode: (pref.get('receipt_mode', 'ask') as ReceiptMode) || 'ask',
+  store: pref.get('store', ''), // restaurant this device is linked to (chosen in الإعدادات)
+  admin: false,
+  storeSlug: '',
   sound: pref.get('sound', 'on') !== 'off',
   alerts: [] as Order[],
   branchSheet: false,
@@ -210,7 +210,16 @@ async function putRecord(key: string, value: unknown): Promise<void> {
 
 /** Restaurants (branches), categories and items. */
 async function loadCatalog(): Promise<void> {
-  const data = await getJson('/api/dashboard/bootstrap');
+  let data: any;
+  try {
+    data = await getJson(`/api/dashboard/bootstrap${state.store ? `?rid=${encodeURIComponent(state.store)}` : ''}`);
+  } catch (err) {
+    if (!state.store || state.loggedOut) throw err;
+    state.store = ''; // linked restaurant no longer allowed → fall back to the account's own
+    pref.set('store', '');
+    data = await getJson('/api/dashboard/bootstrap');
+  }
+  state.admin = Boolean(data?.session?.admin);
   const recs = (data?.records || {}) as Record<string, any>;
   const rests = new Map<string, Restaurant>();
   const cats: Category[] = [];
@@ -224,9 +233,37 @@ async function loadCatalog(): Promise<void> {
   state.rests = rests;
   state.cats = cats;
   state.items = items;
+  const target = String(data?.targetRid || '');
   if (!state.rid || !rests.has(state.rid)) {
-    const target = String(data?.targetRid || '');
     setRid(rests.has(target) ? target : branches()[0]?.id || '', false);
+  }
+  const main = rests.get(target);
+  state.storeSlug = String((main as any)?.slug || (main as any)?.subdomain || target);
+}
+
+/** Link this device to a restaurant by its link or name in the link (e.g. hmo or hmo.menuplus.io). */
+async function linkStore(input: string) {
+  let v = input.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '');
+  const host = v.split('/')[0];
+  if (host.endsWith('.menuplus.io')) v = host.replace(/\.menuplus\.io$/, '');
+  else if (host === 'menuplus.io') v = v.split('/')[1] || '';
+  v = v.split(/[/?#\s]/)[0];
+  if (!v) return toast('اكتب رابط المطعم');
+  try {
+    const data = await getJson(`/api/dashboard/bootstrap?slug=${encodeURIComponent(v)}`);
+    const rid = String(data?.targetRid || '');
+    if (!rid || !(data?.records || {})[`restaurants/${rid}`]) throw new Error('x');
+    state.store = rid;
+    pref.set('store', rid);
+    pref.set('rid', '');
+    state.rid = '';
+    await loadCatalog();
+    setRid(state.rid || rid);
+    toast(`انربط الجهاز بـ «${brandName()}»`);
+  } catch {
+    toast('ما لگيت هذا المطعم أو ما عندك صلاحية عليه');
+  } finally {
+    render();
   }
 }
 
@@ -377,30 +414,12 @@ function ts(o: Order): number {
 
 function statusOf(o: Order): string {
   const raw = String(o.st || o.status || 'new').toLowerCase();
-  if (raw === 'pending' || raw === 'new') return 'new';
-  if (['preparing', 'ready', 'delivering', 'completed'].includes(raw)) return raw;
-  return 'cancelled';
+  if (raw === 'completed') return 'completed';
+  if (raw === 'cancelled' || raw === 'canceled' || raw === 'rejected') return 'cancelled';
+  return 'new';
 }
 
-const STATUS_TEXT: Record<string, string> = {
-  new: 'جديد',
-  preparing: 'قيد التجهيز',
-  ready: 'جاهز',
-  delivering: 'قيد التوصيل',
-  completed: 'مكتمل',
-  cancelled: 'ملغي',
-};
-
-function nextStatus(o: Order): { value: string; label: string } | null {
-  const st = statusOf(o);
-  if (st === 'new') return { value: 'preparing', label: 'قبول وتجهيز' };
-  if (st === 'preparing') return { value: 'ready', label: 'جاهز' };
-  if (st === 'ready') {
-    return orderKind(o) === 'delivery' ? { value: 'delivering', label: 'خرج للتوصيل' } : { value: 'completed', label: 'تم التسليم' };
-  }
-  if (st === 'delivering') return { value: 'completed', label: 'تم التوصيل' };
-  return null;
-}
+const STATUS_TEXT: Record<string, string> = { new: 'جديد', completed: 'مكتمل', cancelled: 'ملغي' };
 
 /** Orders already known on this device (per branch). First load only remembers, it does not ring. */
 let seen: Set<string> | null = null;
@@ -416,6 +435,7 @@ function loadSeen(): Set<string> | null {
 }
 
 function handleArrivals() {
+  state.alerts = state.alerts.filter((a) => a.id === '__test__' || statusOf(state.orders.find((o) => o.id === a.id) || a) === 'new');
   if (seenRid !== state.rid) {
     seen = loadSeen();
     seenRid = state.rid;
@@ -430,11 +450,7 @@ function handleArrivals() {
   pref.set(`seen_${state.rid}`, JSON.stringify(Array.from(seen).slice(-400)));
   if (!fresh.length) return;
   for (const o of fresh) {
-    if (state.autoKitchen) {
-      for (let i = 0; i < state.kitchenCopies; i++) printKitchen(o);
-      if (state.receiptMode === 'always') printReceipt(o);
-      if (state.autoAccept) void setStatus(o, 'preparing', true);
-    }
+    if (state.autoKitchen) for (let i = 0; i < state.kitchenCopies; i++) printKitchen(o);
     if (!state.alerts.some((a) => a.id === o.id)) state.alerts.push(o);
   }
   state.tab = 'home';
@@ -457,7 +473,7 @@ function printReceipt(o: Order) {
   if (!printPng(receiptTicketPng(o, r, isStoreRest(r)))) toast('تعذرت الطباعة — تأكد من الطابعة والورق');
 }
 
-async function setStatus(o: Order, value: string, quiet = false) {
+async function setStatus(o: Order, value: string) {
   if (state.busy.has(o.id)) return;
   state.busy.add(o.id);
   render();
@@ -469,7 +485,7 @@ async function setStatus(o: Order, value: string, quiet = false) {
     state.orders = state.orders.map(swap);
     state.older = state.older.map(swap);
   } catch (err) {
-    if (!quiet) toast(err instanceof Error ? err.message : 'تعذر الحفظ');
+    toast(err instanceof Error ? err.message : 'تعذر الحفظ');
   } finally {
     state.busy.delete(o.id);
     render();
@@ -645,38 +661,44 @@ function toggleClosedOrders() {
 // ---------------------------------------------------------------------------
 
 let audio: AudioContext | null = null;
+/** Soft two-note chime (like a hotel bell): sine tones that fade out — clear, not harsh. */
 function tone() {
   if (!state.sound) return;
   try {
     audio = audio || new (window.AudioContext || (window as any).webkitAudioContext)();
     const ctx = audio!;
     if (ctx.state === 'suspended') void ctx.resume();
-    [0, 0.25, 0.5, 0.9, 1.15, 1.4].forEach((t, i) => {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = 'square';
-      osc.frequency.value = i % 3 === 2 ? 1318 : 1046;
-      g.gain.setValueAtTime(0.0001, ctx.currentTime + t);
-      g.gain.exponentialRampToValueAtTime(0.35, ctx.currentTime + t + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + t + 0.2);
-      osc.connect(g).connect(ctx.destination);
-      osc.start(ctx.currentTime + t);
-      osc.stop(ctx.currentTime + t + 0.22);
-    });
+    const t0 = ctx.currentTime + 0.02;
+    const note = (freq: number, at: number) => {
+      for (const [mult, vol] of [[1, 0.32], [2, 0.06]] as const) {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq * mult;
+        g.gain.setValueAtTime(0.0001, t0 + at);
+        g.gain.exponentialRampToValueAtTime(vol, t0 + at + 0.015);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + 1.1);
+        osc.connect(g).connect(ctx.destination);
+        osc.start(t0 + at);
+        osc.stop(t0 + at + 1.15);
+      }
+    };
+    note(880, 0); // A5
+    note(1174.66, 0.22); // D6
   } catch {
     // ignore
   }
 }
 
 let ringTimer = 0;
+/** Rings every 6s until the order is completed or its delivery ticket is printed. */
 function ringAlert() {
   tone();
   window.clearInterval(ringTimer);
-  let n = 0;
   ringTimer = window.setInterval(() => {
-    if (!state.alerts.length || ++n > 12) window.clearInterval(ringTimer);
+    if (!state.alerts.length) window.clearInterval(ringTimer);
     else tone();
-  }, 5000);
+  }, 6000);
 }
 
 let toastTimer = 0;
@@ -723,11 +745,11 @@ function ago(t: number): string {
 
 const cur = () => currentRest().currency || 'د.ع';
 
+const offline = () => (typeof navigator !== 'undefined' && navigator.onLine === false) || (state.lastOk > 0 && !connOk()) || (!state.lastOk && Boolean(state.lastError));
 const connOk = () => state.online && Date.now() - state.lastOk < 25_000;
 
 function orderCard(o: Order, big = false): string {
   const st = statusOf(o);
-  const nx = nextStatus(o);
   const open = big || state.expanded === o.id;
   const busy = state.busy.has(o.id);
   const kind = orderKind(o);
@@ -749,7 +771,6 @@ function orderCard(o: Order, big = false): string {
         ${area ? `<div><b>المنطقة:</b> ${esc(area)}</div>` : ''}
         ${customerAddress(o) ? `<div><b>العنوان:</b> ${esc(customerAddress(o))}</div>` : ''}
         ${locationCodes(o).length ? `<div><b>الموقع:</b> ${locationCodes(o).map((c) => `<a href="${esc(c.url)}">${esc(c.label)}</a>`).join(' · ')}</div>` : ''}
-        ${!big && st !== 'completed' && st !== 'cancelled' ? `<button class="pos-btn is-danger" data-act="cancel" data-id="${esc(o.id)}">إلغاء الطلب</button>` : ''}
       </div>`
     : '';
   return `<article class="pos-card st-${st}${big ? ' is-big' : ''}">
@@ -766,7 +787,7 @@ function orderCard(o: Order, big = false): string {
     </div>
     ${details}
     <div class="pos-actions">
-      ${nx ? `<button class="pos-btn is-main" data-act="next" data-id="${esc(o.id)}" ${busy ? 'disabled' : ''}>${busy ? '...' : nx.label}</button>` : ''}
+      ${st === 'new' ? `<button class="pos-btn is-main" data-act="done" data-id="${esc(o.id)}" ${busy ? 'disabled' : ''}>${busy ? '...' : 'إتمام'}</button>` : ''}
       <button class="pos-btn" data-act="kitchen" data-id="${esc(o.id)}">وصل المطبخ</button>
       <button class="pos-btn" data-act="receipt" data-id="${esc(o.id)}">${kind === 'delivery' ? 'وصل الدليفري' : 'وصل الزبون'}</button>
     </div>
@@ -785,27 +806,28 @@ const allOrders = (): Order[] => [...state.orders, ...state.older];
 
 function homeView(): string {
   const waiting = state.orders.filter((o) => statusOf(o) === 'new');
-  const working = state.orders.filter((o) => ['preparing', 'ready', 'delivering'].includes(statusOf(o)));
   const today = new Date().toDateString();
   const todays = state.orders.filter((o) => new Date(ts(o)).toDateString() === today && statusOf(o) !== 'cancelled');
   const pstat = bridge() ? printerStatus() : '';
   const recv = receivingOn();
   return `
+    ${
+      state.admin && !state.store
+        ? `<div class="pos-linkcard"><b>هذا الجهاز يعرض طلبات «${esc(brandName())}»</b><small>إذا مو هذا المطعم اللي تريده، اربط الجهاز بمطعمك حتى توصل طلباته.</small><button class="pos-btn is-main" data-act="linkstore">ربط بمطعم ثاني</button><button class="pos-btn" data-act="keepstore">نعم، هذا مطعمي</button></div>`
+        : ''
+    }
     <div class="pos-stats">
       <div class="pos-stat ${recv ? 'is-ok' : 'is-bad'}"><b>${recv ? 'مفتوح' : 'متوقف'}</b><small>استقبال الطلبات</small></div>
       <div class="pos-stat"><b>${todays.length}</b><small>طلبات اليوم</small></div>
       <div class="pos-stat ${pstat && pstat !== 'ok' ? 'is-bad' : 'is-ok'}"><b>${!bridge() ? '—' : pstat === 'ok' ? 'جاهزة' : esc(pstat || '...')}</b><small>الطابعة</small></div>
     </div>
-    <div class="pos-connrow">${connLine()}</div>
-    <h2 class="pos-h2">طلبات جديدة ${waiting.length ? `<span class="pos-badge">${waiting.length}</span>` : ''}</h2>
     ${
       !state.loaded
         ? '<p class="pos-empty">جاري التحميل…</p>'
         : waiting.length
-        ? waiting.map((o) => orderCard(o, true)).join('')
-        : `<div class="pos-wait"><div class="pos-wait-dot ${connOk() ? 'is-live' : ''}"></div><p>بانتظار الطلبات…</p><small>أي طلب جديد يطلع هنا ويرن ويطبع</small></div>`
-    }
-    ${working.length ? `<h2 class="pos-h2">قيد العمل <span class="pos-badge is-soft">${working.length}</span></h2>${working.map((o) => orderCard(o)).join('')}` : ''}`;
+        ? `<h2 class="pos-h2">طلبات جديدة <span class="pos-badge">${waiting.length}</span></h2>${waiting.map((o) => orderCard(o, true)).join('')}`
+        : '<div class="pos-wait"><p>بانتظار الطلبات…</p></div>'
+    }`;
 }
 
 function ordersView(): string {
@@ -815,7 +837,7 @@ function ordersView(): string {
   const chip = (id: string, label: string) =>
     `<button class="pos-chip ${state.logFilter === id ? 'is-on' : ''}" data-act="filter" data-id="${id}">${label}</button>`;
   return `
-    <div class="pos-filters">${chip('all', 'الكل')}${chip('active', 'الحالية')}${chip('done', 'المنتهية')}</div>
+    <div class="pos-filters">${chip('all', 'الكل')}${chip('active', 'جديد')}${chip('done', 'مكتمل')}</div>
     <p class="pos-hint">سجل طلبات «${esc(branchLabel(currentRest()))}» من قاعدة البيانات — الأحدث فوق.</p>
     ${
       !state.loaded
@@ -902,6 +924,11 @@ function settingsView(): string {
     `<button class="pos-chip ${on ? 'is-on' : ''}" data-act="${act}" data-id="${val}">${label}</button>`;
   const ps = printerStatus();
   return `
+    <div class="pos-set">
+      <div class="pos-set-title">المطعم المربوط بهذا الجهاز</div>
+      <div class="pos-mrow"><span class="pos-mname"><b>${esc(brandName())}</b><small dir="ltr">${esc(state.storeSlug)}${state.admin ? ' · حساب إدارة' : ''}</small></span>
+        <button class="pos-btn is-sm" data-act="linkstore">تغيير</button></div>
+    </div>
     ${
       multi
         ? `<div class="pos-set"><div class="pos-set-title">الفرع</div><div class="pos-filters is-wrap is-pad">${branches()
@@ -921,15 +948,12 @@ function settingsView(): string {
       ${switchRow('طباعة وصل المطبخ تلقائياً', 'أول ما يوصل طلب جديد', state.autoKitchen, 'autok')}
       <div class="pos-mrow is-col"><span class="pos-mname">عدد نسخ وصل المطبخ</span>
         <div class="pos-filters">${chip('copies', '1', state.kitchenCopies === 1, 'نسخة')}${chip('copies', '2', state.kitchenCopies === 2, 'نسختين')}${chip('copies', '3', state.kitchenCopies === 3, '3 نسخ')}</div></div>
-      <div class="pos-mrow is-col"><span class="pos-mname">وصل الدليفري / الزبون<small>بعد وصل المطبخ</small></span>
-        <div class="pos-filters">${chip('rmode', 'ask', state.receiptMode === 'ask', 'اسألني')}${chip('rmode', 'always', state.receiptMode === 'always', 'دائماً')}${chip('rmode', 'never', state.receiptMode === 'never', 'لا')}</div></div>
-      ${switchRow('قبول الطلب تلقائياً', 'بعد الطباعة يصير «قيد التجهيز» والزبون يشوفها', state.autoAccept, 'autoaccept')}
       <div class="pos-mrow"><span class="pos-mname">طباعة تجريبية<small>${bridge() ? `الطابعة: ${esc(ps === 'ok' ? 'جاهزة' : ps || '...')}` : 'بالمتصفح تفتح نافذة طباعة'}</small></span>
         <button class="pos-btn is-sm" data-act="testprint">اطبع تجربة</button></div>
     </div>
     <div class="pos-set">
       <div class="pos-set-title">التنبيه</div>
-      ${switchRow('صوت الطلب الجديد', 'يرن لحد ما تضغط على الطلب', state.sound, 'sound')}
+      ${switchRow('صوت الطلب الجديد', 'نغمة هادئة تتكرر لحد ما تضغط «إتمام» أو «وصل الدليفري»', state.sound, 'sound')}
       <div class="pos-mrow"><span class="pos-mname">تجربة التنبيه<small>يطلع إشعار طلب وهمي ويرن — بدون طباعة</small></span>
         <button class="pos-btn is-sm" data-act="testalert">جرّب</button></div>
     </div>
@@ -952,7 +976,6 @@ function alertView(): string {
   if (!o) return '';
   const kind = orderKind(o);
   const isTest = o.id === '__test__';
-  const showPrint = !isTest && (state.receiptMode === 'ask' || !state.autoKitchen);
   return `<div class="pos-modal is-alert"><div class="pos-modal-box">
     <div class="pos-alert-tag">${isTest ? 'تجربة تنبيه' : 'طلب جديد'}</div>
     <div class="pos-modal-num">${esc(orderNumber(o))}</div>
@@ -960,10 +983,14 @@ function alertView(): string {
     <p><b>${esc(customerName(o) || 'زبون')}</b>${customerArea(o) ? ` — ${esc(customerArea(o))}` : ''}<br>${(o.items || []).length} أصناف · <b>${num(o.tot || o.total || 0)} ${esc(cur())}</b></p>
     ${!isTest && state.autoKitchen ? '<small class="pos-alert-ok">✓ انطبع وصل المطبخ</small>' : ''}
     <div class="pos-modal-actions">
-      ${showPrint ? `<button class="pos-btn is-main" data-act="alert-print">اطبع ${kind === 'delivery' ? 'وصل الدليفري' : 'وصل الزبون'}</button>` : ''}
-      ${!isTest && !state.autoKitchen ? '<button class="pos-btn" data-act="alert-kitchen">وصل المطبخ</button>' : ''}
-      <button class="pos-btn" data-act="alert-close">تمام</button>
+      ${
+        isTest
+          ? '<button class="pos-btn is-main" data-act="alert-close">تمام</button>'
+          : `<button class="pos-btn is-main" data-act="alert-print">اطبع ${kind === 'delivery' ? 'وصل الدليفري' : 'وصل الزبون'}</button>
+             <button class="pos-btn is-done" data-act="alert-done">إتمام الطلب</button>`
+      }
     </div>
+    ${!isTest && !state.autoKitchen ? '<button class="pos-btn is-wide" data-act="alert-kitchen">اطبع وصل المطبخ</button>' : ''}
     ${state.alerts.length > 1 ? `<small>${state.alerts.length - 1} طلبات بعد تنتظر</small>` : ''}
   </div></div>`;
 }
@@ -1033,7 +1060,7 @@ function render() {
       <span class="pos-dot ${connOk() ? 'is-on' : ''}"></span>
       <h1>${esc(brandName())}</h1>
       ${multi ? `<button class="pos-branch-chip" data-act="sheet">${esc(branchLabel(currentRest()))} ▾</button>` : ''}
-    </header>`;
+    </header>${offline() ? '<div class="pos-offline">لا يوجد إنترنت — الطلبات الجديدة توصل أول ما يرجع</div>' : ''}`;
   const tabs: Array<[Tab, string]> = [
     ['settings', 'الإعدادات'],
     ['home', 'الرئيسية'],
@@ -1111,13 +1138,11 @@ document.addEventListener('click', (ev) => {
     case 'expand':
       state.expanded = state.expanded === id ? '' : id;
       break;
-    case 'next': {
-      const nx = order && nextStatus(order);
-      if (order && nx) void setStatus(order, nx.value);
-      break;
-    }
-    case 'cancel':
-      if (order && window.confirm(`إلغاء الطلب ${orderNumber(order)}؟`)) void setStatus(order, 'cancelled');
+    case 'done':
+      if (order) {
+        void setStatus(order, 'completed');
+        state.alerts = state.alerts.filter((a) => a.id !== order.id);
+      }
       break;
     case 'kitchen':
       if (order) printKitchen(order);
@@ -1138,6 +1163,20 @@ document.addEventListener('click', (ev) => {
     case 'alert-close':
       state.alerts.shift();
       break;
+    case 'alert-done': {
+      const o = state.alerts.shift();
+      if (o) void setStatus(o, 'completed');
+      break;
+    }
+    case 'keepstore':
+      state.store = state.rid;
+      pref.set('store', state.rid);
+      break;
+    case 'linkstore': {
+      const v = window.prompt('اكتب رابط المطعم أو اسمه بالرابط (مثال: hmo أو hmo.menuplus.io)', state.storeSlug);
+      if (v) void linkStore(v);
+      return;
+    }
     case 'sheet':
       state.branchSheet = true;
       break;
@@ -1208,14 +1247,6 @@ document.addEventListener('click', (ev) => {
     case 'copies':
       state.kitchenCopies = Number(id) || 1;
       pref.set('kitchen_copies', String(state.kitchenCopies));
-      break;
-    case 'autoaccept':
-      state.autoAccept = !state.autoAccept;
-      pref.set('auto_accept', state.autoAccept ? 'on' : 'off');
-      break;
-    case 'rmode':
-      state.receiptMode = id as ReceiptMode;
-      pref.set('receipt_mode', id);
       break;
     case 'sound':
       state.sound = !state.sound;

@@ -2472,14 +2472,32 @@ app.get('/api/dashboard/orders', async (req, res) => {
         return null;
       });
       if (fromDb) {
+        let entries = fromDb.entries;
+        // First page: add orders the server already holds in memory but the database write has not
+        // caught up with yet, so a brand-new order shows here as fast as on the dashboard.
+        if (pageOffset === 0 && !pageStatus) {
+          const inPage = new Set(entries.map(([k]) => k));
+          const oldestTs = entries.length >= pageLimit ? getOrderEpochMs(entries[entries.length - 1][1]) : 0;
+          const extra: Array<[string, Record<string, unknown>]> = [];
+          for (const rid of scopedRids) {
+            for (const [k, rec] of buckets.ordersByRid.get(rid) || []) {
+              if (!inPage.has(k) && getOrderEpochMs(rec) >= oldestTs) extra.push([k, rec]);
+            }
+          }
+          if (extra.length) {
+            entries = [...extra, ...entries]
+              .sort((a, b) => getOrderEpochMs(b[1]) - getOrderEpochMs(a[1]))
+              .slice(0, pageLimit);
+          }
+        }
         const pageRecords: Record<string, unknown> = {};
-        for (const [k, rec] of fromDb.entries) pageRecords[k] = sanitizeRecordSecrets(rec);
+        for (const [k, rec] of entries) pageRecords[k] = sanitizeRecordSecrets(rec);
         return res.json({
           ok: true,
-          totalCount: fromDb.total,
-          returnedCount: fromDb.entries.length,
-          hasMore: pageOffset + fromDb.entries.length < fromDb.total,
-          orderKeys: fromDb.entries.map(([k]) => k),
+          totalCount: Math.max(fromDb.total, entries.length),
+          returnedCount: entries.length,
+          hasMore: pageOffset + entries.length < fromDb.total,
+          orderKeys: entries.map(([k]) => k),
           records: pageRecords,
         });
       }

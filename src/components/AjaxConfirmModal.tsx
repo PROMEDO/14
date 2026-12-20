@@ -5,6 +5,7 @@
 
 
 import React from 'react';
+import { createPortal } from 'react-dom';
 
 export interface AjaxDialogState {
   isOpen: boolean;
@@ -38,7 +39,7 @@ export const AjaxConfirmModal: React.FC<AjaxConfirmModalProps> = ({ dialog, onCl
 
   const confirmText = dialog.confirmLabel || 'تأكيد';
 
-  return (
+  const node = (
     <div className="ajax-backdrop" onClick={() => { if (!dialog.isCompleted) onClose(); }}>
       <div className="ajax-box" onClick={(e) => e.stopPropagation()}>
         {dialog.isCompleted ? (
@@ -106,4 +107,6 @@ export const AjaxConfirmModal: React.FC<AjaxConfirmModalProps> = ({ dialog, onCl
       </div>
     </div>
   );
+  // Portal to <body> so it always sits above other portaled popups (e.g. the order details sheet).
+  return typeof document !== 'undefined' ? createPortal(node, document.body) : node;
 };
