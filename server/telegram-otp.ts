@@ -1966,6 +1966,36 @@ export async function handleIncomingTelegramMessage(msg: IncomingTelegramMessage
     knownVerifiedPhone = findVerifiedPhoneForChatId(chatId);
   }
 
+  // «ربط تيليجرامي» from the admin backups page: this chat receives the daily backups.
+  if (param && param.startsWith('bkp_')) {
+    const token = param.slice(4).replace(/[^a-f0-9]/gi, '');
+    const tokenKey = `backup_link_tokens/${token}`;
+    const rec = token ? await getInternalStoreItem<{ exp?: number }>(tokenKey, { force: true }).catch(() => null) : null;
+    if (!rec || !rec.exp || rec.exp < Date.now()) {
+      await sendTelegramMessage(
+        chatId,
+        'انتهت صلاحية رابط الربط. ارجع للوحة الأدمن ← قاعدة البيانات ← النسخ واضغط «ربط تيليجرامي» مرة ثانية.',
+        { remove_keyboard: true }
+      );
+      return;
+    }
+    const cur = (await getInternalStoreItem<Record<string, unknown>>('backup_cfg/main', { force: true }).catch(() => null)) || {};
+    const name = String(msg.from?.first_name || '').trim() || (msg.from?.username ? `@${msg.from.username}` : '');
+    await setInternalStoreItem('backup_cfg/main', {
+      ...cur,
+      linkedChatId: String(chatId),
+      linkedName: name.slice(0, 80),
+      linkedAt: Date.now(),
+    });
+    await deleteInternalStoreItem(tokenKey).catch(() => null);
+    await sendTelegramMessage(
+      chatId,
+      '✅ تم ربط تيليجرامك بالنسخ الاحتياطية لمنيو بلس.\nكل يوم توصلك نسخة كاملة من قاعدة البيانات هنا، وإذا فشلت النسخة يوصلك تنبيه.',
+      { remove_keyboard: true }
+    );
+    return;
+  }
+
   if (param && param.startsWith('ord_')) {
     const pendingLink = await getPendingOrderLink(param);
     if (!pendingLink) {

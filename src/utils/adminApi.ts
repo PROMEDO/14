@@ -1499,6 +1499,9 @@ export interface BackupConfig {
   keep: number;
   sendTelegram: boolean;
   target: string;
+  linkedChatId?: string;
+  linkedName?: string;
+  linkedAt?: number;
 }
 export interface BackupFileInfo {
   name: string;
@@ -1525,10 +1528,11 @@ export interface BackupStatusResponse {
     lastFile?: string;
     lastSize?: number;
     lastTelegram?: 'sent' | 'skipped' | 'failed' | 'too_big' | 'no_target';
+    lastTelegramError?: string;
   };
   files: BackupFileInfo[];
   durable: boolean;
-  target: { source: 'backup' | 'notices' | 'owner' | 'none'; masked: string };
+  target: { source: 'linked' | 'backup' | 'notices' | 'owner' | 'none'; masked: string };
 }
 export interface BackupRestaurantEntry {
   rid: string;
@@ -1547,6 +1551,7 @@ export async function fetchBackupsApi(): Promise<BackupStatusResponse> {
 export async function runBackupApi(send: boolean): Promise<{
   file: BackupFileInfo & { summary: BackupSummary };
   telegram?: BackupStatusResponse['state']['lastTelegram'];
+  telegramError?: string;
 }> {
   const res = await fetch('/api/admin/backups/run', {
     method: 'POST',
@@ -1559,7 +1564,7 @@ export async function runBackupApi(send: boolean): Promise<{
 }
 
 export async function saveBackupConfigApi(
-  config: BackupConfig
+  config: BackupConfig & { unlinkTelegram?: boolean }
 ): Promise<{ config: BackupConfig; target: BackupStatusResponse['target'] }> {
   const res = await fetch('/api/admin/backups/config', {
     method: 'PUT',
@@ -1617,6 +1622,26 @@ export async function restoreBackupApi(payload: {
     credentials: 'include',
     cache: 'no-store',
     body: JSON.stringify(payload),
+  });
+  return parseApiJson(res);
+}
+
+export async function createBackupTelegramLinkApi(): Promise<{ url: string }> {
+  const res = await fetch('/api/admin/backups/telegram-link', {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+    cache: 'no-store',
+  });
+  return parseApiJson(res);
+}
+
+export async function sendBackupTelegramTestApi(): Promise<{ message: string }> {
+  const res = await fetch('/api/admin/backups/telegram-test', {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+    cache: 'no-store',
   });
   return parseApiJson(res);
 }

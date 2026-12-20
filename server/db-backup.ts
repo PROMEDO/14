@@ -50,6 +50,7 @@ const SKIP_PREFIXES = [
   'media_files/',
   'custom_font_files/',
   'backup_state/',
+  'backup_link_tokens/',
   'settings/telegram_poll_state',
 ];
 
@@ -64,6 +65,10 @@ export interface BackupConfig {
   sendTelegram: boolean;
   /** Phone or chat id; empty = the admin notices target. */
   target: string;
+  /** Chat linked with the «ربط تيليجرامي» button (/start bkp_… in the bot); used before any phone. */
+  linkedChatId?: string;
+  linkedName?: string;
+  linkedAt?: number;
 }
 
 export interface BackupState {
@@ -74,6 +79,7 @@ export interface BackupState {
   lastFile?: string;
   lastSize?: number;
   lastTelegram?: 'sent' | 'skipped' | 'failed' | 'too_big' | 'no_target';
+  lastTelegramError?: string;
   claim?: { token: string; day: string; at: number };
 }
 
@@ -116,6 +122,9 @@ export function normalizeBackupConfig(raw: unknown): BackupConfig {
     keep: Number.isFinite(keep) ? Math.min(60, Math.max(3, keep)) : DEFAULT_CFG.keep,
     sendTelegram: r.sendTelegram !== false,
     target: String(r.target || '').trim().slice(0, 40),
+    ...(r.linkedChatId ? { linkedChatId: String(r.linkedChatId).slice(0, 32) } : {}),
+    ...(r.linkedName ? { linkedName: String(r.linkedName).slice(0, 80) } : {}),
+    ...(Number(r.linkedAt) > 0 ? { linkedAt: Number(r.linkedAt) } : {}),
   };
 }
 
@@ -124,8 +133,16 @@ export async function getBackupConfig(): Promise<BackupConfig> {
   return normalizeBackupConfig(raw);
 }
 
+/** Saves the page settings; the linked Telegram chat is kept unless `unlinkTelegram` is sent. */
 export async function saveBackupConfig(raw: unknown): Promise<BackupConfig> {
-  const cfg = normalizeBackupConfig(raw);
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const prev = await getBackupConfig();
+  const cfg = normalizeBackupConfig({
+    ...r,
+    linkedChatId: r.unlinkTelegram === true ? '' : prev.linkedChatId,
+    linkedName: r.unlinkTelegram === true ? '' : prev.linkedName,
+    linkedAt: r.unlinkTelegram === true ? 0 : prev.linkedAt,
+  });
   await setInternalStoreItem(CFG_KEY, cfg);
   return cfg;
 }
@@ -350,8 +367,14 @@ export function saveUploadedBackup(buf: Buffer): BackupFileInfo & { summary: Bac
 // Telegram
 // ---------------------------------------------------------------------------
 
-/** Where backups go: the target set here, else the admin notices target, else the platform owner's linked phone. */
-export async function resolveBackupTarget(cfg: BackupConfig): Promise<{ target: string; source: 'backup' | 'notices' | 'owner' | 'none' }> {
+export type BackupTargetSource = 'linked' | 'backup' | 'notices' | 'owner' | 'none';
+
+/**
+ * Where backups go: the chat linked with «ربط تيليجرامي», else the number set here,
+ * else the admin notices target, else the platform owner's phone.
+ */
+export async function resolveBackupTarget(cfg: BackupConfig): Promise<{ target: string; source: BackupTargetSource }> {
+  if (cfg.linkedChatId) return { target: cfg.linkedChatId, source: 'linked' };
   if (cfg.target) return { target: cfg.target, source: 'backup' };
   const notices = await getAdminNoticesConfig().catch(() => null);
   if (notices?.target) return { target: notices.target, source: 'notices' };
@@ -361,6 +384,22 @@ export async function resolveBackupTarget(cfg: BackupConfig): Promise<{ target: 
 
 async function resolveTarget(cfg: BackupConfig): Promise<string> {
   return (await resolveBackupTarget(cfg)).target;
+}
+
+/** One-time token for the «ربط تيليجرامي» deep link (valid 15 minutes). */
+export async function createBackupTelegramLinkToken(): Promise<string> {
+  const token = crypto.randomBytes(12).toString('hex');
+  await setInternalStoreItem(`backup_link_tokens/${token}`, { exp: Date.now() + 15 * 60_000 });
+  return token;
+}
+
+/** Short test message to the current target, returning Telegram's own reason on failure. */
+export async function sendBackupTestMessage(): Promise<{ ok: boolean; message: string; source: BackupTargetSource }> {
+  const cfg = await getBackupConfig();
+  const { target, source } = await resolveBackupTarget(cfg);
+  if (!target) return { ok: false, message: 'ماكو تيليجرام مربوط — اضغط «ربط تيليجرامي».', source };
+  const r = await sendTelegramTestMessage(target, '✅ تجربة: النسخ الاحتياطية لمنيو بلس راح توصلك هنا.');
+  return { ok: r.ok, message: r.message, source };
 }
 
 function fmtSize(bytes: number): string {
@@ -380,10 +419,13 @@ export function buildBackupCaption(info: { name: string; size: number; summary: 
   ].join('\n');
 }
 
+let lastSendError = '';
+
 async function sendBackupToTelegram(
   cfg: BackupConfig,
   info: { name: string; size: number; summary: BackupSummary }
 ): Promise<BackupState['lastTelegram']> {
+  lastSendError = '';
   if (!cfg.sendTelegram) return 'skipped';
   const target = await resolveTarget(cfg);
   if (!target) return 'no_target';
@@ -397,6 +439,10 @@ async function sendBackupToTelegram(
   const full = resolveBackupPath(info.name);
   if (!full) return 'failed';
   const r = await sendTelegramDocumentToTarget(target, fs.readFileSync(full), info.name, buildBackupCaption(info));
+  if (!r.ok) {
+    lastSendError = r.message;
+    console.warn('[Backup] Telegram send failed:', r.message);
+  }
   return r.ok ? 'sent' : 'failed';
 }
 
@@ -413,7 +459,13 @@ async function alertBackupFailure(cfg: BackupConfig, message: string): Promise<v
 export async function runBackupNow(
   kind: 'auto' | 'manual',
   opts: { send?: boolean; day?: string } = {}
-): Promise<{ ok: boolean; file?: BackupFileInfo & { summary: BackupSummary }; telegram?: BackupState['lastTelegram']; error?: string }> {
+): Promise<{
+  ok: boolean;
+  file?: BackupFileInfo & { summary: BackupSummary };
+  telegram?: BackupState['lastTelegram'];
+  telegramError?: string;
+  error?: string;
+}> {
   const cfg = await getBackupConfig();
   try {
     const file = await createBackup(kind);
@@ -427,8 +479,9 @@ export async function runBackupNow(
       lastFile: file.name,
       lastSize: file.size,
       lastTelegram: telegram,
+      lastTelegramError: telegram === 'failed' ? lastSendError : '',
     });
-    return { ok: true, file, telegram };
+    return { ok: true, file, telegram, telegramError: telegram === 'failed' ? lastSendError : undefined };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error('[Backup] failed:', message);

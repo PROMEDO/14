@@ -38,6 +38,8 @@ import {
   runBackupNow,
   saveBackupConfig,
   saveUploadedBackup,
+  createBackupTelegramLinkToken,
+  sendBackupTestMessage,
 } from './db-backup.ts';
 import { getLiveMetrics } from './live-metrics.ts';
 import { deleteMediaFile } from './media-storage.ts';
@@ -77,6 +79,8 @@ import { autoFillMissingImagesBatch } from './image-search.ts';
 import {
   deleteTelegramUserByPhone,
   getAdminTelegramConfig,
+  getEffectiveBotUsername,
+  loadTelegramConfigFromStore,
   listTelegramUsers,
   normalizePhoneKeys,
   sendTelegramTestMessage,
@@ -5075,7 +5079,10 @@ export function createAdminRouter(): Router {
         state,
         files: listBackupFiles(),
         durable,
-        target: { source: target.source, masked: maskTarget(target.target) },
+        target: {
+          source: target.source,
+          masked: target.source === 'linked' ? config.linkedName || 'تيليجرامك' : maskTarget(target.target),
+        },
       });
     } catch (err: unknown) {
       console.error('[GET /api/admin/backups] Error:', formatStoreError(err));
@@ -5089,14 +5096,36 @@ export function createAdminRouter(): Router {
     const r = await runBackupNow('manual', { send });
     if (!r.ok) return res.status(500).json({ success: false, error: `فشل إنشاء النسخة: ${r.error || ''}` });
     await appendDbAuditLog(req, 'نسخة احتياطية', `تم إنشاء نسخة ${r.file?.name || ''}`, 'system').catch(() => null);
-    return res.json({ success: true, file: r.file, telegram: r.telegram });
+    return res.json({ success: true, file: r.file, telegram: r.telegram, telegramError: r.telegramError });
   });
   router.put('/api/admin/backups/config', requireAdminOrStaff(), async (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
     if (!assertPlatformOwnerAdmin(req, res)) return;
     const config = await saveBackupConfig(req.body || {});
     const target = await resolveBackupTarget(config);
-    return res.json({ success: true, config, target: { source: target.source, masked: maskTarget(target.target) } });
+    return res.json({
+      success: true,
+      config,
+      target: {
+        source: target.source,
+        masked: target.source === 'linked' ? config.linkedName || 'تيليجرامك' : maskTarget(target.target),
+      },
+    });
+  });
+  router.post('/api/admin/backups/telegram-link', requireAdminOrStaff(), async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!assertPlatformOwnerAdmin(req, res)) return;
+    await loadTelegramConfigFromStore().catch(() => null);
+    const bot = getEffectiveBotUsername().replace(/^@/, '');
+    if (!bot) return res.status(400).json({ success: false, error: 'بوت تيليجرام غير مهيأ بعد (اسم البوت فارغ).' });
+    const token = await createBackupTelegramLinkToken();
+    return res.json({ success: true, url: `https://t.me/${bot}?start=bkp_${token}` });
+  });
+  router.post('/api/admin/backups/telegram-test', requireAdminOrStaff(), async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!assertPlatformOwnerAdmin(req, res)) return;
+    const r = await sendBackupTestMessage();
+    return res.status(r.ok ? 200 : 400).json({ success: r.ok, message: r.message, ...(r.ok ? {} : { error: r.message }) });
   });
   router.get('/api/admin/backups/file/:name', requireAdminOrStaff(), async (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');

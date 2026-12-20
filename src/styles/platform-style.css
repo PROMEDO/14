@@ -35987,6 +35987,7 @@ html[data-theme="dark"] .mp-bgx-note { color: #fbbf24; }
 .mp-backup-actions { display: flex; gap: 6px; flex-shrink: 0; }
 .mp-backup-actions .btn.s { min-width: 34px; min-height: 34px; padding: 6px; display: inline-flex; align-items: center; justify-content: center; }
 .mp-backups .btn { display: inline-flex; align-items: center; gap: 6px; }
+.mp-backup-tg { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: 14px; border: 1px dashed var(--line); }
 .mp-dbx-subtabs { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .mp-dbx-subtabs .mp-seg { display: inline-flex; gap: 4px; flex-wrap: wrap; }
 

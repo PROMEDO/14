@@ -21,6 +21,8 @@ import {
   Store,
   Trash2,
   Upload,
+  Link2,
+  MessageCircle,
   X,
 } from 'lucide-react';
 import {
@@ -29,6 +31,8 @@ import {
   type BackupRestaurantEntry,
   type BackupStatusResponse,
   backupDownloadUrl,
+  createBackupTelegramLinkApi,
+  sendBackupTelegramTestApi,
   deleteBackupApi,
   fetchBackupRestaurantsApi,
   fetchBackupsApi,
@@ -117,6 +121,10 @@ export const DbBackupsPanel: React.FC<{ showToast: (msg: string, isError?: boole
   const [savingCfg, setSavingCfg] = useState(false);
   const [targetDraft, setTargetDraft] = useState('');
   const [uploading, setUploading] = useState(false);
+  const [linking, setLinking] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const linkPollRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [restore, setRestore] = useState<RestoreTarget | null>(null);
@@ -166,7 +174,10 @@ export const DbBackupsPanel: React.FC<{ showToast: (msg: string, isError?: boole
     setRunning(true);
     try {
       const res = await runBackupApi(Boolean(data?.config.sendTelegram));
-      const tg = res.telegram && res.telegram !== 'skipped' ? ` — ${TELEGRAM_LABEL[res.telegram] || ''}` : '';
+      const tg =
+        res.telegram && res.telegram !== 'skipped'
+          ? ` — ${TELEGRAM_LABEL[res.telegram] || ''}${res.telegramError ? `: ${res.telegramError}` : ''}`
+          : '';
       showToast(`تم إنشاء النسخة (${fmtSize(res.file.size)})${tg}`, res.telegram === 'failed');
       await load(true);
     } catch (err) {
@@ -188,6 +199,62 @@ export const DbBackupsPanel: React.FC<{ showToast: (msg: string, isError?: boole
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  useEffect(
+    () => () => {
+      if (linkPollRef.current) window.clearInterval(linkPollRef.current);
+    },
+    []
+  );
+
+  const linkTelegram = async () => {
+    // open the tab synchronously so phone browsers do not block it
+    const win = window.open('about:blank', '_blank');
+    setLinking(true);
+    try {
+      const { url } = await createBackupTelegramLinkApi();
+      if (win) win.location.href = url;
+      else window.location.href = url;
+      const startedAt = Date.now();
+      if (linkPollRef.current) window.clearInterval(linkPollRef.current);
+      linkPollRef.current = window.setInterval(async () => {
+        try {
+          const res = await fetchBackupsApi();
+          if (res.config.linkedChatId && (res.config.linkedAt || 0) >= startedAt - 5000) {
+            setData(res);
+            setLinking(false);
+            showToast('تم ربط تيليجرامك ✓');
+            if (linkPollRef.current) window.clearInterval(linkPollRef.current);
+            linkPollRef.current = null;
+          }
+        } catch {
+          /* keep waiting */
+        }
+        if (Date.now() - startedAt > 5 * 60_000) {
+          setLinking(false);
+          if (linkPollRef.current) window.clearInterval(linkPollRef.current);
+          linkPollRef.current = null;
+        }
+      }, 3000);
+    } catch (err) {
+      if (win) win.close();
+      setLinking(false);
+      showToast(err instanceof Error ? err.message : 'تعذر إنشاء رابط الربط', true);
+    }
+  };
+
+  const testTelegram = async () => {
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const res = await sendBackupTelegramTestApi();
+      setTestResult({ ok: true, message: res.message });
+    } catch (err) {
+      setTestResult({ ok: false, message: err instanceof Error ? err.message : 'فشل الإرسال' });
+    } finally {
+      setTesting(false);
     }
   };
 
@@ -262,7 +329,9 @@ export const DbBackupsPanel: React.FC<{ showToast: (msg: string, isError?: boole
   const { config, state, files, durable, target } = data;
   const masked = <bdi dir="ltr">{target.masked}</bdi>;
   const targetText: React.ReactNode =
-    target.source === 'backup' ? (
+    target.source === 'linked' ? (
+      <>تيليجرامك المربوط ({masked})</>
+    ) : target.source === 'backup' ? (
       <>الرقم المحدد هنا ({masked})</>
     ) : target.source === 'notices' ? (
       <>رقم تنبيهات الإدارة ({masked})</>
@@ -297,7 +366,9 @@ export const DbBackupsPanel: React.FC<{ showToast: (msg: string, isError?: boole
                 </span>
                 <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
                   {state.lastOk
-                    ? `${state.lastSize ? fmtSize(state.lastSize) : ''}${state.lastTelegram ? ` · ${TELEGRAM_LABEL[state.lastTelegram] || ''}` : ''}`
+                    ? `${state.lastSize ? fmtSize(state.lastSize) : ''}${state.lastTelegram ? ` · ${TELEGRAM_LABEL[state.lastTelegram] || ''}` : ''}${
+                        state.lastTelegram === 'failed' && state.lastTelegramError ? ` — ${state.lastTelegramError}` : ''
+                      }`
                     : state.lastError}
                 </span>
               </div>
@@ -352,6 +423,31 @@ export const DbBackupsPanel: React.FC<{ showToast: (msg: string, isError?: boole
             disabled={savingCfg}
             onChange={(v) => void saveConfig({ sendTelegram: v })}
           />
+          <div className="mp-backup-tg">
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" className="btn s p" onClick={() => void linkTelegram()} disabled={linking}>
+                {linking ? <Loader2 size={14} className="animate-spin" /> : <Link2 size={14} />}
+                <span>{linking ? 'بانتظار ضغط Start بالبوت...' : config.linkedChatId ? 'إعادة ربط تيليجرامي' : 'ربط تيليجرامي'}</span>
+              </button>
+              <button type="button" className="btn s" onClick={() => void testTelegram()} disabled={testing}>
+                {testing ? <Loader2 size={14} className="animate-spin" /> : <MessageCircle size={14} />}
+                <span>إرسال تجربة</span>
+              </button>
+              {config.linkedChatId && (
+                <button type="button" className="btn s" disabled={savingCfg} onClick={() => void saveConfig({ unlinkTelegram: true } as Partial<BackupConfig>)}>
+                  فك الربط
+                </button>
+              )}
+            </div>
+            <span style={{ fontSize: 12, color: 'var(--muted)' }}>
+              {config.linkedChatId
+                ? 'النسخ تروح لتيليجرامك المربوط مباشرة.'
+                : 'اضغط «ربط تيليجرامي» ← ينفتح البوت ← اضغط Start، وتنربط مباشرة بدون رقم.'}
+            </span>
+            {testResult && (
+              <span style={{ fontSize: 12.5, fontWeight: 700, color: testResult.ok ? '#10b981' : '#ef4444' }}>{testResult.message}</span>
+            )}
+          </div>
           <div className="g2" style={{ gap: 10 }}>
             <label className="f" style={{ margin: 0 }}>
               وقت النسخ

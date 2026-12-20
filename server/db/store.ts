@@ -33,6 +33,7 @@ const RESERVED_PREFIXES = [
   'dev_agent_backups/',
   'backup_cfg/',
   'backup_state/',
+  'backup_link_tokens/',
   'settings/telegram_config',
   'settings/telegram_poll_state',
   'settings/visitor_analytics_internal',
