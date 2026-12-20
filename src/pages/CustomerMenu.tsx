@@ -7,7 +7,7 @@
 import { useNavLayer } from '../utils/navHistory';
 import { isPastSubscriptionEnd } from '../utils/subscription';
 import { CoverSlideTrack } from '../components/menu/CoverSlideTrack';
-import { computeBuyGetGifts, describeBuyGetOffer, getLiveBuyGetOffers, offerBuyIds, offerGiftIds } from '../utils/buyGetGift';
+import { computeBuyGetGifts, describeBuyGetOffer, getLiveBuyGetOffers, isSameItemOffer, lineMatchesOffer, offerBuyIds, offerGiftIds, paidQtyToAddForOffer } from '../utils/buyGetGift';
 import React, { Suspense, lazy, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, useReducedMotion } from 'motion/react';
@@ -2761,6 +2761,24 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
   const modalExtrasSum = selectedExtras.reduce((sum, ex) => sum + getOptionPrice(ex), 0);
   const modalUnitPrice = activeProduct ? modalBaseDiscounted + modalExtrasSum : 0;
 
+  // «اطلب 2 والثالث مجاناً»: a typed quantity of 3 means 3 pieces in total (2 paid + 1 free),
+  // so only the paid part goes in the cart (and on the button price); the offer adds the free piece.
+  const modalPaidQty = (() => {
+    if (!activeProduct || !addons.buyGetGift?.enabled || modalQty < 2) return modalQty;
+    const sizeLabel = selectedSize ? getSizeLabel(selectedSize) : '';
+    const catId = String(activeProduct.cat || '');
+    const lineRef = { itemId: String(activeProduct.id), catId, size: sizeLabel || undefined };
+    const offer = getLiveBuyGetOffers(addons.buyGetGift, nowMs).find(
+      (o) => isSameItemOffer(o) && lineMatchesOffer(o, lineRef)
+    );
+    if (!offer) return modalQty;
+    const paidAlready = cart.reduce(
+      (n, l) => (lineMatchesOffer(offer, { itemId: String(l.itemId), catId, size: l.size }) ? n + l.qty : n),
+      0
+    );
+    return paidQtyToAddForOffer(offer, paidAlready, modalQty);
+  })();
+
   const handleAddConfiguredToCart = () => {
     if (!activeProduct || isDisplayOnlyItem(activeProduct)) return;
     const validSizes = (activeProduct.sizes || []).filter((s) => getSizeLabel(s));
@@ -2778,12 +2796,15 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
       : `${activeProduct.id}|${sizeName}|${chSorted.join(',')}|${exSorted.join(',')}`;
     const origUnit = getItemOriginalBaseUnit(activeProduct, selectedSize) + modalExtrasSum;
 
+    const paidToAdd = modalPaidQty;
+    const freeInside = modalQty - paidToAdd;
+
     setCart((prev) => {
       const idx = prev.findIndex((x) => x.key === key);
       if (idx >= 0) {
         return prev.map((x, i) =>
           i === idx
-            ? { ...x, qty: x.qty + modalQty, unitPrice: modalUnitPrice, origUnitPrice: origUnit }
+            ? { ...x, qty: x.qty + paidToAdd, unitPrice: modalUnitPrice, origUnitPrice: origUnit }
             : x
         );
       }
@@ -2796,7 +2817,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
           catName: catObj?.n,
           unitPrice: modalUnitPrice,
           origUnitPrice: origUnit,
-          qty: modalQty,
+          qty: paidToAdd,
           size: sizeName || undefined,
           choices: selectedChoices,
           extras: selectedExtras.map((e) => getExtraLabel(e)),
@@ -2812,7 +2833,11 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
       setModalQty(1);
       return;
     }
-    showToast(`تمت إضافة ${modalQty} × ${activeProduct.n} للسلة`);
+    showToast(
+      freeInside > 0
+        ? `تمت إضافة ${modalQty} × ${activeProduct.n} — منها ${freeInside} مجاناً 🎁`
+        : `تمت إضافة ${modalQty} × ${activeProduct.n} للسلة`
+    );
     setActiveProduct(null);
   };
 
@@ -7374,7 +7399,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                   >
                     <span>{!isEstore ? 'إضافة' : `إضافة ${modalQty} للسلة`}</span>
                     <span className="tabular-nums">
-                      {formatNumber(modalUnitPrice * modalQty)} {currency}
+                      {formatNumber(modalUnitPrice * modalPaidQty)} {currency}
                     </span>
                   </button>
                 </div>

@@ -199,3 +199,40 @@ export function describeBuyGetOffer(
   }
   return `اطلب ${n} ${buyName} وخذ ${g > 1 ? `${g} ` : ''}${giftName} مجاناً`;
 }
+
+/** True when the gift is the very same item (and size) as what is bought — «اطلب 2 والثالث مجاناً». */
+export function isSameItemOffer(offer: BuyGetOffer): boolean {
+  const buyIds = offerBuyIds(offer);
+  const giftIds = offerGiftIds(offer);
+  return (
+    !offer.buyCatId &&
+    !offer.giftCatId &&
+    buyIds.length === 1 &&
+    giftIds.length === 1 &&
+    buyIds[0] === giftIds[0] &&
+    normBgText(offer.buySize) === normBgText(offer.giftSize)
+  );
+}
+
+function giftsForPaid(offer: BuyGetOffer, paid: number): number {
+  const n = Math.max(1, Math.floor(Number(offer.buyQty) || 1));
+  const g = Math.max(1, Math.floor(Number(offer.giftQty) || 1));
+  let gifts = Math.floor(paid / n) * g;
+  const cap = Math.floor(Number(offer.maxGifts) || 0);
+  if (cap > 0) gifts = Math.min(gifts, cap);
+  return Math.min(gifts, 99);
+}
+
+/**
+ * The customer typed a quantity for a same-item offer (e.g. 3 on «اطلب 2 والثالث مجاناً»): they mean
+ * 3 pieces in total, not 3 paid + a 4th free. Returns how many PAID pieces to add so that paid + free
+ * reaches the quantity they asked for (never fewer pieces than asked).
+ */
+export function paidQtyToAddForOffer(offer: BuyGetOffer, paidAlready: number, wantedMore: number): number {
+  const p0 = Math.max(0, Math.floor(paidAlready));
+  const q = Math.max(1, Math.floor(wantedMore));
+  const target = p0 + giftsForPaid(offer, p0) + q;
+  let p = p0;
+  while (p + giftsForPaid(offer, p) < target && p < p0 + q) p += 1;
+  return Math.max(1, p - p0);
+}
