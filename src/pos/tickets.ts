@@ -489,18 +489,31 @@ function layout(ctx: CanvasRenderingContext2D, blocks: Block[], draw: boolean): 
         break;
       }
       case 'pair': {
-        const lh = Math.round(bl.size * 1.5);
+        // Time in a solid black box (white text, same shape as the order-type box) + date, centred as one group.
+        const boxH = Math.round(bl.size * 1.3) + 12;
+        const h = boxH + 10;
         if (draw) {
+          ctx.font = font(bl.size, true);
+          const timeW = ctx.measureText(bl.right).width + 32;
           ctx.font = font(bl.size, false);
+          const dateW = ctx.measureText(bl.left).width;
+          const gap = 18;
+          const left = (TICKET_WIDTH - (dateW + gap + timeW)) / 2;
+          const boxX = left + dateW + gap;
+          const boxY = y + 5;
+          const baseY = boxY + boxH / 2 + bl.size * 0.36;
           ctx.fillStyle = INK;
-          const cx = TICKET_WIDTH / 2;
           ctx.textAlign = 'left';
-          ctx.fillText(bl.right, cx + 14, y + lh - 9);
-          ctx.textAlign = 'right';
-          ctx.fillText(bl.left, cx - 14, y + lh - 9);
-          ctx.fillRect(cx - 1, y + 8, 2, lh - 12);
+          ctx.fillText(bl.left, left, baseY);
+          roundRect(ctx, boxX, boxY, timeW, boxH, 10);
+          ctx.fill();
+          ctx.font = font(bl.size, true);
+          ctx.fillStyle = '#fff';
+          ctx.textAlign = 'center';
+          ctx.fillText(bl.right, boxX + timeW / 2, baseY);
+          ctx.fillStyle = INK;
         }
-        y += lh;
+        y += h;
         break;
       }
       case 'item': {

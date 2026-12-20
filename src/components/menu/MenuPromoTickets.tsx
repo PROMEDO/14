@@ -746,7 +746,7 @@ export const MenuPromoTickets: React.FC<MenuPromoTicketsProps> = ({
                   <div className={`mp-promo-sheet-ticket-footer ${liveActiveTicket.isUnlocked ? 'is-unlocked' : ''}`}>
                     {liveActiveTicket.isUnlocked
                       ? liveActiveTicket.footer
-                      : 'الهدية تنضاف لسلتك تلقائياً أول ما تكمّل العدد، وتتكرر كل ما تطلب أكثر'}
+                      : 'اضغط «أضف العرض للسلة» وتنضاف الهدية مجاناً، وتدفع بس سعر المطلوب'}
                   </div>
                 </div>
               </div>
@@ -941,7 +941,7 @@ export const MenuPromoTickets: React.FC<MenuPromoTicketsProps> = ({
                   onOpenItem(id);
                 }}
               >
-                اطلب الآن
+                أضف العرض للسلة 🎁
               </button>
             ) : (
               <button

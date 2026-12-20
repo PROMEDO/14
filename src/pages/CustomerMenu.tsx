@@ -2222,6 +2222,8 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
   }, [addons.buyGetGift, cart, allItems, nowMs, rawCatById, giftChoiceByOffer]);
 
   const buyGetGiftCount = buyGetGiftLines.reduce((n, g) => n + g.qty, 0);
+  /** Items the customer sees in the cart, free offer gifts included (badges / cart title). */
+  const shownCartCount = totalCount + buyGetGiftCount;
   const prevGiftCountRef = useRef(0);
   useEffect(() => {
     if (buyGetGiftCount > prevGiftCountRef.current && buyGetGiftLines.length > 0) {
@@ -2492,20 +2494,12 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
           giftText: `${g > 1 ? `${g} × ` : ''}${[giftLabel, giftSize].filter(Boolean).join(' ')}`,
           img: byId.get(firstGift)?.img || byId.get(firstBuy)?.img,
           buyItemId: firstBuy,
+          buyQty: n,
           scheduleText: sched.length ? sched.join(' · ') : undefined,
           earned,
         };
       });
   }, [addons.buyGetGift, nowMs, allItems, buyGetGiftLines, rawCatById]);
-
-  const handleOpenGiftOfferItem = useCallback(
-    (itemId: string) => {
-      const it = allItems.find((x) => String(x.id) === String(itemId));
-      if (it) openProductModal(it);
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [allItems]
-  );
 
   const promoTickets = useMemo(
     () =>
@@ -2652,6 +2646,65 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
       if (!estoreFullPdp) showToast(`تمت إضافة "${it.n}" للسلة`);
     },
     [isDisplayOnlyItem, itemEvalMap, rawCatById, nowDate, showToast, openProductModal, activeMenuDiscount, getItemOriginalBaseUnit, estoreFullPdp]
+  );
+
+  /**
+   * «أضف العرض للسلة» on a gift-offer card: puts the offer's full buy quantity in the cart in one tap
+   * (e.g. «اطلب 2 والثالث مجاناً» → 2 paid). The free unit(s) are then added automatically at price 0,
+   * so the cart shows all 3 and the customer pays for 2 only. Items that need a size/option open the
+   * product page with the quantity already set.
+   */
+  const handleOpenGiftOfferItem = useCallback(
+    (itemId: string) => {
+      const it = allItems.find((x) => String(x.id) === String(itemId));
+      if (!it) return;
+      const ticket = giftOfferTickets.find((t) => String(t.buyItemId) === String(itemId));
+      const n = Math.max(1, Math.min(20, Number(ticket?.buyQty) || 1));
+      if (isDisplayOnlyItem(it)) return;
+      const itemEval = itemEvalMap.get(it.id) || evaluateItemAvailability(it, rawCatById.get(it.cat), nowDate);
+      if (!itemEval.available) {
+        showToast(itemEval.reasonText || 'هذا الصنف غير متوفر حالياً');
+        return;
+      }
+      const hasSizes = (it.sizes || []).some((sz) => Boolean(getSizeLabel(sz)));
+      const hasChoices = (it.choices || []).some((c) => Boolean(getChoiceLabel(c)));
+      const hasExtras = (it.extras || []).some((x) => Boolean(getExtraLabel(x)));
+      if (hasSizes || hasChoices || hasExtras) {
+        openProductModal(it);
+        setModalQty(n);
+        return;
+      }
+      const key = `${it.id}|||`;
+      const discountedUnit = applyMenuPriceDiscount(Number(it.pr) || 0, activeMenuDiscount);
+      const origUnit = getItemOriginalBaseUnit(it, null);
+      const catObj = rawCatById.get(it.cat);
+      setCart((prev) => {
+        const idx = prev.findIndex((x) => x.key === key);
+        if (idx >= 0) {
+          return prev.map((x, i) =>
+            i === idx ? { ...x, qty: x.qty + n, unitPrice: discountedUnit, origUnitPrice: origUnit } : x
+          );
+        }
+        return [
+          ...prev,
+          {
+            key,
+            itemId: it.id,
+            name: it.n,
+            catName: catObj?.n,
+            unitPrice: discountedUnit,
+            origUnitPrice: origUnit,
+            qty: n,
+            choices: [],
+            extras: [],
+            img: it.img,
+          },
+        ];
+      });
+      showToast('تمت إضافة العرض للسلة 🎁');
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [allItems, giftOfferTickets, itemEvalMap, rawCatById, nowDate, activeMenuDiscount, openProductModal, showToast]
   );
 
   const decrementItemFromCart = useCallback((itemId: string, e?: React.MouseEvent) => {
@@ -4372,7 +4425,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                     aria-label="سلة الطلبات"
                   >
                     <ShoppingBag size={18} />
-                    {totalCount > 0 && <span className="pm-t4-cart-corner tabular-nums">{totalCount}</span>}
+                    {totalCount > 0 && <span className="pm-t4-cart-corner tabular-nums">{shownCartCount}</span>}
                   </button>
                 )}
               </div>
@@ -6635,7 +6688,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                   <ShoppingBag size={19} strokeWidth={2.15} />
                 </span>
                 {totalCount > 0 && (
-                  <span className="pm-cart-cta-count tabular-nums">{totalCount}</span>
+                  <span className="pm-cart-cta-count tabular-nums">{shownCartCount}</span>
                 )}
               </span>
               {totalCount > 0 && (
@@ -6687,7 +6740,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
               {isCatalogViewOnly ? <Clock size={22} strokeWidth={1.8} /> : <ShoppingBag size={22} strokeWidth={1.8} />}
               <span>{isCatalogViewOnly ? 'الدوام' : 'السلة'}</span>
               {!isCatalogViewOnly && totalCount > 0 && (
-                <span className="pm-t1-tab-badge tabular-nums">{totalCount}</span>
+                <span className="pm-t1-tab-badge tabular-nums">{shownCartCount}</span>
               )}
             </button>
           </div>
@@ -6731,7 +6784,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                 <ShoppingBag size={16} />
                 <span>السلة</span>
                 {totalCount > 0 && (
-                  <span className="pm-t2-dock-cart-badge tabular-nums">{totalCount}</span>
+                  <span className="pm-t2-dock-cart-badge tabular-nums">{shownCartCount}</span>
                 )}
               </button>
             )}
@@ -7366,7 +7419,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                     : estoreFullPdp
                     ? 'سلة التسوق'
                     : totalCount > 0
-                    ? `سلة الطلبات (${totalCount})`
+                    ? `سلة الطلبات (${shownCartCount})`
                     : 'سلة الطلبات'}
                 </h2>
               </div>
@@ -7382,6 +7435,78 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
 
             {checkoutStep === 'done' && lastOrderSummary ? (
               <div className="pm-cart-scroll" style={{ padding: '20px 18px 26px', textAlign: 'center' }}>
+                {(() => {
+                  // WhatsApp ordering is off in the dashboard: the order went straight to the restaurant.
+                  // Show only a short confirmation + a button to reach the restaurant on WhatsApp for changes.
+                  const quietDone =
+                    !lastOrderSummary.dbError &&
+                    !lastOrderSummary.unlistedArea &&
+                    (lastOrderSummary.channel === 'telegram' || lastOrderSummary.channel === 'app');
+                  if (!quietDone) return null;
+                  const place = isEstore ? 'المتجر' : 'المطعم';
+                  const seq = lastOrderSummary.orderSeq || lastOrderSummary.id.slice(-5);
+                  const contactNumber = String(rest?.social?.whatsapp || rest?.ph || '').trim();
+                  const nextStep = orderType === 'delivery' ? 'وسيتم تجهيزه وتوصيله إليك' : 'وسيتم تجهيزه لك';
+                  return (
+                    <>
+                      <div
+                        style={{
+                          width: '62px',
+                          height: '62px',
+                          borderRadius: '50%',
+                          background: 'rgba(16, 185, 129, 0.16)',
+                          border: '1px solid rgba(52, 211, 153, 0.35)',
+                          color: '#10B981',
+                          margin: '0 auto 12px',
+                          display: 'grid',
+                          placeItems: 'center',
+                        }}
+                      >
+                        <Check size={30} />
+                      </div>
+                      <h3 style={{ margin: '0 0 8px', fontSize: '20px', fontWeight: 800, color: 'var(--pm-ink)' }}>
+                        مبروك! تم إرسال طلبك #{seq}
+                      </h3>
+                      <p style={{ margin: '0 0 10px', fontSize: '14px', color: 'var(--pm-ink)', lineHeight: 1.6 }}>
+                        تم إرسال طلبك إلى {place} {nextStep}.
+                      </p>
+                      <p style={{ margin: '0 0 18px', fontSize: '13px', color: 'var(--pm-muted)', lineHeight: 1.6 }}>
+                        لا يمكنك إلغاء الطلب. إذا عندك أي تعديل تواصل مع واتساب {place}.
+                      </p>
+                      {contactNumber && (
+                        <a
+                          href={waLink(contactNumber, `مرحباً، بخصوص طلبي رقم #${seq}`)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '8px',
+                            width: '100%',
+                            minHeight: '48px',
+                            background: '#16a34a',
+                            color: '#fff',
+                            borderRadius: '14px',
+                            padding: '13px 16px',
+                            fontWeight: 800,
+                            fontSize: '14.5px',
+                            marginBottom: '10px',
+                            textDecoration: 'none',
+                          }}
+                        >
+                          <WhatsAppIcon size={19} variant="glyph" />
+                          <span>تواصل مع {place} على الواتساب</span>
+                        </a>
+                      )}
+                    </>
+                  );
+                })()}
+                {!(
+                  !lastOrderSummary.dbError &&
+                  !lastOrderSummary.unlistedArea &&
+                  (lastOrderSummary.channel === 'telegram' || lastOrderSummary.channel === 'app')
+                ) && (<>
                 <div
                   style={{
                     width: '62px',
@@ -7517,6 +7642,8 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                     </span>
                   </a>
                 )}
+
+                </>)}
 
                 {addons.curbsidePickupCar?.enabled && orderType === 'pickup' && addons.curbsidePickupCar.allowArrivedPing !== false && (rest.ph || rest.social?.whatsapp) && (
                   <a
