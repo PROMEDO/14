@@ -1512,8 +1512,9 @@ function useDashboardController({
     const sitePref = getSite().dashboardThemeMode;
     return sitePref === 'dark' || sitePref === 'auto' ? sitePref : 'light';
   };
+  // The panel look is one choice for the whole account: it lives on the main restaurant, not on a branch.
   const [dashboardThemeMode, setDashboardThemeMode] = useState<'dark' | 'light' | 'auto'>(() =>
-    resolveDashboardPref(rest)
+    resolveDashboardPref(mainRest)
   );
   const isInitialStore = isStoreProject(rest.projectType);
   const normalizeShapeChoice = (raw?: string, storeFlag = isInitialStore): MenuThemeShape => {
@@ -1947,7 +1948,7 @@ function useDashboardController({
       slug: nextSlug,
     });
 
-    setDashboardThemeMode(resolveDashboardPref(rest));
+    setDashboardThemeMode(resolveDashboardPref(mainRest));
     setCoverImagesInputRaw(nextCoverImages);
     setLogoUrlInput(nextLogo);
     setAboutTextInput(nextAbout);
@@ -3909,9 +3910,9 @@ function useDashboardController({
   const handleSelectDashboardThemeMode = async (mode: 'dark' | 'light' | 'auto') => {
     setDashboardThemeMode(mode);
     applyTheme(buildThemeForMode(mode, getTheme()), { silent: true });
-    const latestRest = getItem<Restaurant>(`restaurants/${rid}`) || rest;
-    await putItemAndSync<Restaurant>(`restaurants/${rid}`, {
-      ...latestRest,
+    const latestMain = getItem<Restaurant>(`restaurants/${mainRid}`) || mainRest;
+    await putItemAndSync<Restaurant>(`restaurants/${mainRid}`, {
+      ...latestMain,
       dashboardThemeMode: mode,
     });
     onRefresh();

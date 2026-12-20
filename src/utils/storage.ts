@@ -791,7 +791,10 @@ export function applyScopedTheme(pathname?: string) {
     applyShellBackdrop('grid');
   } else if (isDashboardPath(path)) {
     const curSes = getSession();
-    const curRest = curSes?.rid ? getItem<Restaurant>(`restaurants/${curSes.rid}`) : null;
+    const sesRest = curSes?.rid ? getItem<Restaurant>(`restaurants/${curSes.rid}`) : null;
+    // one panel look per account: a branch uses its main restaurant's choice
+    const curRest =
+      sesRest?.parentRid ? getItem<Restaurant>(`restaurants/${sesRest.parentRid}`) || sesRest : sesRest;
     const storePref = curRest?.dashboardThemeMode;
     const effectivePref =
       storePref === 'light' || storePref === 'dark' || storePref === 'auto'
