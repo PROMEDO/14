@@ -24,7 +24,11 @@ type Block =
   | { t: 'row'; l: string; r: string; size: number; bold?: boolean }
   | { t: 'hr' }
   | { t: 'gap'; h: number }
-  | { t: 'qr'; codes: Array<{ url: string; label: string }> };
+  | { t: 'qr'; codes: Array<{ url: string; label: string }> }
+  /** right: restaurant (+ branch under it) · middle: order type · left: order number */
+  | { t: 'head3'; name: string; branch: string; type: string; number: string; big?: boolean }
+  /** centered pair: right text | left text */
+  | { t: 'pair'; right: string; left: string; size: number };
 
 // ---------------------------------------------------------------------------
 // Order helpers
@@ -106,115 +110,117 @@ export function deliveryFee(o: Order): number {
   return Number(o.cu?.deliveryFee ?? o.deliveryFee ?? 0) || 0;
 }
 
-/** Location codes for the driver: Google Maps + Waze from GPS, or a maps link the customer wrote. */
-export function locationCodes(o: Order): Array<{ url: string; label: string }> {
+/** wa.me number: Arabic digits → latin, 07… → 9647… */
+export function waNumber(p: string): string {
+  let clean = String(p || '')
+    .replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)))
+    .replace(/\D/g, '');
+  if (clean.startsWith('00')) clean = clean.slice(2);
+  else if (clean.startsWith('0')) clean = `964${clean.slice(1)}`;
+  else if (!clean.startsWith('964') && /^7[5-9]/.test(clean)) clean = `964${clean}`;
+  return clean;
+}
+
+export function customerLatLng(o: Order): { lat: number; lng: number } | null {
   const lat = Number(o.lat ?? o.cu?.lat);
   const lng = Number(o.lng ?? o.cu?.lng);
-  if (Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0)) {
-    return [
-      { url: `https://www.google.com/maps?q=${lat},${lng}`, label: 'Google Maps' },
-      { url: `https://waze.com/ul?ll=${lat},${lng}&navigate=yes`, label: 'Waze' },
-    ];
-  }
+  return Number.isFinite(lat) && Number.isFinite(lng) && (lat !== 0 || lng !== 0) ? { lat, lng } : null;
+}
+
+/** A maps link the customer attached or wrote in the address/notes. */
+export function customerMapLink(o: Order): string {
   const direct = [o.mapUrl, o.locationUrl, o.cu?.mapUrl, o.cu?.locationUrl].find(
     (v) => typeof v === 'string' && /^https?:\/\//i.test(v.trim())
   );
-  if (direct) return [{ url: String(direct).trim(), label: 'موقع الزبون' }];
+  if (direct) return String(direct).trim();
   const pool = [customerAddress(o), orderNotes(o)].join(' ');
-  const link = (pool.match(/https?:\/\/[^\s]+/gi) || [])
-    .map((u) => u.replace(/[),.;]+$/, ''))
-    .find((u) => /maps\.google|google\.[a-z.]+\/maps|goo\.gl\/maps|maps\.app\.goo\.gl|waze\.com/i.test(u));
-  return link ? [{ url: link, label: 'موقع الزبون' }] : [];
+  return (
+    (pool.match(/https?:\/\/[^\s]+/gi) || [])
+      .map((u) => u.replace(/[),.;]+$/, ''))
+      .find((u) => /maps\.google|google\.[a-z.]+\/maps|goo\.gl\/maps|maps\.app\.goo\.gl|waze\.com/i.test(u)) || ''
+  );
+}
+
+/** Codes for the driver: Waze (customer location) + WhatsApp (chat with the customer). */
+export function driverCodes(o: Order): Array<{ url: string; label: string }> {
+  const out: Array<{ url: string; label: string }> = [];
+  const ll = customerLatLng(o);
+  if (ll) out.push({ url: `https://waze.com/ul?ll=${ll.lat},${ll.lng}&navigate=yes`, label: 'Waze — الموقع' });
+  else {
+    const link = customerMapLink(o);
+    if (link) out.push({ url: link, label: 'الموقع' });
+  }
+  const phone = waNumber(customerPhone(o));
+  if (phone.length >= 10) out.push({ url: `https://wa.me/${phone}`, label: 'واتساب الزبون' });
+  return out;
+}
+
+/** Links shown on screen (Google Maps / Waze / WhatsApp). */
+export function locationCodes(o: Order): Array<{ url: string; label: string }> {
+  const ll = customerLatLng(o);
+  if (ll) {
+    return [
+      { url: `https://www.google.com/maps?q=${ll.lat},${ll.lng}`, label: 'Google Maps' },
+      { url: `https://waze.com/ul?ll=${ll.lat},${ll.lng}&navigate=yes`, label: 'Waze' },
+    ];
+  }
+  const link = customerMapLink(o);
+  return link ? [{ url: link, label: 'الموقع' }] : [];
 }
 
 // ---------------------------------------------------------------------------
 // Tickets
 // ---------------------------------------------------------------------------
 
-function kitchenBlocks(order: Order, rest: Restaurant, isStore: boolean): Block[] {
-  const kind = orderKind(order);
-  const b: Block[] = [
-    { t: 'text', s: 'وصل المطبخ', size: 22, bold: true, center: true, invert: true },
+const SITE = 'menuplus.io';
+
+/** Part 1 — MenuPlus bar, restaurant · type · number, then time | date. */
+function headerBlocks(order: Order, rest: Restaurant, isStore: boolean, title: string, big: boolean): Block[] {
+  return [
+    { t: 'text', s: 'منيو بلس', size: big ? 30 : 26, bold: true, center: true, invert: true },
+    { t: 'text', s: title, size: big ? 20 : 18, bold: true, center: true },
     { t: 'gap', h: 4 },
-    { t: 'text', s: orderNumber(order), size: 60, bold: true, center: true },
-    { t: 'text', s: orderTypeLabel(order, isStore), size: 34, bold: true, center: true, box: true },
-    { t: 'gap', h: 4 },
-    { t: 'row', l: 'التاريخ', r: orderDate(order), size: 24, bold: true },
-    { t: 'row', l: 'الوقت', r: orderClock(order), size: 28, bold: true },
+    {
+      t: 'head3',
+      name: rest.n || '',
+      branch: rest.branchName || '',
+      type: orderTypeLabel(order, isStore),
+      number: orderNumber(order),
+      big,
+    },
+    { t: 'gap', h: 6 },
+    { t: 'pair', right: orderClock(order), left: orderDate(order), size: big ? 24 : 21 },
   ];
-  if (order.scheduledSlot) b.push({ t: 'text', s: `الموعد: ${order.scheduledSlot}`, size: 24, bold: true, box: true });
-  if (rest.branchName) b.push({ t: 'text', s: rest.branchName, size: 18, center: true });
-
-  if (kind === 'delivery') {
-    const name = customerName(order);
-    const area = customerArea(order);
-    const addr = customerAddress(order);
-    b.push({ t: 'hr' });
-    if (name) b.push({ t: 'text', s: `الزبون: ${name}`, size: 22, bold: true });
-    if (area) b.push({ t: 'text', s: `المنطقة: ${area}`, size: 24, bold: true });
-    if (addr) b.push({ t: 'text', s: `العنوان: ${addr}`, size: 22, bold: true });
-  }
-
-  b.push({ t: 'hr' });
-  for (const it of (order.items || []) as any[]) {
-    b.push({ t: 'text', s: `${it.q}× ${it.n}`, size: 30, bold: true });
-    const details = itemDetails(it);
-    if (details.length) b.push({ t: 'text', s: `   ${details.join(' · ')}`, size: 22, bold: true });
-    if (it.notes) b.push({ t: 'text', s: `ملاحظة: ${it.notes}`, size: 22, bold: true, box: true });
-    b.push({ t: 'gap', h: 6 });
-  }
-  if (order.freeGiftName) b.push({ t: 'text', s: `هدية: ${order.freeGiftName}`, size: 26, bold: true });
-  const notes = orderNotes(order);
-  if (notes) {
-    b.push({ t: 'hr' });
-    b.push({ t: 'text', s: `ملاحظة الطلب: ${notes}`, size: 24, bold: true, box: true });
-  }
-  if (typeof order.needCutlery === 'boolean') {
-    b.push({ t: 'text', s: `${isStore ? 'تغليف' : 'أدوات الطعام'}: ${order.needCutlery ? 'نعم' : 'لا'}`, size: 22, bold: true, center: true });
-  }
-  b.push({ t: 'gap', h: 10 });
-  return b;
 }
 
-function receiptBlocks(order: Order, rest: Restaurant, isStore: boolean): Block[] {
+/** Part 2 — items with prices, notes, delivery, discounts and total. */
+function orderBlocks(order: Order, rest: Restaurant, big: boolean): Block[] {
   const cur = rest.currency || 'د.ع';
-  const kind = orderKind(order);
-  const b: Block[] = [{ t: 'text', s: rest.n || '', size: 28, bold: true, center: true }];
-  if (rest.branchName) b.push({ t: 'text', s: rest.branchName, size: 18, center: true });
-  if (rest.ph) b.push({ t: 'text', s: String(rest.ph), size: 18, center: true });
-  b.push({ t: 'gap', h: 4 });
-  b.push({ t: 'text', s: kind === 'delivery' ? 'وصل الدليفري' : 'وصل الزبون', size: 22, bold: true, center: true, invert: true });
-  b.push({ t: 'text', s: orderNumber(order), size: 50, bold: true, center: true });
-  b.push({ t: 'text', s: orderTypeLabel(order, isStore), size: 26, bold: true, center: true, box: true });
-  b.push({ t: 'row', l: 'التاريخ', r: orderDate(order), size: 20 });
-  b.push({ t: 'row', l: 'الوقت', r: orderClock(order), size: 20 });
-  b.push({ t: 'hr' });
-
-  const name = customerName(order);
-  const phone = customerPhone(order);
-  const area = customerArea(order);
-  const addr = customerAddress(order);
-  if (name) b.push({ t: 'text', s: `الاسم: ${name}`, size: 26, bold: true });
-  if (phone) b.push({ t: 'row', l: 'الهاتف', r: phone, size: 30, bold: true });
-  if (area) b.push({ t: 'text', s: `المنطقة: ${area}`, size: 24, bold: true });
-  if (addr) b.push({ t: 'text', s: `العنوان: ${addr}`, size: 23, bold: true });
-  const notes = orderNotes(order);
-  if (notes) b.push({ t: 'text', s: `ملاحظة: ${notes}`, size: 21, bold: true, box: true });
-  if (name || phone || area || addr || notes) b.push({ t: 'hr' });
-
+  const b: Block[] = [{ t: 'hr' }];
   for (const it of (order.items || []) as any[]) {
     const unit = Number(it.pr || it.p || 0);
-    b.push({ t: 'row', l: `${it.q}× ${it.n}`, r: num(unit * Number(it.q || 1)), size: 21, bold: true });
+    b.push({ t: 'row', l: `${it.q}× ${it.n}`, r: num(unit * Number(it.q || 1)), size: big ? 27 : 22, bold: true });
     const details = itemDetails(it);
-    if (details.length) b.push({ t: 'text', s: `   ${details.join(' · ')}`, size: 17 });
+    if (details.length) b.push({ t: 'text', s: `   ${details.join(' · ')}`, size: big ? 21 : 18, bold: big });
+    if (it.notes) b.push({ t: 'text', s: `ملاحظة: ${it.notes}`, size: big ? 22 : 19, bold: true, box: true });
+    if (big) b.push({ t: 'gap', h: 8 });
   }
-  if (order.freeGiftName) b.push({ t: 'row', l: `هدية: ${order.freeGiftName}`, r: 'مجاناً', size: 20 });
+  if (order.freeGiftName) b.push({ t: 'row', l: `هدية: ${order.freeGiftName}`, r: 'مجاناً', size: big ? 24 : 20, bold: true });
+  const notes = orderNotes(order);
+  if (notes) b.push({ t: 'text', s: `ملاحظة الطلب: ${notes}`, size: big ? 23 : 20, bold: true, box: true });
+  if (typeof order.needCutlery === 'boolean') {
+    b.push({ t: 'text', s: `أدوات الطعام: ${order.needCutlery ? 'نعم' : 'لا'}`, size: big ? 20 : 18, bold: true });
+  }
   b.push({ t: 'hr' });
-
   const add = (label: string, v: unknown, neg = false) => {
-    if (Number(v || 0) > 0) b.push({ t: 'row', l: label, r: `${neg ? '-' : ''}${num(v)}`, size: 21 });
+    if (Number(v || 0) > 0) b.push({ t: 'row', l: label, r: `${neg ? '-' : ''}${num(v)}`, size: big ? 22 : 20, bold: true });
   };
-  add('التوصيل', deliveryFee(order));
+  if (orderKind(order) === 'delivery') {
+    const zone = String(order.cu?.area || order.area || '').trim();
+    const fee = deliveryFee(order);
+    b.push({ t: 'row', l: `التوصيل${zone ? ` — ${zone}` : ''}`, r: fee > 0 ? num(fee) : 'مجاني', size: big ? 22 : 20, bold: true });
+  }
   add('الخدمة والتغليف', order.serviceFee);
   add('إكرامية', order.tipAmount);
   add(`خصم الأصناف${order.menuDiscountLabel ? ` (${order.menuDiscountLabel})` : ''}`, order.itemsDiscountTotal, true);
@@ -223,17 +229,57 @@ function receiptBlocks(order: Order, rest: Restaurant, isStore: boolean): Block[
   add(order.spinRewardLabel || 'خصم عجلة الحظ', order.spinDiscount, true);
   add(order.pickupDiscountLabel || 'خصم الاستلام', order.pickupDiscount, true);
   add(order.dineInDiscountLabel || 'خصم الصالة', order.dineInDiscount, true);
-  b.push({ t: 'text', s: `الإجمالي: ${num(order.tot || order.total || 0)} ${cur}`, size: 32, bold: true, center: true, box: true });
+  b.push({ t: 'row', l: 'المجموع', r: `${num(order.tot || order.total || 0)} ${cur}`, size: big ? 32 : 30, bold: true });
+  return b;
+}
 
-  const codes = locationCodes(order);
+function footerBlocks(): Block[] {
+  return [
+    { t: 'gap', h: 10 },
+    { t: 'text', s: `بواسطة منيو بلس — ${SITE}`, size: 17, center: true },
+    { t: 'gap', h: 10 },
+  ];
+}
+
+function kitchenBlocks(order: Order, rest: Restaurant, isStore: boolean): Block[] {
+  const b: Block[] = [...headerBlocks(order, rest, isStore, 'وصل المطبخ', true)];
+  if (order.scheduledSlot) b.push({ t: 'text', s: `الموعد: ${order.scheduledSlot}`, size: 24, bold: true, center: true, box: true });
+  b.push(...orderBlocks(order, rest, true));
+  // Part 3 — customer: name, phone, area only
+  const name = customerName(order);
+  const phone = customerPhone(order);
+  const area = customerArea(order);
+  if (name || phone || area) {
+    b.push({ t: 'hr' });
+    if (name) b.push({ t: 'row', l: 'الزبون', r: name, size: 22, bold: true });
+    if (phone) b.push({ t: 'row', l: 'الهاتف', r: phone, size: 22, bold: true });
+    if (area) b.push({ t: 'row', l: 'المنطقة', r: area, size: 22, bold: true });
+  }
+  b.push(...footerBlocks());
+  return b;
+}
+
+function receiptBlocks(order: Order, rest: Restaurant, isStore: boolean): Block[] {
+  const kind = orderKind(order);
+  const b: Block[] = [...headerBlocks(order, rest, isStore, kind === 'delivery' ? 'وصل الدليفري' : 'وصل الزبون', false)];
+  b.push(...orderBlocks(order, rest, false));
+  // Part 3 — everything the driver needs
+  const name = customerName(order);
+  const phone = customerPhone(order);
+  const area = customerArea(order);
+  const addr = customerAddress(order);
+  b.push({ t: 'hr' });
+  if (name) b.push({ t: 'text', s: `الاسم: ${name}`, size: 26, bold: true });
+  if (phone) b.push({ t: 'row', l: 'الهاتف', r: phone, size: 28, bold: true });
+  if (area) b.push({ t: 'text', s: `المنطقة: ${area}`, size: 24, bold: true });
+  if (addr) b.push({ t: 'text', s: `العنوان: ${addr}`, size: 23, bold: true });
+  const codes = driverCodes(order);
   if (codes.length) {
-    b.push({ t: 'gap', h: 6 });
-    b.push({ t: 'text', s: 'صوّر الكود لفتح موقع الزبون', size: 19, bold: true, center: true });
+    b.push({ t: 'gap', h: 8 });
+    b.push({ t: 'text', s: 'صوّر الكود بالموبايل', size: 19, bold: true, center: true });
     b.push({ t: 'qr', codes });
   }
-  b.push({ t: 'gap', h: 6 });
-  b.push({ t: 'text', s: 'شكراً لطلبكم', size: 18, center: true });
-  b.push({ t: 'gap', h: 8 });
+  b.push(...footerBlocks());
   return b;
 }
 
@@ -300,9 +346,66 @@ function layout(ctx: CanvasRenderingContext2D, blocks: Block[], draw: boolean): 
       y += 16;
       continue;
     }
+    if (bl.t === 'head3') {
+      const rightW = inner * 0.4;
+      const midW = inner * 0.3;
+      const leftW = inner - rightW - midW;
+      const nameSize = bl.big ? 24 : 22;
+      ctx.font = font(nameSize, true);
+      const nameLines = wrap(ctx, bl.name, rightW - 4);
+      const nameLh = Math.round(nameSize * 1.3);
+      const branchH = bl.branch ? 22 : 0;
+      ctx.font = font(bl.big ? 22 : 20, true);
+      const typeLines = wrap(ctx, bl.type, midW - 14);
+      const typeLh = Math.round((bl.big ? 22 : 20) * 1.3);
+      const numSize = bl.big ? 44 : 38;
+      const h = Math.max(nameLines.length * nameLh + branchH, typeLines.length * typeLh + 12, numSize * 1.2);
+      if (draw) {
+        ctx.fillStyle = '#000';
+        // right column: restaurant + branch
+        ctx.textAlign = 'right';
+        ctx.font = font(nameSize, true);
+        nameLines.forEach((ln, i) => ctx.fillText(ln, TICKET_WIDTH - PAD, y + nameLh * (i + 1) - 6));
+        if (bl.branch) {
+          ctx.font = font(16, false);
+          ctx.fillText(bl.branch, TICKET_WIDTH - PAD, y + nameLines.length * nameLh + 16, rightW);
+        }
+        // middle: order type in a box
+        const midX = PAD + leftW;
+        const boxH = typeLines.length * typeLh + 10;
+        const boxY = y + (h - boxH) / 2;
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = '#000';
+        ctx.strokeRect(midX + 2, boxY, midW - 4, boxH);
+        ctx.font = font(bl.big ? 22 : 20, true);
+        ctx.textAlign = 'center';
+        typeLines.forEach((ln, i) => ctx.fillText(ln, midX + midW / 2, boxY + 5 + typeLh * (i + 1) - 6));
+        // left: order number
+        ctx.font = font(numSize, true);
+        ctx.textAlign = 'left';
+        ctx.fillText(bl.number, PAD, y + h / 2 + numSize * 0.36, leftW - 4);
+      }
+      y += h;
+      continue;
+    }
+    if (bl.t === 'pair') {
+      const lh = Math.round(bl.size * 1.4);
+      if (draw) {
+        ctx.font = font(bl.size, true);
+        ctx.fillStyle = '#000';
+        const cx = TICKET_WIDTH / 2;
+        ctx.textAlign = 'left';
+        ctx.fillText(bl.right, cx + 14, y + lh - 8);
+        ctx.textAlign = 'right';
+        ctx.fillText(bl.left, cx - 14, y + lh - 8);
+        ctx.fillRect(cx - 1, y + 6, 2, lh - 8);
+      }
+      y += lh;
+      continue;
+    }
     if (bl.t === 'qr') {
       const count = bl.codes.length;
-      const size = count > 1 ? 176 : 220;
+      const size = count > 1 ? 176 : 230;
       const labelH = 26;
       if (draw) {
         bl.codes.forEach((code, i) => {

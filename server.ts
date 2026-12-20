@@ -2457,7 +2457,11 @@ app.get('/api/dashboard/orders', async (req, res) => {
       const mainRid = String(targetRest?.parentRid || targetRid).trim() || targetRid;
       seedRids.push(mainRid);
     }
-    const scopedRids = collectFamilyDescendantRids(buckets, seedRids);
+    let scopedRids = collectFamilyDescendantRids(buckets, seedRids);
+    // POS app: one branch only (access to targetRid was checked above)
+    if (req.query.exact === '1' && targetRid) {
+      scopedRids = new Set([targetRid]);
+    }
 
     if (req.query.scope !== 'all' && scopedRids.size > 0) {
       const pageOffset = Math.max(0, Number(req.query.offset || 0) || 0);

@@ -161,3 +161,57 @@ a { color: var(--brand); }
   font-weight: 800; text-align: center; opacity: 0; pointer-events: none; transition: opacity 0.15s;
 }
 .pos-toast.is-on { opacity: 1; }
+
+/* ---- v3: header branch chip, home, alert, settings, pause popup ---- */
+.pos-dot.is-warn { background: var(--preparing); }
+.pos-branch-chip {
+  flex-shrink: 0; max-width: 45%; height: 34px; padding: 0 12px; border-radius: 999px;
+  border: 1.5px solid var(--brand); background: rgba(20, 184, 166, 0.12); color: #5eead4;
+  font-size: 14px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.pos-tabs button { position: relative; font-size: 16px; padding: 0 2px; }
+.pos-tabs button i {
+  position: absolute; top: 4px; left: 8px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px;
+  background: var(--new); color: #fff; font-style: normal; font-size: 13px; line-height: 22px;
+}
+.pos-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.pos-stat { padding: 10px 6px; border-radius: 14px; background: var(--card); border: 1.5px solid var(--line); text-align: center; }
+.pos-stat b { display: block; font-size: 19px; }
+.pos-stat small { font-size: 13px; color: var(--muted); }
+.pos-stat.is-ok b { color: var(--completed); }
+.pos-stat.is-bad b { color: var(--danger); }
+.pos-h2 { display: flex; align-items: center; gap: 8px; margin: 4px 4px 10px; font-size: 20px; }
+.pos-badge { min-width: 28px; height: 28px; padding: 0 8px; border-radius: 999px; background: var(--new); color: #fff; font-size: 16px; line-height: 28px; text-align: center; }
+.pos-wait { padding: 48px 12px; text-align: center; color: var(--muted); }
+.pos-wait p { margin: 14px 0 4px; font-size: 20px; color: var(--ink-2); font-weight: 800; }
+.pos-wait-dot { width: 18px; height: 18px; margin: 0 auto; border-radius: 50%; background: var(--preparing); }
+.pos-wait-dot.is-live { background: var(--completed); box-shadow: 0 0 0 6px rgba(16, 185, 129, 0.18); }
+.pos-card.is-big { border-width: 2px; border-inline-start-width: 8px; }
+.pos-card.is-big .pos-num { font-size: 32px; }
+.pos-items em { display: block; font-style: normal; font-size: 14px; color: #fde68a; }
+
+.pos-modal.is-alert { background: rgba(0, 0, 0, 0.82); }
+.pos-modal.is-alert .pos-modal-box { border-color: var(--new); border-width: 3px; }
+.pos-alert-tag { display: inline-block; padding: 4px 14px; border-radius: 999px; background: var(--new); color: #fff; font-weight: 800; font-size: 17px; }
+.pos-alert-type { display: inline-block; margin-top: 4px; padding: 2px 12px; border-radius: 8px; background: var(--card-2); font-weight: 800; font-size: 18px; }
+.pos-alert-ok { display: block; margin: -6px 0 12px; color: var(--completed); font-weight: 800; }
+.pos-modal-box.is-left { text-align: start; }
+.pos-modal-box h3 { margin: 0 0 10px; font-size: 20px; }
+.pos-modal-box .pos-modal-actions { margin-top: 14px; }
+
+.pos-set { margin-bottom: 12px; padding: 4px 0; border-radius: 14px; background: var(--card); border: 1.5px solid var(--line); overflow: hidden; }
+.pos-set > .pos-filters { padding: 0 12px; }
+.pos-set-title { padding: 8px 14px 2px; font-size: 14px; font-weight: 800; color: var(--brand); }
+.pos-set-note { display: block; padding: 0 14px 10px; color: var(--muted); font-size: 13px; }
+.pos-set .pos-mrow + .pos-mrow { border-top: 1px solid var(--line); }
+.pos-mrow.is-col { flex-direction: column; align-items: stretch; }
+.pos-mrow.is-col .pos-filters { margin: 6px 0 0; }
+.pos-filters.is-wrap { flex-wrap: wrap; }
+.pos-filters.is-wrap .pos-chip { flex: 1 1 30%; }
+.pos-btn.is-sm { flex: none; min-height: 40px; padding: 0 16px; font-size: 15px; }
+.pos-btn.is-danger-o { color: var(--danger); border-color: rgba(248, 113, 113, 0.5); background: transparent; }
+.pos-sheet-row {
+  display: block; width: 100%; margin-top: 8px; padding: 14px; border-radius: 12px; text-align: start;
+  border: 1.5px solid var(--line); background: var(--card-2); font-size: 18px; font-weight: 800;
+}
+.pos-sheet-row.is-on { border-color: var(--brand); color: #5eead4; }
