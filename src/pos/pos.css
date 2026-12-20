@@ -286,3 +286,16 @@ a { color: var(--brand); }
 .pos-list .pos-card { margin: 0; }
 .pos-alert-ask { margin: 14px 0 0 !important; font-size: 16px !important; font-weight: 800; color: var(--muted); }
 .pos-alert-ask + .pos-modal-actions { margin-top: 8px; }
+
+/* v7: compact home cards */
+.pos-mini { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--card); border: 1px solid var(--line, rgba(255,255,255,0.08)); border-inline-start: 5px solid var(--new); }
+.pos-mini-main { flex: 1; min-width: 0; }
+.pos-mini-top { display: flex; align-items: center; gap: 8px; }
+.pos-mini-num { font-size: 22px; font-weight: 800; }
+.pos-mini-top .pos-type { font-size: 13px; padding: 1px 8px; }
+.pos-mini-ago { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.pos-mini-who { margin-top: 2px; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pos-mini-side { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 92px; }
+.pos-mini-tot { text-align: center; font-size: 17px; color: var(--brand); white-space: nowrap; }
+.pos-mini-side .pos-btn { min-height: 38px; padding: 4px 10px; font-size: 16px; }
+.pos-list { gap: 8px; }

@@ -721,28 +721,28 @@ function tone() {
         osc.frequency.value = freq * mult;
         g.gain.setValueAtTime(0.0001, t0 + at);
         g.gain.exponentialRampToValueAtTime(vol, t0 + at + 0.015);
-        g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + 1.1);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + at + 0.75);
         osc.connect(g).connect(ctx.destination);
         osc.start(t0 + at);
-        osc.stop(t0 + at + 1.15);
+        osc.stop(t0 + at + 0.8);
       }
     };
     note(880, 0); // A5
-    note(1174.66, 0.22); // D6
+    note(1174.66, 0.16); // D6
   } catch {
     // ignore
   }
 }
 
 let ringTimer = 0;
-/** Rings every 3s until the order is completed or its delivery ticket is printed. */
+/** Rings every 2s (close, quick chimes) until the order is completed or its ticket is printed. */
 function ringAlert() {
   tone();
   window.clearInterval(ringTimer);
   ringTimer = window.setInterval(() => {
     if (!state.alerts.length) window.clearInterval(ringTimer);
     else tone();
-  }, 3000);
+  }, 2000);
 }
 
 let toastTimer = 0;
@@ -791,6 +791,25 @@ const cur = () => currentRest().currency || 'د.ع';
 
 const offline = () => (typeof navigator !== 'undefined' && navigator.onLine === false) || (state.lastOk > 0 && !connOk()) || (!state.lastOk && Boolean(state.lastError));
 const connOk = () => state.online && Date.now() - state.lastOk < 25_000;
+
+/** Home list: a small card with only what matters — number, type, name/area, time, total, «إتمام». */
+function homeCard(o: Order): string {
+  const kind = orderKind(o);
+  const busy = state.busy.has(o.id);
+  const area = customerArea(o);
+  return `<article class="pos-mini st-new">
+    <div class="pos-mini-main">
+      <div class="pos-mini-top"><span class="pos-mini-num">${esc(orderNumber(o))}</span><span class="pos-type is-${kind}">${esc(
+        orderTypeLabel(o, isStoreRest(currentRest()))
+      )}</span><span class="pos-mini-ago">${esc(ago(ts(o)))}</span></div>
+      <div class="pos-mini-who">${esc(customerName(o) || 'زبون')}${kind === 'delivery' && area ? ` — ${esc(area)}` : ''}</div>
+    </div>
+    <div class="pos-mini-side">
+      <b class="pos-mini-tot">${num(o.tot || o.total || 0)}</b>
+      <button class="pos-btn is-main is-sm" data-act="done" data-id="${esc(o.id)}" ${busy ? 'disabled' : ''}>${busy ? '...' : 'إتمام'}</button>
+    </div>
+  </article>`;
+}
 
 function orderCard(o: Order, big = false): string {
   const st = statusOf(o);
@@ -872,7 +891,7 @@ function homeView(): string {
         ? `<h2 class="pos-h2">طلبات جديدة <span class="pos-badge">${waiting.length}</span></h2><div class="pos-list">${waiting
             .slice()
             .sort((a, b) => ts(b) - ts(a))
-            .map((o) => orderCard(o))
+            .map((o) => homeCard(o))
             .join('')}</div>`
         : '<div class="pos-wait"><p>بانتظار الطلبات…</p></div>'
     }`;
@@ -1402,7 +1421,7 @@ async function start() {
   }, 5000);
   // New version on the site → reload by itself (only when no popup is open), so the device never stays on old code.
   const myScript = (document.querySelector('script[type="module"][src*="/assets/"]') as HTMLScriptElement | null)?.src || '';
-  window.setInterval(async () => {
+  const checkForUpdate = async () => {
     if (!myScript || state.alerts.length || state.pause || state.busy.size) return;
     try {
       const html = await (await req(`/pos-lite?v=${Date.now()}`, {}, 8000)).text();
@@ -1411,7 +1430,12 @@ async function start() {
     } catch {
       // try again later
     }
-  }, 5 * 60_000);
+  };
+  // New app versions are picked up within a minute, and right away when the device wakes / app reopens.
+  window.setInterval(() => void checkForUpdate(), 60_000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') void checkForUpdate();
+  });
   const wake = () => {
     if (document.visibilityState === 'visible') {
       void fetchOrders();
