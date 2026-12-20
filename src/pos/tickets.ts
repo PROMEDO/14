@@ -20,9 +20,15 @@ const PAD = 6;
 const FONT = '"Noto Sans Arabic", "Noto Naskh Arabic", Tahoma, Arial, sans-serif';
 
 type Block =
-  | { t: 'text'; s: string; size: number; bold?: boolean; center?: boolean; box?: boolean; invert?: boolean }
-  | { t: 'row'; l: string; r: string; size: number; bold?: boolean }
-  | { t: 'hr' }
+  | { t: 'text'; s: string; size: number; bold?: boolean; center?: boolean; muted?: boolean }
+  | { t: 'row'; l: string; r: string; size: number }
+  | { t: 'total'; l: string; r: string; size: number }
+  | { t: 'kv'; k: string; v: string; size: number }
+  | { t: 'item'; q: string; name: string; price: string; details: string; note: string; big?: boolean }
+  | { t: 'note'; s: string; size: number; center?: boolean }
+  | { t: 'section'; s: string }
+  | { t: 'logo' }
+  | { t: 'line'; heavy?: boolean; dotted?: boolean }
   | { t: 'gap'; h: number }
   | { t: 'qr'; codes: Array<{ url: string; label: string }> }
   /** right: restaurant (+ branch under it) · middle: order type · left: order number */
@@ -175,12 +181,31 @@ export function locationCodes(o: Order): Array<{ url: string; label: string }> {
 
 const SITE = 'menuplus.io';
 
-/** Part 1 — MenuPlus bar, restaurant · type · number, then time | date. */
+// Platform logo (black on white, made for thermal paper). Loaded once; tickets fall back to text until it is ready.
+let logo: HTMLImageElement | null = null;
+if (typeof Image !== 'undefined') {
+  const img = new Image();
+  img.onload = () => (logo = img);
+  img.src = '/pos/ticket-logo.png';
+}
+
+/**
+ * One calm type scale for both tickets (the kitchen one is a bit larger so it reads from a distance).
+ * Regular weight for labels/details, bold only for what matters: number, items, prices, total.
+ */
+function scale(big: boolean) {
+  return big
+    ? { title: 20, name: 22, num: 44, type: 20, meta: 19, item: 25, detail: 19, note: 20, row: 20, total: 28, label: 17 }
+    : { title: 19, name: 21, num: 40, type: 19, meta: 18, item: 22, detail: 18, note: 19, row: 20, total: 27, label: 17 };
+}
+
+/** Part 1 — logo, ticket name, restaurant · type · number, then time | date. */
 function headerBlocks(order: Order, rest: Restaurant, isStore: boolean, title: string, big: boolean): Block[] {
+  const z = scale(big);
   return [
-    { t: 'text', s: 'منيو بلس', size: big ? 30 : 26, bold: true, center: true, invert: true },
-    { t: 'text', s: title, size: big ? 20 : 18, bold: true, center: true },
-    { t: 'gap', h: 4 },
+    { t: 'logo' },
+    { t: 'text', s: title, size: z.title, center: true, muted: true },
+    { t: 'line', heavy: true },
     {
       t: 'head3',
       name: rest.n || '',
@@ -189,37 +214,44 @@ function headerBlocks(order: Order, rest: Restaurant, isStore: boolean, title: s
       number: orderNumber(order),
       big,
     },
-    { t: 'gap', h: 6 },
-    { t: 'pair', right: orderClock(order), left: orderDate(order), size: big ? 24 : 21 },
+    { t: 'pair', right: orderClock(order), left: orderDate(order), size: z.meta },
+    { t: 'line', heavy: true },
   ];
 }
 
 /** Part 2 — items with prices, notes, delivery, discounts and total. */
 function orderBlocks(order: Order, rest: Restaurant, big: boolean): Block[] {
+  const z = scale(big);
   const cur = rest.currency || 'د.ع';
-  const b: Block[] = [{ t: 'hr' }];
-  for (const it of (order.items || []) as any[]) {
+  const b: Block[] = [];
+  const items = (order.items || []) as any[];
+  items.forEach((it, i) => {
     const unit = Number(it.pr || it.p || 0);
-    b.push({ t: 'row', l: `${it.q}× ${it.n}`, r: num(unit * Number(it.q || 1)), size: big ? 27 : 22, bold: true });
-    const details = itemDetails(it);
-    if (details.length) b.push({ t: 'text', s: `   ${details.join(' · ')}`, size: big ? 21 : 18, bold: big });
-    if (it.notes) b.push({ t: 'text', s: `ملاحظة: ${it.notes}`, size: big ? 22 : 19, bold: true, box: true });
-    if (big) b.push({ t: 'gap', h: 8 });
-  }
-  if (order.freeGiftName) b.push({ t: 'row', l: `هدية: ${order.freeGiftName}`, r: 'مجاناً', size: big ? 24 : 20, bold: true });
+    b.push({
+      t: 'item',
+      q: `${it.q || 1}×`,
+      name: String(it.n || ''),
+      price: num(unit * Number(it.q || 1)),
+      details: itemDetails(it).join(' · '),
+      note: String(it.notes || ''),
+      big,
+    });
+    if (i < items.length - 1) b.push({ t: 'line', dotted: true });
+  });
+  if (order.freeGiftName) b.push({ t: 'row', l: `هدية: ${order.freeGiftName}`, r: 'مجاناً', size: z.row });
   const notes = orderNotes(order);
-  if (notes) b.push({ t: 'text', s: `ملاحظة الطلب: ${notes}`, size: big ? 23 : 20, bold: true, box: true });
+  if (notes) b.push({ t: 'note', s: `ملاحظة الطلب: ${notes}`, size: z.note });
   if (typeof order.needCutlery === 'boolean') {
-    b.push({ t: 'text', s: `أدوات الطعام: ${order.needCutlery ? 'نعم' : 'لا'}`, size: big ? 20 : 18, bold: true });
+    b.push({ t: 'text', s: `أدوات الطعام: ${order.needCutlery ? 'نعم' : 'لا'}`, size: z.detail });
   }
-  b.push({ t: 'hr' });
+  b.push({ t: 'line' });
   const add = (label: string, v: unknown, neg = false) => {
-    if (Number(v || 0) > 0) b.push({ t: 'row', l: label, r: `${neg ? '-' : ''}${num(v)}`, size: big ? 22 : 20, bold: true });
+    if (Number(v || 0) > 0) b.push({ t: 'row', l: label, r: `${neg ? '-' : ''}${num(v)}`, size: z.row });
   };
   if (orderKind(order) === 'delivery') {
     const zone = String(order.cu?.area || order.area || '').trim();
     const fee = deliveryFee(order);
-    b.push({ t: 'row', l: `التوصيل${zone ? ` — ${zone}` : ''}`, r: fee > 0 ? num(fee) : 'مجاني', size: big ? 22 : 20, bold: true });
+    b.push({ t: 'row', l: `التوصيل${zone ? ` — ${zone}` : ''}`, r: fee > 0 ? num(fee) : 'مجاني', size: z.row });
   }
   add('الخدمة والتغليف', order.serviceFee);
   add('إكرامية', order.tipAmount);
@@ -229,37 +261,40 @@ function orderBlocks(order: Order, rest: Restaurant, big: boolean): Block[] {
   add(order.spinRewardLabel || 'خصم عجلة الحظ', order.spinDiscount, true);
   add(order.pickupDiscountLabel || 'خصم الاستلام', order.pickupDiscount, true);
   add(order.dineInDiscountLabel || 'خصم الصالة', order.dineInDiscount, true);
-  b.push({ t: 'row', l: 'المجموع', r: `${num(order.tot || order.total || 0)} ${cur}`, size: big ? 32 : 30, bold: true });
+  b.push({ t: 'total', l: 'المجموع', r: `${num(order.tot || order.total || 0)} ${cur}`, size: z.total });
   return b;
 }
 
 function footerBlocks(): Block[] {
   return [
-    { t: 'gap', h: 10 },
-    { t: 'text', s: `بواسطة منيو بلس — ${SITE}`, size: 17, center: true },
-    { t: 'gap', h: 10 },
+    { t: 'gap', h: 14 },
+    { t: 'text', s: `بواسطة منيو بلس · ${SITE}`, size: 15, center: true, muted: true },
+    { t: 'gap', h: 18 },
   ];
 }
 
 function kitchenBlocks(order: Order, rest: Restaurant, isStore: boolean): Block[] {
+  const z = scale(true);
   const b: Block[] = [...headerBlocks(order, rest, isStore, 'وصل المطبخ', true)];
-  if (order.scheduledSlot) b.push({ t: 'text', s: `الموعد: ${order.scheduledSlot}`, size: 24, bold: true, center: true, box: true });
+  if (order.scheduledSlot) b.push({ t: 'note', s: `الموعد: ${order.scheduledSlot}`, size: z.note, center: true });
   b.push(...orderBlocks(order, rest, true));
   // Part 3 — customer: name, phone, area only
   const name = customerName(order);
   const phone = customerPhone(order);
   const area = customerArea(order);
   if (name || phone || area) {
-    b.push({ t: 'hr' });
-    if (name) b.push({ t: 'row', l: 'الزبون', r: name, size: 22, bold: true });
-    if (phone) b.push({ t: 'row', l: 'الهاتف', r: phone, size: 22, bold: true });
-    if (area) b.push({ t: 'row', l: 'المنطقة', r: area, size: 22, bold: true });
+    b.push({ t: 'line', heavy: true });
+    b.push({ t: 'section', s: 'الزبون' });
+    if (name) b.push({ t: 'kv', k: 'الاسم', v: name, size: z.row });
+    if (phone) b.push({ t: 'kv', k: 'الهاتف', v: phone, size: z.row });
+    if (area) b.push({ t: 'kv', k: 'المنطقة', v: area, size: z.row });
   }
   b.push(...footerBlocks());
   return b;
 }
 
 function receiptBlocks(order: Order, rest: Restaurant, isStore: boolean): Block[] {
+  const z = scale(false);
   const kind = orderKind(order);
   const b: Block[] = [...headerBlocks(order, rest, isStore, kind === 'delivery' ? 'وصل الدليفري' : 'وصل الزبون', false)];
   b.push(...orderBlocks(order, rest, false));
@@ -268,15 +303,15 @@ function receiptBlocks(order: Order, rest: Restaurant, isStore: boolean): Block[
   const phone = customerPhone(order);
   const area = customerArea(order);
   const addr = customerAddress(order);
-  b.push({ t: 'hr' });
-  if (name) b.push({ t: 'text', s: `الاسم: ${name}`, size: 26, bold: true });
-  if (phone) b.push({ t: 'row', l: 'الهاتف', r: phone, size: 28, bold: true });
-  if (area) b.push({ t: 'text', s: `المنطقة: ${area}`, size: 24, bold: true });
-  if (addr) b.push({ t: 'text', s: `العنوان: ${addr}`, size: 23, bold: true });
+  b.push({ t: 'line', heavy: true });
+  b.push({ t: 'section', s: 'معلومات التوصيل' });
+  if (name) b.push({ t: 'kv', k: 'الاسم', v: name, size: z.row });
+  if (phone) b.push({ t: 'kv', k: 'الهاتف', v: phone, size: 23 });
+  if (area) b.push({ t: 'kv', k: 'المنطقة', v: area, size: z.row });
+  if (addr) b.push({ t: 'kv', k: 'العنوان', v: addr, size: z.row });
   const codes = driverCodes(order);
   if (codes.length) {
-    b.push({ t: 'gap', h: 8 });
-    b.push({ t: 'text', s: 'صوّر الكود بالموبايل', size: 19, bold: true, center: true });
+    b.push({ t: 'gap', h: 10 });
     b.push({ t: 'qr', codes });
   }
   b.push(...footerBlocks());
@@ -286,6 +321,9 @@ function receiptBlocks(order: Order, rest: Restaurant, isStore: boolean): Block[
 // ---------------------------------------------------------------------------
 // Canvas
 // ---------------------------------------------------------------------------
+
+const INK = '#000';
+const SOFT = '#333';
 
 function font(size: number, bold?: boolean): string {
   return `${bold ? '700' : '400'} ${size}px ${FONT}`;
@@ -307,13 +345,23 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxW: number): string
   return lines.length ? lines : [''];
 }
 
+function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
 function drawQr(ctx: CanvasRenderingContext2D, url: string, x: number, y: number, size: number): void {
   const qr = QRCode.create(url, { errorCorrectionLevel: 'M' });
   const n = qr.modules.size;
   const quiet = 2;
   const cell = Math.floor(size / (n + quiet * 2));
   const off = Math.floor((size - cell * n) / 2);
-  ctx.fillStyle = '#000';
+  ctx.fillStyle = INK;
   for (let r = 0; r < n; r++) {
     for (let c = 0; c < n; c++) {
       if (qr.modules.get(r, c)) ctx.fillRect(x + off + c * cell, y + off + r * cell, cell, cell);
@@ -323,147 +371,234 @@ function drawQr(ctx: CanvasRenderingContext2D, url: string, x: number, y: number
 
 /** Lays out (and, with draw=true, paints) the blocks; returns the height used. */
 function layout(ctx: CanvasRenderingContext2D, blocks: Block[], draw: boolean): number {
-  let y = PAD;
+  let y = PAD + 4;
+  const R = TICKET_WIDTH - PAD; // right edge (RTL start)
   const inner = TICKET_WIDTH - PAD * 2;
   ctx.direction = 'rtl';
+  ctx.fillStyle = INK;
   for (const bl of blocks) {
-    if (bl.t === 'gap') {
-      y += bl.h;
-      continue;
-    }
-    if (bl.t === 'hr') {
-      if (draw) {
-        ctx.save();
-        ctx.setLineDash([7, 4]);
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = '#000';
-        ctx.beginPath();
-        ctx.moveTo(PAD, y + 8);
-        ctx.lineTo(TICKET_WIDTH - PAD, y + 8);
-        ctx.stroke();
-        ctx.restore();
-      }
-      y += 16;
-      continue;
-    }
-    if (bl.t === 'head3') {
-      const rightW = inner * 0.4;
-      const midW = inner * 0.3;
-      const leftW = inner - rightW - midW;
-      const nameSize = bl.big ? 24 : 22;
-      ctx.font = font(nameSize, true);
-      const nameLines = wrap(ctx, bl.name, rightW - 4);
-      const nameLh = Math.round(nameSize * 1.3);
-      const branchH = bl.branch ? 22 : 0;
-      ctx.font = font(bl.big ? 22 : 20, true);
-      const typeLines = wrap(ctx, bl.type, midW - 14);
-      const typeLh = Math.round((bl.big ? 22 : 20) * 1.3);
-      const numSize = bl.big ? 44 : 38;
-      const h = Math.max(nameLines.length * nameLh + branchH, typeLines.length * typeLh + 12, numSize * 1.2);
-      if (draw) {
-        ctx.fillStyle = '#000';
-        // right column: restaurant + branch
-        ctx.textAlign = 'right';
-        ctx.font = font(nameSize, true);
-        nameLines.forEach((ln, i) => ctx.fillText(ln, TICKET_WIDTH - PAD, y + nameLh * (i + 1) - 6));
-        if (bl.branch) {
-          ctx.font = font(16, false);
-          ctx.fillText(bl.branch, TICKET_WIDTH - PAD, y + nameLines.length * nameLh + 16, rightW);
+    switch (bl.t) {
+      case 'gap':
+        y += bl.h;
+        break;
+      case 'logo': {
+        const w = 150;
+        const h = logo ? Math.round((logo.height * w) / logo.width) : 34;
+        if (draw) {
+          if (logo) ctx.drawImage(logo, (TICKET_WIDTH - w) / 2, y, w, h);
+          else {
+            ctx.font = font(30, true);
+            ctx.textAlign = 'center';
+            ctx.fillText('منيو بلس', TICKET_WIDTH / 2, y + 28);
+          }
         }
-        // middle: order type in a box
-        const midX = PAD + leftW;
-        const boxH = typeLines.length * typeLh + 10;
-        const boxY = y + (h - boxH) / 2;
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = '#000';
-        ctx.strokeRect(midX + 2, boxY, midW - 4, boxH);
-        ctx.font = font(bl.big ? 22 : 20, true);
-        ctx.textAlign = 'center';
-        typeLines.forEach((ln, i) => ctx.fillText(ln, midX + midW / 2, boxY + 5 + typeLh * (i + 1) - 6));
-        // left: order number
-        ctx.font = font(numSize, true);
-        ctx.textAlign = 'left';
-        ctx.fillText(bl.number, PAD, y + h / 2 + numSize * 0.36, leftW - 4);
+        y += h + 6;
+        break;
       }
-      y += h;
-      continue;
-    }
-    if (bl.t === 'pair') {
-      const lh = Math.round(bl.size * 1.4);
-      if (draw) {
-        ctx.font = font(bl.size, true);
-        ctx.fillStyle = '#000';
-        const cx = TICKET_WIDTH / 2;
-        ctx.textAlign = 'left';
-        ctx.fillText(bl.right, cx + 14, y + lh - 8);
-        ctx.textAlign = 'right';
-        ctx.fillText(bl.left, cx - 14, y + lh - 8);
-        ctx.fillRect(cx - 1, y + 6, 2, lh - 8);
+      case 'line': {
+        const h = bl.heavy ? 18 : 14;
+        if (draw) {
+          ctx.save();
+          ctx.strokeStyle = INK;
+          ctx.lineWidth = bl.heavy ? 2.5 : 1.5;
+          if (bl.dotted) ctx.setLineDash([2, 5]);
+          else if (!bl.heavy) ctx.setLineDash([8, 5]);
+          ctx.beginPath();
+          ctx.moveTo(PAD, y + h / 2);
+          ctx.lineTo(R, y + h / 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+        y += h;
+        break;
       }
-      y += lh;
-      continue;
-    }
-    if (bl.t === 'qr') {
-      const count = bl.codes.length;
-      const size = count > 1 ? 176 : 230;
-      const labelH = 26;
-      if (draw) {
-        bl.codes.forEach((code, i) => {
-          const slot = inner / count;
-          const x = TICKET_WIDTH - PAD - slot * (i + 1) + (slot - size) / 2;
-          drawQr(ctx, code.url, x, y, size);
-          ctx.font = font(19, true);
-          ctx.textAlign = 'center';
-          ctx.fillStyle = '#000';
-          ctx.fillText(code.label, x + size / 2, y + size + 20);
-        });
-      }
-      y += size + labelH;
-      continue;
-    }
-    const lh = Math.round(bl.size * 1.42);
-    ctx.font = font(bl.size, bl.bold);
-    if (bl.t === 'row') {
-      const rW = Math.min(ctx.measureText(bl.r).width, inner * 0.6);
-      const lines = wrap(ctx, bl.l, inner - rW - 12);
-      if (draw) {
-        ctx.fillStyle = '#000';
-        ctx.textAlign = 'right';
-        lines.forEach((ln, i) => ctx.fillText(ln, TICKET_WIDTH - PAD, y + lh * (i + 1) - lh * 0.28));
-        ctx.textAlign = 'left';
-        ctx.fillText(bl.r, PAD, y + lh - lh * 0.28, inner * 0.6);
-      }
-      y += lh * lines.length;
-      continue;
-    }
-    const boxPad = bl.box || bl.invert ? 8 : 0;
-    const lines = wrap(ctx, bl.s, inner - boxPad * 2);
-    const h = lh * lines.length + boxPad;
-    if (draw) {
-      const widest = Math.max(...lines.map((l) => ctx.measureText(l).width));
-      const bw = bl.center ? Math.min(inner, widest + boxPad * 2 + 14) : inner;
-      const bx = bl.center ? (TICKET_WIDTH - bw) / 2 : PAD;
-      if (bl.invert) {
-        ctx.fillStyle = '#000';
-        ctx.fillRect(bx, y, bw, h);
-      } else if (bl.box) {
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = '#000';
-        ctx.strokeRect(bx + 1.5, y + 1.5, bw - 3, h - 3);
-      }
-      ctx.fillStyle = bl.invert ? '#fff' : '#000';
-      lines.forEach((ln, i) => {
-        const by = y + boxPad / 2 + lh * (i + 1) - lh * 0.28;
-        if (bl.center) {
-          ctx.textAlign = 'center';
-          ctx.fillText(ln, TICKET_WIDTH / 2, by);
-        } else {
+      case 'section': {
+        if (draw) {
+          ctx.font = font(17, true);
           ctx.textAlign = 'right';
-          ctx.fillText(ln, TICKET_WIDTH - PAD - boxPad, by);
+          ctx.fillStyle = SOFT;
+          ctx.fillText(bl.s, R, y + 18);
+          ctx.fillStyle = INK;
         }
-      });
+        y += 28;
+        break;
+      }
+      case 'head3': {
+        const z = scale(Boolean(bl.big));
+        const rightW = inner * 0.42;
+        const midW = inner * 0.28;
+        const leftW = inner - rightW - midW;
+        ctx.font = font(z.name, true);
+        const nameLines = wrap(ctx, bl.name, rightW - 4);
+        const nameLh = Math.round(z.name * 1.3);
+        const branchH = bl.branch ? 22 : 0;
+        ctx.font = font(z.type, true);
+        const typeLines = wrap(ctx, bl.type, midW - 16);
+        const typeLh = Math.round(z.type * 1.3);
+        const h = Math.max(nameLines.length * nameLh + branchH, typeLines.length * typeLh + 14, z.num * 1.15) + 6;
+        if (draw) {
+          ctx.fillStyle = INK;
+          ctx.textAlign = 'right';
+          ctx.font = font(z.name, true);
+          const nameTop = y + (h - (nameLines.length * nameLh + branchH)) / 2;
+          nameLines.forEach((ln, i) => ctx.fillText(ln, R, nameTop + nameLh * (i + 1) - 6));
+          if (bl.branch) {
+            ctx.font = font(16, false);
+            ctx.fillStyle = SOFT;
+            ctx.fillText(bl.branch, R, nameTop + nameLines.length * nameLh + 15, rightW);
+            ctx.fillStyle = INK;
+          }
+          const midX = PAD + leftW;
+          const boxH = typeLines.length * typeLh + 12;
+          const boxY = y + (h - boxH) / 2;
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = INK;
+          roundRect(ctx, midX + 4, boxY, midW - 8, boxH, 10);
+          ctx.stroke();
+          ctx.font = font(z.type, true);
+          ctx.textAlign = 'center';
+          typeLines.forEach((ln, i) => ctx.fillText(ln, midX + midW / 2, boxY + 6 + typeLh * (i + 1) - 6));
+          ctx.font = font(z.num, true);
+          ctx.textAlign = 'left';
+          ctx.fillText(bl.number, PAD, y + h / 2 + z.num * 0.36, leftW - 4);
+        }
+        y += h;
+        break;
+      }
+      case 'pair': {
+        const lh = Math.round(bl.size * 1.5);
+        if (draw) {
+          ctx.font = font(bl.size, false);
+          ctx.fillStyle = INK;
+          const cx = TICKET_WIDTH / 2;
+          ctx.textAlign = 'left';
+          ctx.fillText(bl.right, cx + 14, y + lh - 9);
+          ctx.textAlign = 'right';
+          ctx.fillText(bl.left, cx - 14, y + lh - 9);
+          ctx.fillRect(cx - 1, y + 8, 2, lh - 12);
+        }
+        y += lh;
+        break;
+      }
+      case 'item': {
+        const z = scale(Boolean(bl.big));
+        const qW = bl.big ? 44 : 38; // quantity column on the right
+        ctx.font = font(z.item, true);
+        const priceW = ctx.measureText(bl.price).width;
+        const nameW = inner - qW - priceW - 14;
+        const lines = wrap(ctx, bl.name, nameW);
+        const lh = Math.round(z.item * 1.38);
+        ctx.font = font(z.detail, false);
+        const det = bl.details ? wrap(ctx, bl.details, nameW) : [];
+        const dlh = Math.round(z.detail * 1.4);
+        ctx.font = font(z.note, true);
+        const noteLines = bl.note ? wrap(ctx, `ملاحظة: ${bl.note}`, nameW - 16) : [];
+        const nlh = Math.round(z.note * 1.4);
+        const noteH = noteLines.length ? noteLines.length * nlh + 10 : 0;
+        if (draw) {
+          ctx.fillStyle = INK;
+          ctx.font = font(z.item, true);
+          ctx.textAlign = 'right';
+          ctx.fillText(bl.q, R, y + lh - lh * 0.28);
+          lines.forEach((ln, i) => ctx.fillText(ln, R - qW, y + lh * (i + 1) - lh * 0.28));
+          ctx.textAlign = 'left';
+          ctx.fillText(bl.price, PAD, y + lh - lh * 0.28);
+          let yy = y + lh * lines.length;
+          ctx.font = font(z.detail, false);
+          ctx.textAlign = 'right';
+          ctx.fillStyle = SOFT;
+          det.forEach((ln, i) => ctx.fillText(ln, R - qW, yy + dlh * (i + 1) - dlh * 0.3));
+          ctx.fillStyle = INK;
+          yy += det.length * dlh;
+          if (noteLines.length) {
+            yy += 4;
+            const bx = PAD + priceW + 14;
+            const bw = R - qW - bx;
+            ctx.lineWidth = 1.8;
+            roundRect(ctx, bx, yy, bw, noteH - 4, 8);
+            ctx.stroke();
+            ctx.font = font(z.note, true);
+            noteLines.forEach((ln, i) => ctx.fillText(ln, R - qW - 8, yy + 4 + nlh * (i + 1) - nlh * 0.3));
+          }
+        }
+        y += lh * lines.length + det.length * dlh + (noteH ? noteH + 4 : 0) + 2;
+        break;
+      }
+      case 'note': {
+        ctx.font = font(bl.size, true);
+        const lines = wrap(ctx, bl.s, inner - 20);
+        const lh = Math.round(bl.size * 1.4);
+        const h = lines.length * lh + 12;
+        if (draw) {
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = INK;
+          roundRect(ctx, PAD + 1, y + 4, inner - 2, h, 10);
+          ctx.stroke();
+          ctx.fillStyle = INK;
+          ctx.textAlign = bl.center ? 'center' : 'right';
+          lines.forEach((ln, i) =>
+            ctx.fillText(ln, bl.center ? TICKET_WIDTH / 2 : R - 10, y + 10 + lh * (i + 1) - lh * 0.3)
+          );
+        }
+        y += h + 10;
+        break;
+      }
+      case 'row':
+      case 'total':
+      case 'kv': {
+        const isTotal = bl.t === 'total';
+        const label = bl.t === 'kv' ? bl.k : bl.l;
+        const value = bl.t === 'kv' ? bl.v : bl.r;
+        const lh = Math.round(bl.size * 1.45);
+        ctx.font = font(bl.size, true);
+        const vW = Math.min(ctx.measureText(value).width, inner * 0.62);
+        ctx.font = font(bl.size, isTotal);
+        const lines = wrap(ctx, label, inner - vW - 14);
+        const pad = isTotal ? 6 : 0;
+        if (draw) {
+          ctx.fillStyle = INK;
+          ctx.textAlign = 'right';
+          ctx.font = font(bl.size, isTotal);
+          lines.forEach((ln, i) => ctx.fillText(ln, R, y + pad + lh * (i + 1) - lh * 0.28));
+          ctx.font = font(bl.size, true);
+          ctx.textAlign = 'left';
+          ctx.fillText(value, PAD, y + pad + lh - lh * 0.28, inner * 0.62);
+        }
+        y += lh * lines.length + pad * 2;
+        break;
+      }
+      case 'qr': {
+        const count = bl.codes.length;
+        const size = count > 1 ? 170 : 220;
+        const labelH = 30;
+        if (draw) {
+          bl.codes.forEach((code, i) => {
+            const slot = inner / count;
+            const x = R - slot * (i + 1) + (slot - size) / 2;
+            drawQr(ctx, code.url, x, y, size);
+            ctx.font = font(18, true);
+            ctx.textAlign = 'center';
+            ctx.fillStyle = INK;
+            ctx.fillText(code.label, x + size / 2, y + size + 22);
+          });
+        }
+        y += size + labelH;
+        break;
+      }
+      case 'text': {
+        const lh = Math.round(bl.size * 1.42);
+        ctx.font = font(bl.size, bl.bold);
+        const lines = wrap(ctx, bl.s, inner);
+        if (draw) {
+          ctx.fillStyle = bl.muted ? SOFT : INK;
+          ctx.textAlign = bl.center ? 'center' : 'right';
+          lines.forEach((ln, i) => ctx.fillText(ln, bl.center ? TICKET_WIDTH / 2 : R, y + lh * (i + 1) - lh * 0.28));
+          ctx.fillStyle = INK;
+        }
+        y += lh * lines.length;
+        break;
+      }
     }
-    y += h + (boxPad ? 5 : 0);
   }
   return y + PAD;
 }

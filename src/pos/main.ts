@@ -239,6 +239,45 @@ async function loadCatalog(): Promise<void> {
   }
   const main = rests.get(target);
   state.storeSlug = String((main as any)?.slug || (main as any)?.subdomain || target);
+  goToStoreHost(rests.get(state.rid) || main);
+}
+
+/**
+ * Each address of the site (menuplus.io, hmo.menuplus.io, …) runs as its own copy of the server on the
+ * hosting, each with its own memory. A store's orders reach the copy behind the store's own address, so
+ * the POS must run there — otherwise it never sees them. Move there once and remember it.
+ */
+function storeHostOf(r: Restaurant | undefined): string {
+  const root = 'menuplus.io';
+  const here = location.hostname;
+  if (here !== root && !here.endsWith(`.${root}`)) return ''; // local tests / other hosts: stay
+  if (!r) return '';
+  const parent = r.parentRid ? state.rests.get(r.parentRid) : null;
+  const src: any = (r as any).subdomain ? r : parent || r;
+  const sub = String(src?.subdomain || '').trim().toLowerCase();
+  if (!sub || !/^[a-z0-9-]+$/.test(sub) || src?.subdomainStatus === 'failed') return '';
+  return `${sub}.${root}`;
+}
+
+function goToStoreHost(r: Restaurant | undefined) {
+  const host = storeHostOf(r);
+  if (!host || host === location.hostname) {
+    try {
+      sessionStorage.removeItem('mp_pos_hops'); // we are where we should be
+    } catch {
+      // ignore
+    }
+    return;
+  }
+  try {
+    const hops = Number(sessionStorage.getItem('mp_pos_hops') || 0);
+    if (hops >= 2) return; // never loop
+    sessionStorage.setItem('mp_pos_hops', String(hops + 1));
+  } catch {
+    // ignore
+  }
+  pref.set('store_host', host);
+  location.replace(`https://${host}/pos-lite?store=${encodeURIComponent(state.store || r?.id || '')}&rid=${encodeURIComponent(state.rid)}`);
 }
 
 /** Link this device to a restaurant by its link or name in the link (e.g. hmo or hmo.menuplus.io). */
@@ -255,6 +294,12 @@ async function linkStore(input: string) {
     if (!rid || !(data?.records || {})[`restaurants/${rid}`]) throw new Error('x');
     state.store = rid;
     pref.set('store', rid);
+    pref.set('store_host', '');
+    try {
+      sessionStorage.removeItem('mp_pos_hops');
+    } catch {
+      // ignore
+    }
     pref.set('rid', '');
     state.rid = '';
     await loadCatalog();
@@ -1284,7 +1329,37 @@ document.addEventListener('click', (ev) => {
 // Start
 // ---------------------------------------------------------------------------
 
+function readStartParams() {
+  const q = new URLSearchParams(location.search);
+  const store = q.get('store');
+  const rid = q.get('rid');
+  if (store) {
+    state.store = store;
+    pref.set('store', store);
+  }
+  if (rid) {
+    state.rid = rid;
+    pref.set('rid', rid);
+  }
+  if (store || rid) history.replaceState(null, '', location.pathname);
+  // the app always starts on menuplus.io: jump straight to the store's address we used last time
+  const saved = pref.get('store_host', '');
+  if (saved && location.hostname === 'menuplus.io' && /^[a-z0-9-]+\.menuplus\.io$/.test(saved)) {
+    try {
+      if (Number(sessionStorage.getItem('mp_pos_hops') || 0) < 2) {
+        sessionStorage.setItem('mp_pos_hops', String(Number(sessionStorage.getItem('mp_pos_hops') || 0) + 1));
+        location.replace(`https://${saved}/pos-lite?store=${encodeURIComponent(state.store)}&rid=${encodeURIComponent(state.rid)}`);
+        return true;
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return false;
+}
+
 async function start() {
+  if (readStartParams()) return;
   const t = document.createElement('div');
   t.id = 'pos-toast';
   t.className = 'pos-toast';
