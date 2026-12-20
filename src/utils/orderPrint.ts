@@ -9,6 +9,7 @@
  * browser print dialog to whatever printer is installed on the device.
  */
 
+import { localPhone } from './localPhone';
 import type { Order, Restaurant } from '../types';
 import { hasPosPrinter, posPrintOrder } from './posPrint';
 
@@ -150,7 +151,7 @@ function receiptTicket(order: Order, rest: Restaurant, isStore: boolean): string
   const cur = rest.currency || 'د.ع';
   const items = order.items || [];
   const name = order.name || order.cu?.n || '';
-  const phone = order.phone || order.cu?.ph || '';
+  const phone = localPhone(order.phone || order.cu?.ph || '');
   const addr = [order.cu?.area || order.area, order.cu?.city || order.city].filter(Boolean).join(' - ');
   const fullAddr = [addr, order.address || order.cu?.address].filter(Boolean).join(' — ');
   const deliveryFee = Number(order.cu?.deliveryFee ?? order.deliveryFee ?? 0);

@@ -4,6 +4,7 @@
  */
 
 
+import { localPhone } from '../../utils/localPhone';
 import { fetchDashboardOrdersPage } from '../../utils/storage';
 import { ListPager, usePagedList } from '../../components/ListPager';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -137,7 +138,7 @@ function extractOrderLinks(
   };
 
   const ordName = order.name || order.cu?.n || '';
-  const ordPhone = order.phone || order.cu?.ph || '';
+  const ordPhone = localPhone(order.phone || order.cu?.ph || '');
   if (ordPhone) {
     addLink(
       'مراسلة الزبون عبر واتساب',
@@ -212,7 +213,7 @@ const MemoOrderRowCard: React.FC<MemoOrderRowProps> = React.memo(
     onPrint,
   }) => {
     const ordName = order.name || order.cu?.n || '';
-    const ordPhone = order.phone || order.cu?.ph || '';
+    const ordPhone = localPhone(order.phone || order.cu?.ph || '');
     const typeInfo = getOrderTypeInfo(order, isStore);
     const TypeIcon = typeInfo.Icon;
     const statusInfo = getOrderStatusInfo(order);
@@ -587,7 +588,7 @@ export const OrdersPage: React.FC = () => {
 
       {selectedOrder && (() => {
         const ordName = selectedOrder.name || selectedOrder.cu?.n || '';
-        const ordPhone = selectedOrder.phone || selectedOrder.cu?.ph || '';
+        const ordPhone = localPhone(selectedOrder.phone || selectedOrder.cu?.ph || '');
         const ordAddr = selectedOrder.address || selectedOrder.cu?.address || '';
         const ordNotes = selectedOrder.notes || selectedOrder.cu?.nt || '';
         const ordArea = selectedOrder.cu?.area || selectedOrder.area || '';

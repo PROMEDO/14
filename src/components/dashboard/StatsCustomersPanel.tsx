@@ -8,6 +8,7 @@
  * restaurant's orders (by phone), with segments, search, sort and a customer page.
  */
 
+import { localPhone } from '../../utils/localPhone';
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Crown, MessageCircle, Phone, Search, Sparkles, UserMinus, Users, Repeat, X } from 'lucide-react';
@@ -333,7 +334,7 @@ export const StatsCustomersPanel: React.FC<{
                     ))}
                   </span>
                   <span className="mp-cust-sub">
-                    {c.phone ? <span dir="ltr" className="tabular-nums">{c.phone}</span> : <span>بدون رقم</span>}
+                    {c.phone ? <span dir="ltr" className="tabular-nums">{localPhone(c.phone)}</span> : <span>بدون رقم</span>}
                     <span>· آخر طلب {relDays(c.last, now)}</span>
                   </span>
                 </span>
@@ -430,7 +431,7 @@ const CustomerSheet: React.FC<{
             </h3>
             {c.phone && (
               <div className="mp-cust-sheet-phone tabular-nums" dir="ltr">
-                {c.phone}
+                {localPhone(c.phone)}
               </div>
             )}
           </div>

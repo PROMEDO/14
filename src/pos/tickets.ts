@@ -12,6 +12,7 @@
  *    and QR codes (Google Maps + Waze) when the customer shared a location.
  */
 
+import { localPhone } from '../utils/localPhone';
 import QRCode from 'qrcode';
 import type { Order, Restaurant } from '../types';
 
@@ -96,7 +97,7 @@ export function customerName(o: Order): string {
 }
 
 export function customerPhone(o: Order): string {
-  return String(o.phone || o.cu?.ph || '').trim();
+  return localPhone(o.phone || o.cu?.ph || '');
 }
 
 /** «بغداد - المهندسين» */
