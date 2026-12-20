@@ -4,6 +4,7 @@
  */
 
 
+import { smartSearch } from '../utils/smartSearch';
 import { useNavLayer } from '../utils/navHistory';
 import { isPastSubscriptionEnd } from '../utils/subscription';
 import { CoverSlideTrack } from '../components/menu/CoverSlideTrack';
@@ -3422,11 +3423,8 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
 
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const searchResults = useMemo(() => {
-    const q = deferredSearchQuery.trim().toLowerCase();
-    if (!q) return [];
-    return allItems.filter(
-      (it) => it.n.toLowerCase().includes(q) || (it.d || '').toLowerCase().includes(q)
-    );
+    if (!deferredSearchQuery.trim()) return [];
+    return smartSearch(allItems as any[], deferredSearchQuery) as typeof allItems;
   }, [allItems, deferredSearchQuery]);
 
   if (!rest || Boolean((rawRest as { deleted?: boolean } | undefined)?.deleted) || (isMenuSuspended && !isOwner)) {
