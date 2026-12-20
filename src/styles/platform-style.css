@@ -36346,3 +36346,38 @@ html[data-theme="dark"] .mp-dbs-alert { color: #fbbf24; }
   color: var(--pm-brand-text, var(--pm-brand));
   flex-shrink: 0;
 }
+
+/* ===== Checkout form: one consistent look (label + white box, same spacing) ===== */
+.pm-co-scroll .pm-co-fields,
+.pm-co-scroll .pm-co-block,
+.pm-co-scroll .pm-co-zone-inline {
+  margin-top: 16px;
+}
+.pm-co-scroll > .pm-co-fields:first-child { margin-top: 4px; }
+.pm-co-scroll .pm-co-sec-head { margin-bottom: 6px; }
+.pm-co-scroll .pm-co-sec-title,
+.pm-co-scroll .pm-co-label { font-size: 13px; font-weight: 800; color: var(--pm-ink); }
+.pm-co-scroll .pm-co-loc-card {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  gap: 8px;
+  box-shadow: none;
+}
+.pm-co-scroll .pm-co-loc-card.has-error .pm-gps-cta-btn {
+  box-shadow: 0 0 0 2px #f87171;
+}
+.pm-co-scroll .pm-co-addr-field { margin-top: 16px; }
+.pm-co-scroll .pm-gps-cta-btn,
+.pm-co-scroll .pm-gps-done-bar { border-radius: 12px; min-height: 46px; }
+.pm-co-zone-inline .pm-co-sec-head { margin-bottom: 6px; }
+.pm-co-zone-inline .pm-zone-card {
+  border: 1px solid var(--pm-line);
+  border-radius: 12px;
+  background: var(--pm-card);
+}
+.pm-co-zone-inline .pm-zone-trigger,
+.pm-co-zone-inline .pm-zone-trigger:hover { background: var(--pm-card); min-height: 46px; }
+.pm-co-zone-inline .pm-zone-card.has-error { border-color: #f87171; box-shadow: 0 0 0 1px #f87171; }
+.pm-co-zone-inline.is-open .pm-zone-card { border-color: var(--pm-brand); }
+.pm-co-scroll .pm-checkout-input.has-error { border-color: #f87171 !important; box-shadow: 0 0 0 1px #f87171; }

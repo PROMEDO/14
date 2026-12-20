@@ -2930,12 +2930,20 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
 
   // Saved checkout info: name/phone shared across branches; area + location per branch.
   const [infoCollapsed, setInfoCollapsed] = useState(false);
+  const zoneSectionRef = useRef<HTMLDivElement | null>(null);
+  const focusCheckoutField = (id: string) => {
+    window.setTimeout(() => {
+      const el = document.getElementById(id);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      (el as HTMLInputElement | null)?.focus?.({ preventScroll: true });
+    }, 80);
+  };
   const coAreaKey = `mp_co_area:${restaurantId}`;
   const isCheckoutInfoComplete = (): boolean => {
     if (!isTwoPartNameValid(customerName) || !isValidWhatsAppPhone(customerPhone)) return false;
     if (orderType !== 'delivery' || estoreCheckoutOpen) return true;
     if (deliveryZones.length > 0 && !activeZone && !unlistedAreaSelected) return false;
-    if (!gpsCoords && customerAddress.trim().length < 5) return false;
+    if (!gpsCoords) return false;
     return customerAddress.trim().length >= 5;
   };
   const coRestoredRef = useRef(false);
@@ -2982,7 +2990,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
       estoreCheckoutOpen ||
       ((deliveryZones.length === 0 || restoredZone || restoredUnlisted) &&
         customerAddress.trim().length >= 5 &&
-        (restoredGps || customerAddress.trim().length >= 5));
+        restoredGps);
     setInfoCollapsed(basicOk && deliveryOk);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [checkoutStep]);
@@ -3011,11 +3019,30 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
 
     if (!isTwoPartNameValid(customerName)) {
       showToast('يرجى كتابة الاسم الثنائي (الاسم الأول واسم الأب أو اللقب)');
+      focusCheckoutField('pm-checkout-name');
       return;
     }
 
     if (!isValidWhatsAppPhone(customerPhone)) {
       showToast('يرجى إدخال رقم هاتف واتساب صحيح (مثال: 07XXXXXXXXX)');
+      focusCheckoutField('pm-checkout-phone');
+      return;
+    }
+
+    if (estoreCheckoutOpen && orderType === 'delivery' && customerAddress.trim().length < 2) {
+      showToast('يرجى كتابة المنطقة أو الحي');
+      return;
+    }
+
+    if (!estoreCheckoutOpen && orderType === 'delivery' && !gpsCoords) {
+      gpsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      showToast('يرجى الضغط على زر "تحديد موقعي الحالي" أولاً لتحديد موقعك');
+      return;
+    }
+
+    if (!estoreCheckoutOpen && orderType === 'delivery' && customerAddress.trim().length < 5) {
+      focusCheckoutField('pm-checkout-address');
+      showToast('يرجى كتابة عنوانك بشكل دقيق');
       return;
     }
 
@@ -3025,24 +3052,8 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
         return;
       }
       setZoneDropdownOpen(true);
-      showToast('يرجى الضغط على "اختر منطقة التوصيل" وتحديد منطقتك');
-      return;
-    }
-
-    if (estoreCheckoutOpen && orderType === 'delivery' && customerAddress.trim().length < 2) {
-      showToast('يرجى كتابة المنطقة أو الحي');
-      return;
-    }
-
-    if (!estoreCheckoutOpen && orderType === 'delivery' && !gpsCoords && !gpsAttempted) {
-      gpsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      showToast('يرجى الضغط على زر "تحديد موقعي الحالي" أولاً لتحديد موقعك');
-      return;
-    }
-
-    if (!estoreCheckoutOpen && orderType === 'delivery' && customerAddress.trim().length < 5) {
-      gpsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      showToast('يرجى كتابة عنوانك التفصيلي بوضوح');
+      window.setTimeout(() => zoneSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+      showToast('يرجى اختيار منطقة التوصيل');
       return;
     }
 
@@ -8759,15 +8770,15 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
 
                   {/* 3. Clean Single-Surface Location & Detailed Address */}
                   {orderType === 'delivery' && (() => {
-                    const hasLocError =
-                      checkoutTriedSubmit &&
-                      ((!gpsCoords && !gpsAttempted) ||
-                        (!gpsCoords && gpsAttempted && customerAddress.trim().length < 5));
+                    const hasLocError = checkoutTriedSubmit && !gpsCoords;
+                    const hasAddrError = checkoutTriedSubmit && customerAddress.trim().length < 5;
 
                     return (
                       <div ref={gpsSectionRef} className="pm-co-block">
                         <div className="pm-co-sec-head">
-                          <span className="pm-co-sec-title">موقع التوصيل والعنوان</span>
+                          <span className="pm-co-sec-title">
+                            موقعك على الخريطة <span className="pm-co-req">*</span>
+                          </span>
                           {gpsCoords && (
                             <span className="pm-co-sec-meta is-ok">تم تحديد الموقع ✓</span>
                           )}
@@ -8836,29 +8847,30 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                           {gpsErrorMsg && !gpsCoords && (
                             <div className="pm-co-warn">{gpsErrorMsg}</div>
                           )}
+                        </div>
+
+                        {hasLocError && (
+                          <div className="pm-co-err">يرجى الضغط على «تحديد موقعي الحالي» والسماح بالموقع.</div>
+                        )}
+
+                        <div className="pm-co-field pm-co-addr-field">
+                          <label htmlFor="pm-checkout-address" className="pm-co-label">
+                            العنوان الدقيق <span className="pm-co-req">*</span>
+                          </label>
 
                           <input
                             id="pm-checkout-address"
                             type="text"
-                            className="pm-checkout-input pm-co-address-input"
+                            className={`pm-checkout-input ${hasAddrError ? 'has-error' : ''}`}
                             value={customerAddress}
                             onChange={(e) => setCustomerAddress(e.target.value)}
-                            placeholder="اكتب عنوانك بشكل دقيق"
-                            aria-label="اكتب عنوانك بشكل دقيق"
+                            placeholder="المنطقة، الشارع، أقرب نقطة دالة"
                           />
+                          {hasAddrError && (
+                            <div className="pm-co-err">يرجى كتابة عنوانك بشكل دقيق (المنطقة والشارع وأقرب نقطة دالة).</div>
+                          )}
                         </div>
 
-                        {checkoutTriedSubmit && !gpsCoords && !gpsAttempted && (
-                          <div className="pm-co-err">
-                            يرجى الضغط على زر &quot;تحديد موقعي الحالي&quot; أعلاه أولاً.
-                          </div>
-                        )}
-
-                        {checkoutTriedSubmit && !gpsCoords && gpsAttempted && customerAddress.trim().length < 5 && (
-                          <div className="pm-co-err">
-                            تعذر التحديد التلقائي للموقع، يرجى كتابة عنوانك التفصيلي أعلاه.
-                          </div>
-                        )}
                       </div>
                     );
                   })()}
@@ -8908,6 +8920,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
   
                     return (
                       <div
+                        ref={zoneSectionRef}
                         className={`pm-co-zone-pinned pm-co-zone-inline ${zoneDropdownOpen ? 'is-open' : ''} ${
                           activeZone || unlistedAreaSelected ? 'is-chosen' : ''
                         }`}
@@ -8939,6 +8952,11 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                               setZoneDropdownOpen((prev) => {
                                 const next = !prev;
                                 if (!next) setZoneSearchQuery('');
+                                else
+                                  window.setTimeout(
+                                    () => zoneSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+                                    60
+                                  );
                                 return next;
                               })
                             }
