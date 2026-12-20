@@ -768,8 +768,11 @@ export function applyScopedTheme(pathname?: string) {
   const host = (window.location.hostname || '').toLowerCase();
 
   const parsedRoute = parsePathRoute(path);
+  // Panels keep their own look on every host, store subdomains included
+  // (hmo.menuplus.io/admin, <store>.menuplus.io/dashboard)
+  const isPanelPath = isAdminPanelPath(path) || isDashboardPath(path);
   // Do not override public storefront / QR menu colors, clean up any admin/dashboard shell styles, and apply platform typography
-  if (parsedRoute.page === 'menu' || Boolean((window as any).__MENUPLUS_SUBDOMAIN__)) {
+  if (!isPanelPath && (parsedRoute.page === 'menu' || Boolean((window as any).__MENUPLUS_SUBDOMAIN__))) {
     document.documentElement.removeAttribute('data-shell-backdrop');
     document.documentElement.removeAttribute('data-theme');
     document.documentElement.removeAttribute('data-theme-mode');
