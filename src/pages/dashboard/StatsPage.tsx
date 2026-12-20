@@ -33,6 +33,9 @@ import { Order } from '../../types';
 import { formatNumber } from '../../utils/storage';
 import { AppSelect } from '../../components/AppSelect';
 import { useDashboard } from './DashboardContext';
+import { businessCutoffMinutes, businessDate } from '../../utils/businessDay';
+
+let BIZ_CUTOFF_MS = 0;
 import { StatsCustomersPanel } from '../../components/dashboard/StatsCustomersPanel';
 import { useNavState } from '../../utils/navHistory';
 import '../../styles/stats-customers.css';
@@ -94,11 +97,11 @@ function shiftYm(ym: string, deltaMonths: number): string {
 }
 
 function startOfDayMs(d: Date): number {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0).getTime();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0).getTime() + BIZ_CUTOFF_MS;
 }
 
 function endOfDayMs(d: Date): number {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999).getTime();
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999).getTime() + BIZ_CUTOFF_MS;
 }
 
 function formatArabicDay(ymd: string, todayYmd: string): string {
@@ -149,7 +152,9 @@ export const StatsPage: React.FC = () => {
   const [statsView, setStatsView] = useNavState<'sales' | 'customers'>('stats:view', 'sales');
   const view = canCustomers ? statsView : 'sales';
 
-  const now = new Date();
+  const bizCutoff = businessCutoffMinutes(rest as any);
+  BIZ_CUTOFF_MS = bizCutoff * 60 * 1000;
+  const now = businessDate(Date.now(), bizCutoff);
   const todayYmd = toYmd(now);
   const yesterdayYmd = shiftYmd(todayYmd, -1);
   const currentYm = toYm(now);
@@ -359,7 +364,7 @@ export const StatsPage: React.FC = () => {
       validOrders.forEach((o) => {
         const ms = getOrderTimestampMs(o);
         if (ms === null) return;
-        const b = byYmd.get(toYmd(new Date(ms)));
+        const b = byYmd.get(toYmd(businessDate(ms, bizCutoff)));
         if (b) {
           b.orders += 1;
           b.sales += Number(o.tot ?? o.total ?? 0) || 0;
@@ -399,7 +404,7 @@ export const StatsPage: React.FC = () => {
     validOrders.forEach((o) => {
       const ms = getOrderTimestampMs(o);
       if (ms === null) return;
-      const mIdx = new Date(ms).getMonth();
+      const mIdx = businessDate(ms, bizCutoff).getMonth();
       if (months[mIdx]) {
         months[mIdx].orders += 1;
         months[mIdx].sales += Number(o.tot ?? o.total ?? 0) || 0;

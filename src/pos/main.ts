@@ -17,6 +17,7 @@
 import './pos.css';
 import type { Category, ManualPauseBehavior, ManualPauseDurationPreset, MenuItem, Order, Restaurant } from '../types';
 import { computePauseUntil } from '../utils/availability';
+import { businessCutoffMinutes, businessDate } from '../utils/businessDay';
 import {
   customerAddress,
   customerArea,
@@ -869,8 +870,9 @@ const allOrders = (): Order[] => [...state.orders, ...state.older];
 
 function homeView(): string {
   const waiting = state.orders.filter((o) => statusOf(o) === 'new');
-  const today = new Date().toDateString();
-  const todays = state.orders.filter((o) => new Date(ts(o)).toDateString() === today && statusOf(o) !== 'cancelled');
+  const cut = businessCutoffMinutes(currentRest());
+  const today = businessDate(Date.now(), cut).toDateString();
+  const todays = state.orders.filter((o) => businessDate(ts(o), cut).toDateString() === today && statusOf(o) !== 'cancelled');
   const pstat = bridge() ? printerStatus() : '';
   const recv = receivingOn();
   return `
