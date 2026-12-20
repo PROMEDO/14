@@ -10661,6 +10661,34 @@ html[data-theme="dark"] .mp-items-count-box {
   flex-shrink: 0;
 }
 
+.mp-od-print-bar {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.mp-od-print-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line);
+  background: var(--card, #fff);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.mp-od-print-btn.is-main {
+  background: var(--brand, #16a34a);
+  border-color: var(--brand, #16a34a);
+  color: #fff;
+}
+.mp-od-print-btn:active { transform: scale(0.97); }
 .mp-od-status-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -152,6 +152,12 @@ export interface PlanFeaturesMap {
   whatsappOrders?: boolean;
   customQr?: boolean;
   onlinePayment?: boolean;
+  /** Kitchen ticket + customer receipt printing (80mm). Default on. */
+  kitchenPrint?: boolean;
+  /** Customers log inside the dashboard statistics. Default on. */
+  customersLog?: boolean;
+  /** Daily sales report to the owner on Telegram. Default on. */
+  dailyReport?: boolean;
   [key: string]: boolean | undefined;
 }
 

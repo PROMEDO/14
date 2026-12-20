@@ -13,6 +13,7 @@ import { createPortal } from 'react-dom';
 import { motion, useReducedMotion } from 'motion/react';
 import {
   AlertCircle,
+  Printer,
   Bell,
   Check,
   CheckCircle2,
@@ -76,6 +77,7 @@ import { SettingsSectionTab, WEEK_DAYS_ORDER, useDashboard } from './DashboardCo
 import { dashSubTabMotion } from '../../utils/dashboardMotion';
 import { useNavLayer } from '../../utils/navHistory';
 import { TelegramPage } from './TelegramPage';
+import { getPrintPrefs, setPrintPrefs, type PrintPrefs } from '../../utils/orderPrint';
 import '../../styles/settings-v3.css';
 import '../../styles/order-alerts.css';
 
@@ -300,6 +302,12 @@ export const SettingsPage: React.FC = () => {
     terms,
     showToast,
   } = useDashboard();
+  const [printPrefs, setPrintPrefsState] = useState<PrintPrefs>(() => getPrintPrefs(String(rest.id || '')));
+  const updatePrintPrefs = (next: PrintPrefs) => {
+    if (!next.kitchen && !next.receipt) return; // at least one must stay on
+    setPrintPrefs(String(rest.id || ''), next);
+    setPrintPrefsState(next);
+  };
 
   /* ---------------- layout: phone list ⇄ section, desktop split ---------------- */
 
@@ -1081,6 +1089,47 @@ export const SettingsPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {resolvedPlan.perms.kitchenPrint !== false && (
+        <div className="mp-s3-card">
+          <div className="mp-s3-card-title">
+            <Printer size={16} />
+            <span>طباعة الطلبات</span>
+          </div>
+          <div className="mp-s3-row-sub" style={{ marginBottom: 6 }}>
+            زر «طباعة» بكل طلب يطبع على الطابعة المعرّفة بهذا الجهاز (حرارية 80mm). اختار شنو ينطبع بالضغطة الوحدة:
+          </div>
+          <div className="mp-s3-row">
+            <div className="mp-s3-row-main">
+              <div>
+                <div className="mp-s3-row-title">وصل المطبخ</div>
+                <div className="mp-s3-row-sub">الأصناف والكميات والملاحظات بخط كبير، بدون أسعار</div>
+              </div>
+            </div>
+            <Switch
+              on={printPrefs.kitchen}
+              label="طباعة وصل المطبخ"
+              onToggle={() => updatePrintPrefs({ ...printPrefs, kitchen: !printPrefs.kitchen })}
+            />
+          </div>
+          <div className="mp-s3-row">
+            <div className="mp-s3-row-main">
+              <div>
+                <div className="mp-s3-row-title">وصل الزبون</div>
+                <div className="mp-s3-row-sub">الأسعار والخصم والمجموع والعنوان</div>
+              </div>
+            </div>
+            <Switch
+              on={printPrefs.receipt}
+              label="طباعة وصل الزبون"
+              onToggle={() => updatePrintPrefs({ ...printPrefs, receipt: !printPrefs.receipt })}
+            />
+          </div>
+          <div className="mp-s3-row-sub" style={{ marginTop: 6 }}>
+            حتى تطبع بدون نافذة الطباعة كل مرة: افتح اللوحة بكروم واضبط الطابعة الحرارية كطابعة افتراضية، وبنافذة الطباعة اختار حجم الورق 80mm والهوامش «بلا».
+          </div>
+        </div>
+      )}
     </>
   );
 

@@ -22,6 +22,7 @@ import {
   MapPin,
   MessageCircle,
   Phone,
+  Printer,
   Store,
   Trash2,
   Truck,
@@ -35,6 +36,7 @@ import { useDashboard } from './DashboardContext';
 import '../../styles/order-alerts.css';
 import { dashModalMotion, dashRowMotion, dashSectionMotion } from '../../utils/dashboardMotion';
 import { MenuMascot } from '../../components/MenuMascot';
+import { printOrder } from '../../utils/orderPrint';
 
 function formatOrderDayAndTime(order: Order): string {
   const locale = 'ar-IQ-u-nu-latn';
@@ -196,6 +198,7 @@ interface MemoOrderRowProps {
   prefersReducedMotion: boolean | null;
   onOpenStatusPicker: (id: string) => void;
   onOpenDetails: (id: string) => void;
+  onPrint?: (id: string) => void;
 }
 
 const MemoOrderRowCard: React.FC<MemoOrderRowProps> = React.memo(
@@ -208,6 +211,7 @@ const MemoOrderRowCard: React.FC<MemoOrderRowProps> = React.memo(
     prefersReducedMotion,
     onOpenStatusPicker,
     onOpenDetails,
+    onPrint,
   }) => {
     const ordName = order.name || order.cu?.n || '';
     const ordPhone = order.phone || order.cu?.ph || '';
@@ -271,6 +275,18 @@ const MemoOrderRowCard: React.FC<MemoOrderRowProps> = React.memo(
               </a>
             )}
 
+            {onPrint && (
+              <button
+                type="button"
+                className="mp-order-icon-btn"
+                onClick={() => onPrint(order.id)}
+                title="طباعة الطلب"
+                aria-label={`طباعة الطلب ${displayOrderNum}`}
+              >
+                <Printer size={15} />
+              </button>
+            )}
+
             <button
               type="button"
               className="mp-order-icon-btn"
@@ -317,7 +333,21 @@ export const OrdersPage: React.FC = () => {
     pushSupported,
     pushDevices,
     openSettingsSection,
+    resolvedPlan,
   } = useDashboard();
+
+  const canPrint = resolvedPlan.perms.kitchenPrint !== false;
+  const allOrdersRef = useRef(allOrders);
+  allOrdersRef.current = allOrders;
+  const handlePrintOrder = useCallback(
+    (id: string, only?: 'kitchen' | 'receipt') => {
+      const order = allOrdersRef.current.find((o) => o.id === id);
+      if (!order) return;
+      void printOrder(order, rest, { isStore: terms.isStore, only });
+    },
+    [rest, terms.isStore]
+  );
+  const handlePrintFromRow = useCallback((id: string) => handlePrintOrder(id), [handlePrintOrder]);
 
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
 
@@ -522,6 +552,7 @@ export const OrdersPage: React.FC = () => {
               prefersReducedMotion={prefersReducedMotion}
               onOpenStatusPicker={handleOpenStatusPicker}
               onOpenDetails={handleOpenOrderDetails}
+              onPrint={canPrint ? handlePrintFromRow : undefined}
             />
           ))}
           {loadingServerPage && visibleOrders.length === 0 && (
@@ -869,6 +900,32 @@ export const OrdersPage: React.FC = () => {
 
               {/* 3. Sticky Compact Status Footer */}
               <div className="mp-od-footer">
+                {canPrint && (
+                  <div className="mp-od-print-bar">
+                    <button
+                      type="button"
+                      className="mp-od-print-btn is-main"
+                      onClick={() => handlePrintOrder(selectedOrder.id)}
+                    >
+                      <Printer size={15} />
+                      <span>طباعة</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="mp-od-print-btn"
+                      onClick={() => handlePrintOrder(selectedOrder.id, 'kitchen')}
+                    >
+                      وصل المطبخ
+                    </button>
+                    <button
+                      type="button"
+                      className="mp-od-print-btn"
+                      onClick={() => handlePrintOrder(selectedOrder.id, 'receipt')}
+                    >
+                      وصل الزبون
+                    </button>
+                  </div>
+                )}
                 <div className="mp-od-status-grid">
                   {statusOptions.map((opt) => {
                     const active = statusInfo.value === opt.value;

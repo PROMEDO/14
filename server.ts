@@ -6,6 +6,9 @@
 import dotenv from 'dotenv';
 import crypto from 'node:crypto';
 import net from 'node:net';
+import { runDailyReports } from './server/daily-report';
+import { resolveRestaurantPlan } from './src/utils/plans';
+import type { PricingPlan, Restaurant } from './src/types';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import compression from 'compression';
 import fs from 'node:fs';
@@ -62,6 +65,7 @@ import {
   handleIncomingTelegramMessage,
   initTelegramOrderLink,
   sendOrderNotificationToTelegram,
+  sendRestaurantTelegramReport,
   sendPartnerTestOrderNotification,
   startTelegramBotPolling,
   stopTelegramBotPolling,
@@ -5497,6 +5501,40 @@ async function startServer() {
         console.warn('[WebPush expiry] check failed:', err instanceof Error ? err.message : err);
       }
     };
+    // Daily sales report to owners on Telegram (30 min after closing, Iraq time).
+    let dailyReportRunning = false;
+    const runDailyReportCheck = async () => {
+      if (dailyReportRunning) return;
+      dailyReportRunning = true;
+      try {
+        const { items } = await readPrefixFromStore<Record<string, unknown>>('restaurants/');
+        const storedPlans = await getInternalStoreItem<unknown>('settings/plans').catch(() => null);
+        const plansList = extractPlansList(storedPlans) as unknown as PricingPlan[];
+        await runDailyReports({
+          now: Date.now(),
+          restaurants: items as Array<Record<string, any>>,
+          isAllowed: (rest) => {
+            try {
+              return resolveRestaurantPlan(rest as unknown as Restaurant, plansList).perms.dailyReport !== false;
+            } catch {
+              return true;
+            }
+          },
+          loadOrders: async () => (await readPrefixFromStore<Record<string, unknown>>('orders/')).items as Array<Record<string, any>>,
+          getLastSent: async (rid) => (await getInternalStoreItem<{ day?: string }>(`daily_report_sent/${rid}`))?.day || null,
+          setLastSent: async (rid, day) => {
+            await setInternalStoreItem(`daily_report_sent/${rid}`, { day, at: Date.now() });
+          },
+          send: (rest, text) => sendRestaurantTelegramReport(rest, text),
+        });
+      } catch (err) {
+        console.warn('[DailyReport] check failed:', err instanceof Error ? err.message : err);
+      } finally {
+        dailyReportRunning = false;
+      }
+    };
+    setTimeout(() => void runDailyReportCheck(), 90_000).unref?.();
+    setInterval(() => void runDailyReportCheck(), 5 * 60_000).unref?.();
     setTimeout(() => void runExpiryPushCheck(), 5 * 60_000).unref?.();
     setInterval(() => void runExpiryPushCheck(), 60 * 60_000).unref?.();
     // Images the admin deleted as unused come back with each deploy (they ship in the repo): remove them again.

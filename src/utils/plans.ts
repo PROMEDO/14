@@ -1017,6 +1017,9 @@ export const PLAN_FEATURE_TOGGLE_LABELS: Array<{
   { key: 'happyHourDiscount', label: 'خصم بساعات محددة ومؤقت العروض' },
   { key: 'customColors', label: 'تخصيص الألوان والهوية البصرية بالكامل' },
   { key: 'allAddons', label: 'تفعيل كافة الإضافات التسويقية (20 إضافة)' },
+  { key: 'kitchenPrint', label: 'طباعة وصل المطبخ ووصل الزبون (80mm)' },
+  { key: 'customersLog', label: 'سجل الزبائن بالإحصائيات' },
+  { key: 'dailyReport', label: 'التقرير اليومي على تيليجرام' },
 ];
 
 export function getLocalizedPlanName(plan: Pick<PricingPlan, 'id' | 'n'>, lang: SupportedLanguage = 'ar'): string {
@@ -1514,6 +1517,9 @@ export interface ResolvedPlanInfo {
     | 'happyHourDiscount'
     | 'customColors'
     | 'allAddons'
+    | 'kitchenPrint'
+    | 'customersLog'
+    | 'dailyReport'
   >>;
 }
 
@@ -1635,6 +1641,9 @@ function buildResolvedFromPlan(plan: PricingPlan, idx: number, total: number): R
       happyHourDiscount: fm.happyHourDiscount !== undefined ? Boolean(fm.happyHourDiscount) : Boolean(fallbackFm.happyHourDiscount),
       customColors: fm.customColors !== undefined ? Boolean(fm.customColors) : Boolean(fallbackFm.customColors),
       allAddons,
+      kitchenPrint: fm.kitchenPrint !== false,
+      customersLog: fm.customersLog !== false,
+      dailyReport: fm.dailyReport !== false,
     },
   };
 }

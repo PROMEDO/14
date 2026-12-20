@@ -30,6 +30,8 @@ interface MpState {
   mpk: string;
   mpIdx: number;
   mpLayers: NavLayer[];
+  /** Layer entries (dialogs, editors) point at the page entry they sit on, so view state survives a refresh. */
+  mpBase?: string;
   [key: string]: unknown;
 }
 
@@ -262,7 +264,7 @@ function handlePopInner() {
       }
       if (ok === false) {
         // refused (e.g. invalid unsaved form): put the layer back on top
-        const back: MpState = { ...next, mpk: newKey(), mpIdx: next.mpIdx + 1, mpLayers: [...next.mpLayers, layer] };
+        const back: MpState = { ...next, mpk: newKey(), mpBase: next.mpBase || next.mpk, mpIdx: next.mpIdx + 1, mpLayers: [...next.mpLayers, layer] };
         rawPush?.call(window.history, back, '', currentUrl);
         current = back;
         notify();
@@ -310,6 +312,7 @@ export function installNavHistory() {
     const next: MpState = {
       ...obj,
       mpk: newKey(),
+      mpBase: undefined,
       mpIdx: current.mpIdx + 1,
       mpLayers: Array.isArray(obj.mpLayers) ? (obj.mpLayers as NavLayer[]) : [],
     };
@@ -322,15 +325,17 @@ export function installNavHistory() {
   window.history.replaceState = function patchedReplace(state: unknown, unused: string, url?: string | URL | null) {
     const obj = state && typeof state === 'object' ? (state as Record<string, unknown>) : {};
     const samePath = pathOf(url) === window.location.pathname;
+    const layers: NavLayer[] = Array.isArray(obj.mpLayers)
+      ? (obj.mpLayers as NavLayer[])
+      : samePath
+      ? current.mpLayers
+      : [];
     const next: MpState = {
       ...obj,
       mpk: current.mpk,
+      mpBase: layers.length ? (typeof obj.mpBase === 'string' ? obj.mpBase : current.mpBase) : undefined,
       mpIdx: current.mpIdx,
-      mpLayers: Array.isArray(obj.mpLayers)
-        ? (obj.mpLayers as NavLayer[])
-        : samePath
-        ? current.mpLayers
-        : [],
+      mpLayers: layers,
     };
     rawReplace!.call(window.history, next, unused, url);
     current = next;
@@ -404,7 +409,7 @@ export function pushNavLayer(kind: string, opts: { screen?: boolean; data?: unkn
 
 function pushLayerNow(layer: NavLayer) {
   rememberScroll(current.mpk, savedYFor(current.mpk));
-  const next: MpState = { ...current, mpk: newKey(), mpIdx: current.mpIdx + 1, mpLayers: [...current.mpLayers, layer] };
+  const next: MpState = { ...current, mpk: newKey(), mpBase: current.mpBase || current.mpk, mpIdx: current.mpIdx + 1, mpLayers: [...current.mpLayers, layer] };
   rawPush!.call(window.history, next, '', currentUrl || urlNow());
   current = next;
   notify();
@@ -577,7 +582,7 @@ export function useNavState<T>(name: string, initial: T | (() => T)): [T, (v: T 
   const keyRef = useRef<string>('');
   if (!keyRef.current) {
     if (isBrowser) installNavHistory();
-    keyRef.current = current.mpk;
+    keyRef.current = current.mpBase || current.mpk;
   }
   const [value, setValue] = useState<T>(() => {
     const saved = viewMap[keyRef.current]?.[name];
@@ -753,13 +758,14 @@ export function useDialogBackWatch(enabled = true) {
     installNavHistory();
     dialogWatchCount += 1;
     if (!observer) {
-      let raf = 0;
+      let timer = 0;
       observer = new MutationObserver(() => {
-        if (raf) return;
-        raf = requestAnimationFrame(() => {
-          raf = 0;
+        if (timer) return;
+        // a short timer (not rAF): rAF is paused in hidden/background tabs and would miss dialogs
+        timer = window.setTimeout(() => {
+          timer = 0;
           scanDialogs();
-        });
+        }, 30);
       });
       observer.observe(document.body, { childList: true, subtree: true });
     }

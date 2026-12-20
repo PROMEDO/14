@@ -1640,32 +1640,9 @@ export function formatOrderTelegramMessage(
   return lines.join('\n');
 }
 
-export async function sendOrderNotificationToTelegram(
-  restaurant: Record<string, unknown>,
-  order: Record<string, unknown>
-): Promise<{ sent: boolean; reason?: string }> {
-  await loadTelegramConfigFromStore();
-  if (!cachedTelegramConfig.enabled) {
-    return { sent: false, reason: 'bot_disabled' };
-  }
-  const token = getEffectiveBotToken();
-  if (!token) {
-    return { sent: false, reason: 'no_token' };
-  }
-  if (!restaurant) {
-    return { sent: false, reason: 'no_restaurant' };
-  }
-  if (restaurant.telegramNotificationsEnabled === false) {
-    return { sent: false, reason: 'store_notifications_disabled' };
-  }
-  const channel = resolveRestaurantOrderChannel(restaurant);
-  if (channel === 'whatsapp' || channel === 'app') {
-    return {
-      sent: false,
-      reason: channel === 'app' ? 'channel_app_only' : 'channel_whatsapp_only',
-    };
-  }
-
+async function resolveRestaurantTelegramChat(
+  restaurant: Record<string, unknown>
+): Promise<{ rid: string; chatId: number | string | null; storePhone: string }> {
   await syncTelegramUsersFromStore();
 
   const rid = String(restaurant.id || '').trim();
@@ -1702,6 +1679,36 @@ export async function sendOrderNotificationToTelegram(
       }
     }
   }
+  return { rid, chatId, storePhone };
+}
+
+export async function sendOrderNotificationToTelegram(
+  restaurant: Record<string, unknown>,
+  order: Record<string, unknown>
+): Promise<{ sent: boolean; reason?: string }> {
+  await loadTelegramConfigFromStore();
+  if (!cachedTelegramConfig.enabled) {
+    return { sent: false, reason: 'bot_disabled' };
+  }
+  const token = getEffectiveBotToken();
+  if (!token) {
+    return { sent: false, reason: 'no_token' };
+  }
+  if (!restaurant) {
+    return { sent: false, reason: 'no_restaurant' };
+  }
+  if (restaurant.telegramNotificationsEnabled === false) {
+    return { sent: false, reason: 'store_notifications_disabled' };
+  }
+  const channel = resolveRestaurantOrderChannel(restaurant);
+  if (channel === 'whatsapp' || channel === 'app') {
+    return {
+      sent: false,
+      reason: channel === 'app' ? 'channel_app_only' : 'channel_whatsapp_only',
+    };
+  }
+
+  const { rid, chatId, storePhone } = await resolveRestaurantTelegramChat(restaurant);
   if (!chatId) {
     return { sent: false, reason: 'no_chat_id' };
   }
@@ -1719,6 +1726,21 @@ export async function sendOrderNotificationToTelegram(
     if (rid) lastSendErrorByRid.set(rid, lastSendError || 'تعذر إرسال الطلب عبر تيليجرام');
     console.warn(`[Telegram Order] Failed sending order #${String(order.id || '').slice(-6)} to chatId=${chatId}: ${lastSendError || 'unknown'}`);
   }
+  return { sent: ok, ...(ok ? {} : { reason: lastSendError || 'telegram_send_failed' }) };
+}
+
+/** Send a plain report (HTML) to the restaurant owner's linked Telegram chat. */
+export async function sendRestaurantTelegramReport(
+  restaurant: Record<string, unknown>,
+  text: string
+): Promise<{ sent: boolean; reason?: string }> {
+  await loadTelegramConfigFromStore();
+  if (!cachedTelegramConfig.enabled) return { sent: false, reason: 'bot_disabled' };
+  if (!getEffectiveBotToken()) return { sent: false, reason: 'no_token' };
+  if (restaurant.telegramNotificationsEnabled === false) return { sent: false, reason: 'store_notifications_disabled' };
+  const { chatId } = await resolveRestaurantTelegramChat(restaurant);
+  if (!chatId) return { sent: false, reason: 'no_chat_id' };
+  const ok = await sendTelegramMessage(chatId, text);
   return { sent: ok, ...(ok ? {} : { reason: lastSendError || 'telegram_send_failed' }) };
 }
 

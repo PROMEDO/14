@@ -25,6 +25,7 @@ import {
   TrendingDown,
   TrendingUp,
   Truck,
+  Users,
   Utensils,
   Wallet,
 } from 'lucide-react';
@@ -32,6 +33,9 @@ import { Order } from '../../types';
 import { formatNumber } from '../../utils/storage';
 import { AppSelect } from '../../components/AppSelect';
 import { useDashboard } from './DashboardContext';
+import { StatsCustomersPanel } from '../../components/dashboard/StatsCustomersPanel';
+import { useNavState } from '../../utils/navHistory';
+import '../../styles/stats-customers.css';
 import {
   DASH_EASE,
   dashCardMotion,
@@ -139,7 +143,11 @@ export const StatsPage: React.FC = () => {
     loadingOlderOrders,
     loadOlderOrders,
     openUpgradeModal,
+    rest,
   } = useDashboard();
+  const canCustomers = resolvedPlan.perms.customersLog !== false;
+  const [statsView, setStatsView] = useNavState<'sales' | 'customers'>('stats:view', 'sales');
+  const view = canCustomers ? statsView : 'sales';
 
   const now = new Date();
   const todayYmd = toYmd(now);
@@ -160,10 +168,10 @@ export const StatsPage: React.FC = () => {
   const [showAllCatalogRows, setShowAllCatalogRows] = useState<boolean>(false);
 
   useEffect(() => {
-    if (period !== 'day' && hasOlderOrders && !loadingOlderOrders) {
+    if ((period !== 'day' || view === 'customers') && hasOlderOrders && !loadingOlderOrders) {
       void loadOlderOrders();
     }
-  }, [period, hasOlderOrders, loadingOlderOrders, loadOlderOrders]);
+  }, [period, view, hasOlderOrders, loadingOlderOrders, loadOlderOrders]);
 
   useEffect(() => {
     setSelectedBarIdx(null);
@@ -753,6 +761,40 @@ export const StatsPage: React.FC = () => {
           </button>
         </div>
       ) : (
+        <>
+          {canCustomers && (
+            <div className="mp-stats-seg-track mp-stats-view-switch" role="tablist" aria-label="نوع الإحصائيات">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={view === 'sales'}
+                className={`mp-stats-seg-btn ${view === 'sales' ? 'active' : ''}`}
+                onClick={() => setStatsView('sales')}
+              >
+                <BarChart3 size={15} />
+                <span>المبيعات</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={view === 'customers'}
+                className={`mp-stats-seg-btn ${view === 'customers' ? 'active' : ''}`}
+                onClick={() => setStatsView('customers')}
+              >
+                <Users size={15} />
+                <span>الزبائن</span>
+              </button>
+            </div>
+          )}
+          {view === 'customers' ? (
+            <StatsCustomersPanel
+              orders={allOrders}
+              currency={currency}
+              restName={rest.n}
+              isStore={terms.isStore}
+              loading={hasOlderOrders || loadingOlderOrders}
+            />
+          ) : (
         <>
           {/* 1. Ultra-Simple Date & Period Controller */}
           <motion.div
@@ -1606,6 +1648,8 @@ export const StatsPage: React.FC = () => {
               </div>
             </motion.div>
           </>
+        </>
+          )}
         </>
       )}
     </div>

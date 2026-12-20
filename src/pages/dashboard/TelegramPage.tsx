@@ -24,7 +24,8 @@ import {
   Unlink,
 } from 'lucide-react';
 import { useDashboard } from './DashboardContext';
-import { copyTextReliable, fetchDashboardBootstrapFast } from '../../utils/storage';
+import { copyTextReliable, fetchDashboardBootstrapFast, putItemAndSync } from '../../utils/storage';
+import '../../styles/stats-customers.css';
 import {
   DashboardTelegramStatus,
   fetchDashboardTelegramStatusApi,
@@ -83,7 +84,24 @@ export const TelegramPage: React.FC<TelegramPageProps> = ({
     showToast,
     onRefresh,
     setActiveTab,
+    resolvedPlan,
   } = useDashboard();
+  const [dailyReportOn, setDailyReportOn] = React.useState<boolean>(mainRest?.dailyReportEnabled !== false);
+  const [dailyReportSaving, setDailyReportSaving] = React.useState(false);
+  const toggleDailyReport = async (next: boolean) => {
+    if (!mainRest?.id) return;
+    setDailyReportSaving(true);
+    setDailyReportOn(next);
+    try {
+      await putItemAndSync(`restaurants/${mainRest.id}`, { ...mainRest, dailyReportEnabled: next });
+      showToast(next ? 'راح يوصلك تقرير المبيعات كل يوم بعد الإغلاق ✓' : 'تم إيقاف التقرير اليومي');
+    } catch {
+      setDailyReportOn(!next);
+      showToast('تعذر الحفظ، حاول مرة ثانية');
+    } finally {
+      setDailyReportSaving(false);
+    }
+  };
 
   const isCurrentSubBranch = Boolean(rest.isBranch || (rest.parentRid && rid !== mainRid));
   const currentBranchLabel = isCurrentSubBranch
@@ -682,6 +700,24 @@ export const TelegramPage: React.FC<TelegramPageProps> = ({
                   </span>
                 </label>
               </div>
+
+              {!isCurrentSubBranch && resolvedPlan.perms.dailyReport !== false && (
+                <label className="mp-tg-daily-report">
+                  <input
+                    type="checkbox"
+                    checked={dailyReportOn}
+                    disabled={dailyReportSaving}
+                    onChange={(e) => void toggleDailyReport(e.target.checked)}
+                    style={{ width: '16px', height: '16px', accentColor: 'var(--brand)', flexShrink: 0 }}
+                  />
+                  <span>
+                    <strong>التقرير اليومي</strong>
+                    <small>
+                      نص ساعة بعد وقت الإغلاق يوصلك على تيليجرام: مبيعات اليوم، عدد الطلبات، أكثر صنف انطلب، والمقارنة مع أمس.
+                    </small>
+                  </span>
+                </label>
+              )}
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
                 <button
