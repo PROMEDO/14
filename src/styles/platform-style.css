@@ -36289,3 +36289,60 @@ html[data-theme="dark"] .mp-dbs-alert { color: #fbbf24; }
   color: var(--ink, var(--text));
   border: 1.5px solid color-mix(in srgb, var(--ink, #888) 18%, transparent);
 }
+
+/* Delivery zone inside the form (after address) */
+.pm-co-zone-pinned.pm-co-zone-inline {
+  padding: 4px 0 8px;
+  border-bottom: 0;
+  background: transparent;
+}
+/* «منطقتي غير موجودة» — last option, stays visible while scrolling the list */
+.pm-zone-row.pm-zone-row-unlisted {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: var(--pm-card);
+  border-top: 1px dashed color-mix(in srgb, var(--pm-muted) 42%, var(--pm-line));
+  box-shadow: 0 -6px 12px color-mix(in srgb, var(--pm-card) 85%, transparent);
+}
+.pm-zone-row.pm-zone-row-unlisted .pm-zone-row-name {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+/* Saved customer info summary */
+.pm-co-saved {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  margin: 4px 0 10px;
+  border: 1.5px solid color-mix(in srgb, var(--pm-brand) 40%, var(--pm-line));
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--pm-brand) 5%, var(--pm-card));
+  color: var(--pm-ink);
+  text-align: start;
+  cursor: pointer;
+}
+.pm-co-saved-txt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--pm-muted);
+}
+.pm-co-saved-txt b {
+  font-size: 14px;
+  color: var(--pm-ink);
+}
+.pm-co-saved-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--pm-brand-text, var(--pm-brand));
+  flex-shrink: 0;
+}

@@ -2928,7 +2928,67 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
     }, 3400);
   };
 
+  // Saved checkout info: name/phone shared across branches; area + location per branch.
+  const [infoCollapsed, setInfoCollapsed] = useState(false);
+  const coAreaKey = `mp_co_area:${restaurantId}`;
+  const isCheckoutInfoComplete = (): boolean => {
+    if (!isTwoPartNameValid(customerName) || !isValidWhatsAppPhone(customerPhone)) return false;
+    if (orderType !== 'delivery' || estoreCheckoutOpen) return true;
+    if (deliveryZones.length > 0 && !activeZone && !unlistedAreaSelected) return false;
+    if (!gpsCoords && customerAddress.trim().length < 5) return false;
+    return customerAddress.trim().length >= 5;
+  };
+  const coRestoredRef = useRef(false);
+  useEffect(() => {
+    if (checkoutStep !== 'details') {
+      coRestoredRef.current = false;
+      return;
+    }
+    if (coRestoredRef.current) return;
+    coRestoredRef.current = true;
+    let restoredZone = false;
+    let restoredUnlisted = false;
+    let restoredGps = false;
+    try {
+      const raw = localStorage.getItem(coAreaKey);
+      const saved = raw ? JSON.parse(raw) : null;
+      if (saved && typeof saved === 'object') {
+        if (saved.unlisted) {
+          setUnlistedAreaSelected(true);
+          setSelectedAreaIdx(-1);
+          restoredUnlisted = true;
+        } else if (typeof saved.area === 'string') {
+          const idx = deliveryZones.findIndex((z) => String(z.area || z.name || '').trim() === saved.area);
+          if (idx >= 0) {
+            setSelectedAreaIdx(idx);
+            const cIdx = Number(saved.city) || 0;
+            setSelectedCityIdx(cIdx >= 0 && cIdx < (deliveryZones[idx]?.cities?.length || 1) ? cIdx : 0);
+            setUnlistedAreaSelected(false);
+            restoredZone = true;
+          }
+        }
+        if (saved.gps && saved.gps.lat && saved.gps.lng) {
+          setGpsCoords({ lat: String(saved.gps.lat), lng: String(saved.gps.lng) });
+          setGpsAttempted(true);
+          restoredGps = true;
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+    const basicOk = isTwoPartNameValid(customerName) && isValidWhatsAppPhone(customerPhone);
+    const deliveryOk =
+      orderType !== 'delivery' ||
+      estoreCheckoutOpen ||
+      ((deliveryZones.length === 0 || restoredZone || restoredUnlisted) &&
+        customerAddress.trim().length >= 5 &&
+        (restoredGps || customerAddress.trim().length >= 5));
+    setInfoCollapsed(basicOk && deliveryOk);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkoutStep]);
+
   const handleSubmitOrder = async (e: React.FormEvent) => {
+    if (infoCollapsed && !isCheckoutInfoComplete()) setInfoCollapsed(false);
     e.preventDefault();
     if (isSubmittingOrder || isCatalogViewOnly) return;
     setCheckoutTriedSubmit(true);
@@ -2980,7 +3040,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
       return;
     }
 
-    if (!estoreCheckoutOpen && orderType === 'delivery' && !gpsCoords && gpsAttempted && customerAddress.trim().length < 5) {
+    if (!estoreCheckoutOpen && orderType === 'delivery' && customerAddress.trim().length < 5) {
       gpsSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       showToast('يرجى كتابة عنوانك التفصيلي بوضوح');
       return;
@@ -3275,6 +3335,22 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
         lines.push('', ...customerBlock);
       }
 
+      if (orderType === 'delivery') {
+        try {
+          localStorage.setItem(
+            coAreaKey,
+            JSON.stringify({
+              unlisted: unlistedAreaSelected,
+              area: activeZone ? String(activeZone.area || activeZone.name || '').trim() : '',
+              city: selectedCityIdx,
+              gps: gpsCoords || null,
+              at: Date.now(),
+            })
+          );
+        } catch {
+          /* ignore */
+        }
+      }
       persistSharedProfile(
         {
           name: cu.n,
@@ -8589,356 +8665,28 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
             ) : (
               /* STEP 2: CLEAN SYMMETRICAL CHECKOUT FORM WITH PINNED TOP DELIVERY ZONE & PINNED FOOTER */
               <form onSubmit={handleSubmitOrder} noValidate className="pm-co-form">
-                {/* 1. Pinned Top Delivery Zone Selector (stays pinned above form scroll until picked) */}
-                {orderType === 'delivery' && deliveryZones.length > 0 && (() => {
-                  const activeZoneName = activeZone ? String(activeZone.area || activeZone.name || '').trim() : '';
-                  const hasZoneError = checkoutTriedSubmit && !activeZone && !unlistedAreaSelected;
-                  const normalizeZoneSearch = (val: string) =>
-                    String(val || '')
-                      .toLowerCase()
-                      .replace(/[\u064B-\u065F\u0670]/g, '')
-                      .replace(/[أإآ]/g, 'ا')
-                      .replace(/ة/g, 'ه')
-                      .replace(/ى/g, 'ي')
-                      .replace(/\s+/g, ' ')
-                      .trim();
-                  const normQuery = normalizeZoneSearch(zoneSearchQuery);
-                  const filteredZones = deliveryZones
-                    .map((z, idx) => ({
-                      z,
-                      idx,
-                      label: String(z.area || z.name || '').trim() || `منطقة #${idx + 1}`,
-                    }))
-                    .filter(({ z, label }) => {
-                      if (!normQuery) return true;
-                      if (normalizeZoneSearch(label).includes(normQuery)) return true;
-                      return (
-                        Array.isArray(z.cities) &&
-                        z.cities.some((c) => normalizeZoneSearch(c?.name || '').includes(normQuery))
-                      );
-                    });
-
-                  const normSubQuery = normalizeZoneSearch(subCitySearchQuery);
-                  const filteredSubCities = zoneCities
-                    .map((ct, idx) => ({ ct, idx }))
-                    .filter(({ ct }) =>
-                      !normSubQuery ? true : normalizeZoneSearch(ct.name || '').includes(normSubQuery)
-                    );
-
-                  const zonesCountLabel =
-                    deliveryZones.length === 1
-                      ? 'منطقة واحدة'
-                      : deliveryZones.length === 2
-                      ? 'منطقتان'
-                      : `${deliveryZones.length} ${deliveryZones.length <= 10 ? 'مناطق' : 'منطقة'}`;
-
-                  return (
-                    <div
-                      className={`pm-co-zone-pinned ${zoneDropdownOpen ? 'is-open' : ''} ${
-                        activeZone || unlistedAreaSelected ? 'is-chosen' : ''
-                      }`}
-                    >
-                      <div className="pm-co-sec-head">
-                        <span className="pm-co-sec-title">
-                          منطقة التوصيل <span className="pm-co-req">*</span>
-                        </span>
-                        <span
-                          className={`pm-co-sec-meta tabular-nums ${
-                            unlistedAreaSelected ? 'is-warn' : activeZone ? 'is-accent' : ''
-                          }`}
-                        >
-                          {unlistedAreaSelected
-                            ? 'تُحدد مع الكاشير'
-                            : activeZone
-                            ? effectiveDeliveryFee > 0
-                              ? fmtMoney(effectiveDeliveryFee)
-                              : 'توصيل مجاني'
-                            : zonesCountLabel}
-                        </span>
-                      </div>
-
-                      <div className={`pm-zone-card ${hasZoneError ? 'has-error' : ''}`}>
-                        <button
-                          type="button"
-                          className={`pm-zone-trigger ${activeZone || unlistedAreaSelected ? 'is-selected' : ''}`}
-                          onClick={() =>
-                            setZoneDropdownOpen((prev) => {
-                              const next = !prev;
-                              if (!next) setZoneSearchQuery('');
-                              return next;
-                            })
-                          }
-                          aria-expanded={zoneDropdownOpen}
-                        >
-                          <span className="pm-zone-trigger-ico" aria-hidden="true">
-                            {activeZone || unlistedAreaSelected ? (
-                              <Check size={15} strokeWidth={2.8} />
-                            ) : (
-                              <MapPin size={16} />
-                            )}
-                          </span>
-
-                          <span className="pm-zone-trigger-copy">
-                            <span className="pm-zone-trigger-main">
-                              {unlistedAreaSelected
-                                ? 'منطقتي غير موجودة بالقائمة'
-                                : activeZone
-                                ? `${activeZoneName}${
-                                    hasMultipleSubCities && activeCity?.name ? ` — ${activeCity.name}` : ''
-                                  }`
-                                : 'اختر منطقة التوصيل'}
-                            </span>
-                            {!(activeZone || unlistedAreaSelected) ? (
-                              <span className="pm-zone-trigger-sub">اضغط لتحديد منطقتك وحساب التوصيل</span>
-                            ) : unlistedAreaSelected ? (
-                              <span className="pm-zone-trigger-sub">تُحدد أجرة التوصيل مع الكاشير</span>
-                            ) : qualifiesFreeDelivery && rawDeliveryFee > 0 ? (
-                              <span className="pm-zone-trigger-sub">
-                                توصيل مجاني بدلاً من {fmtMoney(rawDeliveryFee)}
-                              </span>
-                            ) : null}
-                          </span>
-
-                          {!zoneDropdownOpen && (activeZone || unlistedAreaSelected) && (
-                            <span className="pm-zone-trigger-action is-change">تغيير</span>
-                          )}
-
-                          <ChevronDown
-                            size={17}
-                            className={`pm-zone-chevron ${zoneDropdownOpen ? 'is-open' : ''}`}
-                          />
-                        </button>
-
-                        {zoneDropdownOpen && (
-                          <div
-                            className={estoreFullPdp ? 'mp-gov-bg' : 'mp-gov-pass'}
-                            onClick={estoreFullPdp ? () => setZoneDropdownOpen(false) : undefined}
-                          >
-                          <div
-                            className={`pm-zone-rows-wrap ${estoreFullPdp ? 'mp-gov' : ''}`}
-                            onClick={estoreFullPdp ? (e) => e.stopPropagation() : undefined}
-                            role={estoreFullPdp ? 'dialog' : undefined}
-                            aria-modal={estoreFullPdp ? true : undefined}
-                          >
-                            {estoreFullPdp && (
-                              <div className="mp-gov-head">
-                                <h3>اختر المحافظة</h3>
-                                <button type="button" aria-label="إغلاق" onClick={() => setZoneDropdownOpen(false)}>
-                                  <X size={15} />
-                                </button>
-                              </div>
-                            )}
-                            <div className="pm-zone-search-wrap">
-                              <div className="pm-zone-search-box">
-                                <Search size={15} className="pm-zone-search-ico" aria-hidden="true" />
-                                <input
-                                  type="search"
-                                  className="pm-zone-search-input"
-                                  value={zoneSearchQuery}
-                                  onChange={(e) => setZoneSearchQuery(e.target.value)}
-                                  placeholder={estoreFullPdp ? 'ابحث عن محافظتك' : 'ابحث عن منطقتك أو حيّك...'}
-                                  aria-label="ابحث عن منطقة التوصيل"
-                                  autoComplete="off"
-                                />
-                                {zoneSearchQuery && (
-                                  <button
-                                    type="button"
-                                    className="pm-zone-search-clear"
-                                    onClick={() => setZoneSearchQuery('')}
-                                    aria-label="مسح البحث"
-                                  >
-                                    <X size={13} />
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-
-                            <div className="pm-zone-rows" role="listbox" aria-label="قائمة مناطق التوصيل">
-                              {filteredZones.length === 0 ? (
-                                <div className="pm-zone-search-empty">
-                                  لا توجد منطقة مطابقة لـ &quot;{zoneSearchQuery.trim()}&quot;
-                                </div>
-                              ) : (
-                                filteredZones.map(({ z, idx, label }) => {
-                                  const selected = !unlistedAreaSelected && selectedAreaIdx === idx;
-                                  const flatFee = Number(z.fee ?? z.cities?.[0]?.fee ?? 0) || 0;
-                                  const subCount = Array.isArray(z.cities) ? z.cities.length : 0;
-                                  const hasSub = subCount > 1;
-                                  const endText = hasSub
-                                    ? `${subCount} ${subCount <= 10 ? 'أحياء' : 'حي'}`
-                                    : flatFee > 0
-                                    ? fmtMoney(flatFee)
-                                    : 'مجاني';
-                                  return (
-                                    <button
-                                      key={`${label}-${idx}`}
-                                      type="button"
-                                      role="option"
-                                      aria-selected={selected}
-                                      className={`pm-zone-row ${selected ? 'selected' : ''}`}
-                                      onClick={() => {
-                                        setSelectedAreaIdx(idx);
-                                        setSelectedCityIdx(0);
-                                        setUnlistedAreaSelected(false);
-                                        setZoneSearchQuery('');
-                                        setSubCitySearchQuery('');
-                                        setZoneDropdownOpen(false);
-                                      }}
-                                    >
-                                      <span className="pm-zone-row-start">
-                                        <span className={`pm-zone-radio ${selected ? 'is-on' : ''}`} aria-hidden="true">
-                                          {selected && <Check size={11} strokeWidth={3} />}
-                                        </span>
-                                        <span className="pm-zone-row-name">{label}</span>
-                                      </span>
-                                      <span
-                                        className={`pm-zone-row-fee tabular-nums ${
-                                          !hasSub && flatFee <= 0 ? 'is-free' : ''
-                                        }`}
-                                      >
-                                        {endText}
-                                      </span>
-                                    </button>
-                                  );
-                                })
-                              )}
-                            </div>
-
-                            <div className="pm-zone-unlisted-wrap">
-                              <button
-                                type="button"
-                                className={`pm-zone-unlisted-btn ${unlistedAreaSelected ? 'selected' : ''}`}
-                                onClick={() => {
-                                  setUnlistedAreaSelected(true);
-                                  setSelectedAreaIdx(-1);
-                                  setSelectedCityIdx(0);
-                                  setZoneSearchQuery('');
-                                  setSubCitySearchQuery('');
-                                  setZoneDropdownOpen(false);
-                                }}
-                              >
-                                <span className="pm-zone-unlisted-start">
-                                  <MessageCircle size={15} aria-hidden="true" />
-                                  <span className="pm-zone-unlisted-title">منطقتي غير موجودة بالقائمة</span>
-                                </span>
-                                <span className="pm-zone-unlisted-sub">مع الكاشير</span>
-                              </button>
-                            </div>
-                          </div>
-                          </div>
-                        )}
-
-                        {activeZone && !unlistedAreaSelected && hasMultipleSubCities && (
-                          <div className="pm-zone-subcities-wrap">
-                            <div className="pm-zone-subcities-head">
-                              <span className="pm-zone-subcities-lbl">
-                                المناطق ضمن {activeZoneName}
-                              </span>
-                              <span className="pm-zone-subcities-count tabular-nums">
-                                {zoneCities.length} {zoneCities.length <= 10 ? 'أحياء' : 'حي'}
-                              </span>
-                            </div>
-
-                            {zoneCities.length > 5 && (
-                              <div className="pm-zone-subcities-search">
-                                <Search size={15} className="pm-zone-search-ico" aria-hidden="true" />
-                                <input
-                                  type="search"
-                                  className="pm-zone-search-input"
-                                  value={subCitySearchQuery}
-                                  onChange={(e) => setSubCitySearchQuery(e.target.value)}
-                                  placeholder={`ابحث في أحياء ${activeZoneName}...`}
-                                  aria-label={`ابحث في أحياء ${activeZoneName}`}
-                                  autoComplete="off"
-                                />
-                                {subCitySearchQuery && (
-                                  <button
-                                    type="button"
-                                    className="pm-zone-search-clear"
-                                    onClick={() => setSubCitySearchQuery('')}
-                                    aria-label="مسح البحث"
-                                  >
-                                    <X size={13} />
-                                  </button>
-                                )}
-                              </div>
-                            )}
-
-                            {filteredSubCities.length === 0 ? (
-                              <div className="pm-zone-search-empty">
-                                لا يوجد حي مطابق لـ &quot;{subCitySearchQuery.trim()}&quot;
-                              </div>
-                            ) : (
-                              <div className="pm-zone-subcities-grid" role="listbox" aria-label={`أحياء ${activeZoneName}`}>
-                                {filteredSubCities.map(({ ct, idx }) => {
-                                  const isCitySelected = safeCityIdx === idx;
-                                  return (
-                                    <button
-                                      key={`${ct.name}-${idx}`}
-                                      type="button"
-                                      role="option"
-                                      aria-selected={isCitySelected}
-                                      onClick={() => {
-                                        setSelectedCityIdx(idx);
-                                        setZoneSearchQuery('');
-                                        setSubCitySearchQuery('');
-                                        setZoneDropdownOpen(false);
-                                      }}
-                                      className={`pm-zone-subcity-chip${isCitySelected ? ' selected' : ''}`}
-                                    >
-                                      <span className="pm-zone-subcity-start">
-                                        <span className={`pm-zone-subcity-check${isCitySelected ? ' is-on' : ''}`} aria-hidden="true">
-                                          {isCitySelected && <Check size={11} strokeWidth={3} />}
-                                        </span>
-                                        <span className="pm-zone-subcity-name">{ct.name}</span>
-                                      </span>
-                                      <span
-                                        className={`tabular-nums pm-zone-subcity-fee${
-                                          ct.fee > 0 ? '' : ' is-free'
-                                        }`}
-                                      >
-                                        {ct.fee > 0 ? fmtMoney(ct.fee) : 'مجاني'}
-                                      </span>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            )}
-
-                            <button
-                              type="button"
-                              className="pm-zone-subcities-unlisted-link"
-                              onClick={() => {
-                                setUnlistedAreaSelected(true);
-                                setSelectedAreaIdx(-1);
-                                setSelectedCityIdx(0);
-                                setZoneSearchQuery('');
-                                setSubCitySearchQuery('');
-                                setZoneDropdownOpen(false);
-                              }}
-                            >
-                              <span className="pm-zone-subcities-unlisted-start">
-                                <MessageCircle size={14} aria-hidden="true" />
-                                <span>منطقتي غير موجودة بالقائمة</span>
-                              </span>
-                              <ChevronLeft size={15} className="pm-zone-subcities-unlisted-arrow" aria-hidden="true" />
-                            </button>
-                          </div>
-                        )}
-                      </div>
-
-                      {activeZone && !unlistedAreaSelected && activeCity?.eta && (
-                        <div className="pm-co-note">مدة التوصيل المتوقعة: {activeCity.eta}</div>
-                      )}
-
-                      {hasZoneError && (
-                        <div className="pm-co-err">يرجى اختيار منطقة التوصيل من القائمة.</div>
-                      )}
-                    </div>
-                  );
-                })()}
-
                 <div className="pm-cart-scroll pm-co-scroll">
+                  {infoCollapsed ? (
+                    <button type="button" className="pm-co-saved" onClick={() => setInfoCollapsed(false)}>
+                      <span className="pm-co-saved-txt">
+                        <b>{customerName.trim()}</b>
+                        <span dir="ltr">{customerPhone.trim()}</span>
+                        {orderType === 'delivery' && (
+                          <span>
+                            {unlistedAreaSelected
+                              ? 'المنطقة يحددها الكاشير'
+                              : activeZone
+                              ? String(activeZone.area || activeZone.name || '').trim()
+                              : ''}
+                          </span>
+                        )}
+                      </span>
+                      <span className="pm-co-saved-edit">
+                        تعديل <ChevronDown size={16} />
+                      </span>
+                    </button>
+                  ) : (
+                  <>
                   {/* 2. Customer Name & WhatsApp Phone */}
                   <div className="pm-co-fields">
                     <div className="pm-co-field">
@@ -9115,6 +8863,358 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                     );
                   })()}
 
+                {/* 1. Pinned Top Delivery Zone Selector (stays pinned above form scroll until picked) */}
+                  {orderType === 'delivery' && deliveryZones.length > 0 && (() => {
+                    const activeZoneName = activeZone ? String(activeZone.area || activeZone.name || '').trim() : '';
+                    const hasZoneError = checkoutTriedSubmit && !activeZone && !unlistedAreaSelected;
+                    const normalizeZoneSearch = (val: string) =>
+                      String(val || '')
+                        .toLowerCase()
+                        .replace(/[\u064B-\u065F\u0670]/g, '')
+                        .replace(/[أإآ]/g, 'ا')
+                        .replace(/ة/g, 'ه')
+                        .replace(/ى/g, 'ي')
+                        .replace(/\s+/g, ' ')
+                        .trim();
+                    const normQuery = normalizeZoneSearch(zoneSearchQuery);
+                    const filteredZones = deliveryZones
+                      .map((z, idx) => ({
+                        z,
+                        idx,
+                        label: String(z.area || z.name || '').trim() || `منطقة #${idx + 1}`,
+                      }))
+                      .filter(({ z, label }) => {
+                        if (!normQuery) return true;
+                        if (normalizeZoneSearch(label).includes(normQuery)) return true;
+                        return (
+                          Array.isArray(z.cities) &&
+                          z.cities.some((c) => normalizeZoneSearch(c?.name || '').includes(normQuery))
+                        );
+                      });
+  
+                    const normSubQuery = normalizeZoneSearch(subCitySearchQuery);
+                    const filteredSubCities = zoneCities
+                      .map((ct, idx) => ({ ct, idx }))
+                      .filter(({ ct }) =>
+                        !normSubQuery ? true : normalizeZoneSearch(ct.name || '').includes(normSubQuery)
+                      );
+  
+                    const zonesCountLabel =
+                      deliveryZones.length === 1
+                        ? 'منطقة واحدة'
+                        : deliveryZones.length === 2
+                        ? 'منطقتان'
+                        : `${deliveryZones.length} ${deliveryZones.length <= 10 ? 'مناطق' : 'منطقة'}`;
+  
+                    return (
+                      <div
+                        className={`pm-co-zone-pinned pm-co-zone-inline ${zoneDropdownOpen ? 'is-open' : ''} ${
+                          activeZone || unlistedAreaSelected ? 'is-chosen' : ''
+                        }`}
+                      >
+                        <div className="pm-co-sec-head">
+                          <span className="pm-co-sec-title">
+                            منطقة التوصيل <span className="pm-co-req">*</span>
+                          </span>
+                          <span
+                            className={`pm-co-sec-meta tabular-nums ${
+                              unlistedAreaSelected ? 'is-warn' : activeZone ? 'is-accent' : ''
+                            }`}
+                          >
+                            {unlistedAreaSelected
+                              ? 'تُحدد مع الكاشير'
+                              : activeZone
+                              ? effectiveDeliveryFee > 0
+                                ? fmtMoney(effectiveDeliveryFee)
+                                : 'توصيل مجاني'
+                              : zonesCountLabel}
+                          </span>
+                        </div>
+  
+                        <div className={`pm-zone-card ${hasZoneError ? 'has-error' : ''}`}>
+                          <button
+                            type="button"
+                            className={`pm-zone-trigger ${activeZone || unlistedAreaSelected ? 'is-selected' : ''}`}
+                            onClick={() =>
+                              setZoneDropdownOpen((prev) => {
+                                const next = !prev;
+                                if (!next) setZoneSearchQuery('');
+                                return next;
+                              })
+                            }
+                            aria-expanded={zoneDropdownOpen}
+                          >
+                            <span className="pm-zone-trigger-ico" aria-hidden="true">
+                              {activeZone || unlistedAreaSelected ? (
+                                <Check size={15} strokeWidth={2.8} />
+                              ) : (
+                                <MapPin size={16} />
+                              )}
+                            </span>
+  
+                            <span className="pm-zone-trigger-copy">
+                              <span className="pm-zone-trigger-main">
+                                {unlistedAreaSelected
+                                  ? 'منطقتي غير موجودة – يحددها الكاشير لاحقاً'
+                                  : activeZone
+                                  ? `${activeZoneName}${
+                                      hasMultipleSubCities && activeCity?.name ? ` — ${activeCity.name}` : ''
+                                    }`
+                                  : 'اختر منطقة التوصيل'}
+                              </span>
+                              {!(activeZone || unlistedAreaSelected) ? (
+                                <span className="pm-zone-trigger-sub">اضغط لتحديد منطقتك وحساب التوصيل</span>
+                              ) : unlistedAreaSelected ? (
+                                <span className="pm-zone-trigger-sub">يحدد الكاشير المنطقة وأجرة التوصيل لاحقاً</span>
+                              ) : qualifiesFreeDelivery && rawDeliveryFee > 0 ? (
+                                <span className="pm-zone-trigger-sub">
+                                  توصيل مجاني بدلاً من {fmtMoney(rawDeliveryFee)}
+                                </span>
+                              ) : null}
+                            </span>
+  
+                            {!zoneDropdownOpen && (activeZone || unlistedAreaSelected) && (
+                              <span className="pm-zone-trigger-action is-change">تغيير</span>
+                            )}
+  
+                            <ChevronDown
+                              size={17}
+                              className={`pm-zone-chevron ${zoneDropdownOpen ? 'is-open' : ''}`}
+                            />
+                          </button>
+  
+                          {zoneDropdownOpen && (
+                            <div
+                              className={estoreFullPdp ? 'mp-gov-bg' : 'mp-gov-pass'}
+                              onClick={estoreFullPdp ? () => setZoneDropdownOpen(false) : undefined}
+                            >
+                            <div
+                              className={`pm-zone-rows-wrap ${estoreFullPdp ? 'mp-gov' : ''}`}
+                              onClick={estoreFullPdp ? (e) => e.stopPropagation() : undefined}
+                              role={estoreFullPdp ? 'dialog' : undefined}
+                              aria-modal={estoreFullPdp ? true : undefined}
+                            >
+                              {estoreFullPdp && (
+                                <div className="mp-gov-head">
+                                  <h3>اختر المحافظة</h3>
+                                  <button type="button" aria-label="إغلاق" onClick={() => setZoneDropdownOpen(false)}>
+                                    <X size={15} />
+                                  </button>
+                                </div>
+                              )}
+                              <div className="pm-zone-search-wrap">
+                                <div className="pm-zone-search-box">
+                                  <Search size={15} className="pm-zone-search-ico" aria-hidden="true" />
+                                  <input
+                                    type="search"
+                                    className="pm-zone-search-input"
+                                    value={zoneSearchQuery}
+                                    onChange={(e) => setZoneSearchQuery(e.target.value)}
+                                    placeholder={estoreFullPdp ? 'ابحث عن محافظتك' : 'ابحث عن منطقتك أو حيّك...'}
+                                    aria-label="ابحث عن منطقة التوصيل"
+                                    autoComplete="off"
+                                  />
+                                  {zoneSearchQuery && (
+                                    <button
+                                      type="button"
+                                      className="pm-zone-search-clear"
+                                      onClick={() => setZoneSearchQuery('')}
+                                      aria-label="مسح البحث"
+                                    >
+                                      <X size={13} />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+  
+                              <div className="pm-zone-rows" role="listbox" aria-label="قائمة مناطق التوصيل">
+                                {filteredZones.length === 0 ? (
+                                  <div className="pm-zone-search-empty">
+                                    لا توجد منطقة مطابقة لـ &quot;{zoneSearchQuery.trim()}&quot;
+                                  </div>
+                                ) : (
+                                  filteredZones.map(({ z, idx, label }) => {
+                                    const selected = !unlistedAreaSelected && selectedAreaIdx === idx;
+                                    const flatFee = Number(z.fee ?? z.cities?.[0]?.fee ?? 0) || 0;
+                                    const subCount = Array.isArray(z.cities) ? z.cities.length : 0;
+                                    const hasSub = subCount > 1;
+                                    const endText = hasSub
+                                      ? `${subCount} ${subCount <= 10 ? 'أحياء' : 'حي'}`
+                                      : flatFee > 0
+                                      ? fmtMoney(flatFee)
+                                      : 'مجاني';
+                                    return (
+                                      <button
+                                        key={`${label}-${idx}`}
+                                        type="button"
+                                        role="option"
+                                        aria-selected={selected}
+                                        className={`pm-zone-row ${selected ? 'selected' : ''}`}
+                                        onClick={() => {
+                                          setSelectedAreaIdx(idx);
+                                          setSelectedCityIdx(0);
+                                          setUnlistedAreaSelected(false);
+                                          setZoneSearchQuery('');
+                                          setSubCitySearchQuery('');
+                                          setZoneDropdownOpen(false);
+                                        }}
+                                      >
+                                        <span className="pm-zone-row-start">
+                                          <span className={`pm-zone-radio ${selected ? 'is-on' : ''}`} aria-hidden="true">
+                                            {selected && <Check size={11} strokeWidth={3} />}
+                                          </span>
+                                          <span className="pm-zone-row-name">{label}</span>
+                                        </span>
+                                        <span
+                                          className={`pm-zone-row-fee tabular-nums ${
+                                            !hasSub && flatFee <= 0 ? 'is-free' : ''
+                                          }`}
+                                        >
+                                          {endText}
+                                        </span>
+                                      </button>
+                                    );
+                                  })
+                                )}
+                                <button
+                                  type="button"
+                                  role="option"
+                                  aria-selected={unlistedAreaSelected}
+                                  className={`pm-zone-row pm-zone-row-unlisted ${unlistedAreaSelected ? 'selected' : ''}`}
+                                  onClick={() => {
+                                    setUnlistedAreaSelected(true);
+                                    setSelectedAreaIdx(-1);
+                                    setSelectedCityIdx(0);
+                                    setZoneSearchQuery('');
+                                    setSubCitySearchQuery('');
+                                    setZoneDropdownOpen(false);
+                                  }}
+                                >
+                                  <span className="pm-zone-row-start">
+                                    <span className={`pm-zone-radio ${unlistedAreaSelected ? 'is-on' : ''}`} aria-hidden="true">
+                                      {unlistedAreaSelected && <Check size={11} strokeWidth={3} />}
+                                    </span>
+                                    <span className="pm-zone-row-name">منطقتي غير موجودة – يحددها الكاشير لاحقاً</span>
+                                  </span>
+                                </button>
+                              </div>
+  
+                            </div>
+                            </div>
+                          )}
+  
+                          {activeZone && !unlistedAreaSelected && hasMultipleSubCities && (
+                            <div className="pm-zone-subcities-wrap">
+                              <div className="pm-zone-subcities-head">
+                                <span className="pm-zone-subcities-lbl">
+                                  المناطق ضمن {activeZoneName}
+                                </span>
+                                <span className="pm-zone-subcities-count tabular-nums">
+                                  {zoneCities.length} {zoneCities.length <= 10 ? 'أحياء' : 'حي'}
+                                </span>
+                              </div>
+  
+                              {zoneCities.length > 5 && (
+                                <div className="pm-zone-subcities-search">
+                                  <Search size={15} className="pm-zone-search-ico" aria-hidden="true" />
+                                  <input
+                                    type="search"
+                                    className="pm-zone-search-input"
+                                    value={subCitySearchQuery}
+                                    onChange={(e) => setSubCitySearchQuery(e.target.value)}
+                                    placeholder={`ابحث في أحياء ${activeZoneName}...`}
+                                    aria-label={`ابحث في أحياء ${activeZoneName}`}
+                                    autoComplete="off"
+                                  />
+                                  {subCitySearchQuery && (
+                                    <button
+                                      type="button"
+                                      className="pm-zone-search-clear"
+                                      onClick={() => setSubCitySearchQuery('')}
+                                      aria-label="مسح البحث"
+                                    >
+                                      <X size={13} />
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+  
+                              {filteredSubCities.length === 0 ? (
+                                <div className="pm-zone-search-empty">
+                                  لا يوجد حي مطابق لـ &quot;{subCitySearchQuery.trim()}&quot;
+                                </div>
+                              ) : (
+                                <div className="pm-zone-subcities-grid" role="listbox" aria-label={`أحياء ${activeZoneName}`}>
+                                  {filteredSubCities.map(({ ct, idx }) => {
+                                    const isCitySelected = safeCityIdx === idx;
+                                    return (
+                                      <button
+                                        key={`${ct.name}-${idx}`}
+                                        type="button"
+                                        role="option"
+                                        aria-selected={isCitySelected}
+                                        onClick={() => {
+                                          setSelectedCityIdx(idx);
+                                          setZoneSearchQuery('');
+                                          setSubCitySearchQuery('');
+                                          setZoneDropdownOpen(false);
+                                        }}
+                                        className={`pm-zone-subcity-chip${isCitySelected ? ' selected' : ''}`}
+                                      >
+                                        <span className="pm-zone-subcity-start">
+                                          <span className={`pm-zone-subcity-check${isCitySelected ? ' is-on' : ''}`} aria-hidden="true">
+                                            {isCitySelected && <Check size={11} strokeWidth={3} />}
+                                          </span>
+                                          <span className="pm-zone-subcity-name">{ct.name}</span>
+                                        </span>
+                                        <span
+                                          className={`tabular-nums pm-zone-subcity-fee${
+                                            ct.fee > 0 ? '' : ' is-free'
+                                          }`}
+                                        >
+                                          {ct.fee > 0 ? fmtMoney(ct.fee) : 'مجاني'}
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+  
+                              <button
+                                type="button"
+                                className="pm-zone-subcities-unlisted-link"
+                                onClick={() => {
+                                  setUnlistedAreaSelected(true);
+                                  setSelectedAreaIdx(-1);
+                                  setSelectedCityIdx(0);
+                                  setZoneSearchQuery('');
+                                  setSubCitySearchQuery('');
+                                  setZoneDropdownOpen(false);
+                                }}
+                              >
+                                <span className="pm-zone-subcities-unlisted-start">
+                                  <MessageCircle size={14} aria-hidden="true" />
+                                  <span>منطقتي غير موجودة – يحددها الكاشير لاحقاً</span>
+                                </span>
+                                <ChevronLeft size={15} className="pm-zone-subcities-unlisted-arrow" aria-hidden="true" />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+  
+                        {activeZone && !unlistedAreaSelected && activeCity?.eta && (
+                          <div className="pm-co-note">مدة التوصيل المتوقعة: {activeCity.eta}</div>
+                        )}
+  
+                        {hasZoneError && (
+                          <div className="pm-co-err">يرجى اختيار منطقة التوصيل من القائمة.</div>
+                        )}
+                      </div>
+                    );
+                  })()}
+  
+                    </>
+                  )}
                   {orderType === 'pickup' && (
                     <div
                       style={{
@@ -11124,6 +11224,21 @@ export const PublicMenuView: React.FC<PublicMenuViewProps> = ({
     }
   }, [rootRid, resolvedEntryId, restaurantId, entryRest?.id, familyIds, hasChosenBranch, selectedBranchId]);
 
+  // Remember the chosen branch for 24 h so refresh / re-entry doesn't ask again.
+  useEffect(() => {
+    if (hasChosenBranch || !rootRid || typeof window === 'undefined') return;
+    try {
+      const raw = window.localStorage.getItem(`mp_branch_choice:${rootRid}`);
+      const saved = raw ? (JSON.parse(raw) as { id?: string; at?: number }) : null;
+      if (saved?.id && familyIds.has(saved.id) && Date.now() - Number(saved.at || 0) < 24 * 3600 * 1000) {
+        setSelectedBranchId(saved.id);
+        setHasChosenBranch(true);
+      }
+    } catch {
+      /* ignore */
+    }
+  }, [rootRid, familyIds, hasChosenBranch]);
+
   const isBranchPickerVisible = hasMultipleBranches && (!hasChosenBranch || branchPickerOpen);
   const isLockedAwaitingBranch = hasMultipleBranches && !hasChosenBranch;
 
@@ -11175,6 +11290,11 @@ export const PublicMenuView: React.FC<PublicMenuViewProps> = ({
     setHasChosenBranch(true);
     setBranchPickerOpen(false);
     if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.setItem(`mp_branch_choice:${rootRid}`, JSON.stringify({ id: branchId, at: Date.now() }));
+      } catch {
+        /* ignore */
+      }
       if (chosenBranch) {
         const chosenTitle = chosenBranch.n;
         if (chosenTitle) {
