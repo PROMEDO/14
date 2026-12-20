@@ -5113,10 +5113,7 @@ function useDashboardController({
       const nextWa = channel === 'whatsapp' ? !whatsappEnabled : whatsappEnabled;
       const nextTg = channel === 'telegram' ? !telegramEnabled : telegramEnabled;
       const nextApp = channel === 'app' ? !appNotificationsEnabled : appNotificationsEnabled;
-      if (!nextWa && !nextTg && !nextApp) {
-        showToast('يجب تفعيل خيار واحد على الأقل لاستلام الطلبات');
-        return;
-      }
+      // Orders always reach the dashboard and the POS device, so every channel may be switched off.
       const nextOrderChannel: 'both' | 'telegram' | 'whatsapp' | 'app' =
         nextWa && nextTg
           ? 'both'
