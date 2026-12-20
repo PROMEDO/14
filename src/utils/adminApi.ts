@@ -1488,3 +1488,135 @@ export async function testAdminNoticeApi(target: string): Promise<{ ok: boolean;
   });
   return res.json();
 }
+
+// ---------------------------------------------------------------------------
+// «النسخ الاحتياطي»
+// ---------------------------------------------------------------------------
+export type BackupKind = 'auto' | 'manual' | 'pre-restore' | 'upload';
+export interface BackupConfig {
+  enabled: boolean;
+  hour: number;
+  keep: number;
+  sendTelegram: boolean;
+  target: string;
+}
+export interface BackupFileInfo {
+  name: string;
+  size: number;
+  at: number;
+  kind: BackupKind;
+}
+export interface BackupSummary {
+  restaurants: number;
+  branches: number;
+  items: number;
+  categories: number;
+  orders: number;
+  accounts: number;
+  keys: number;
+}
+export interface BackupStatusResponse {
+  config: BackupConfig;
+  state: {
+    lastDay?: string;
+    lastAt?: number;
+    lastOk?: boolean;
+    lastError?: string;
+    lastFile?: string;
+    lastSize?: number;
+    lastTelegram?: 'sent' | 'skipped' | 'failed' | 'too_big' | 'no_target';
+  };
+  files: BackupFileInfo[];
+  durable: boolean;
+  target: { source: 'backup' | 'notices' | 'owner' | 'none'; masked: string };
+}
+export interface BackupRestaurantEntry {
+  rid: string;
+  name: string;
+  slug: string;
+  branches: number;
+  items: number;
+  existsNow: boolean;
+}
+
+export async function fetchBackupsApi(): Promise<BackupStatusResponse> {
+  const res = await fetch('/api/admin/backups', { headers: getAuthHeaders(), credentials: 'include', cache: 'no-store' });
+  return parseApiJson(res);
+}
+
+export async function runBackupApi(send: boolean): Promise<{
+  file: BackupFileInfo & { summary: BackupSummary };
+  telegram?: BackupStatusResponse['state']['lastTelegram'];
+}> {
+  const res = await fetch('/api/admin/backups/run', {
+    method: 'POST',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    credentials: 'include',
+    cache: 'no-store',
+    body: JSON.stringify({ send }),
+  });
+  return parseApiJson(res);
+}
+
+export async function saveBackupConfigApi(
+  config: BackupConfig
+): Promise<{ config: BackupConfig; target: BackupStatusResponse['target'] }> {
+  const res = await fetch('/api/admin/backups/config', {
+    method: 'PUT',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    credentials: 'include',
+    cache: 'no-store',
+    body: JSON.stringify(config),
+  });
+  return parseApiJson(res);
+}
+
+export function backupDownloadUrl(name: string): string {
+  return `/api/admin/backups/file/${encodeURIComponent(name)}`;
+}
+
+export async function deleteBackupApi(name: string): Promise<{ success: boolean }> {
+  const res = await fetch(backupDownloadUrl(name), {
+    method: 'DELETE',
+    headers: getAuthHeaders(),
+    credentials: 'include',
+    cache: 'no-store',
+  });
+  return parseApiJson(res);
+}
+
+export async function fetchBackupRestaurantsApi(name: string): Promise<{ restaurants: BackupRestaurantEntry[] }> {
+  const res = await fetch(`${backupDownloadUrl(name)}/restaurants`, {
+    headers: getAuthHeaders(),
+    credentials: 'include',
+    cache: 'no-store',
+  });
+  return parseApiJson(res);
+}
+
+export async function uploadBackupApi(file: File): Promise<{ file: BackupFileInfo & { summary: BackupSummary } }> {
+  const res = await fetch('/api/admin/backups/upload', {
+    method: 'POST',
+    headers: getAuthHeaders({ 'Content-Type': 'application/octet-stream' }),
+    credentials: 'include',
+    cache: 'no-store',
+    body: file,
+  });
+  return parseApiJson(res);
+}
+
+export async function restoreBackupApi(payload: {
+  name: string;
+  mode: 'full' | 'restaurant';
+  rid?: string;
+  confirm: string;
+}): Promise<{ safetyCopy: string; restored: number; removed: number }> {
+  const res = await fetch('/api/admin/backups/restore', {
+    method: 'POST',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    credentials: 'include',
+    cache: 'no-store',
+    body: JSON.stringify(payload),
+  });
+  return parseApiJson(res);
+}

@@ -93,6 +93,8 @@ export interface DbHealthStatus {
 export interface DatabaseAdapter {
   readonly driver: DataSourceKind;
   readAll(includeReserved?: boolean): Promise<Record<string, unknown>>;
+  /** Every stored key read fresh from the database (image blobs excluded); used by backups. */
+  exportAll?(): Promise<Record<string, unknown>>;
   readPrefix<T = Record<string, unknown>>(
     prefix: string,
     options?: { force?: boolean }

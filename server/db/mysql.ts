@@ -1795,6 +1795,10 @@ export class MySqlDatabaseAdapter implements DatabaseAdapter {
     return getMemoryStoreSnapshot(includeReserved);
   }
 
+  async exportAll(): Promise<Record<string, unknown>> {
+    return { ...(await this.loadAllFromDatabase()) };
+  }
+
   async readPrefix<T = Record<string, unknown>>(
     prefix: string,
     options?: { force?: boolean }

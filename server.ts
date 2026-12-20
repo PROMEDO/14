@@ -6,6 +6,7 @@
 import dotenv from 'dotenv';
 import crypto from 'node:crypto';
 import net from 'node:net';
+import { runDailyBackupCheck } from './server/db-backup.ts';
 import { runDailyReports } from './server/daily-report';
 import { resolveRestaurantPlan } from './src/utils/plans';
 import type { PricingPlan, Restaurant } from './src/types';
@@ -5534,6 +5535,20 @@ async function startServer() {
       }
     };
     setTimeout(() => void runDailyReportCheck(), 90_000).unref?.();
+    let dailyBackupRunning = false;
+    const runDailyBackup = async () => {
+      if (dailyBackupRunning) return;
+      dailyBackupRunning = true;
+      try {
+        await runDailyBackupCheck();
+      } catch (err) {
+        console.warn('[Backup] daily check failed:', err instanceof Error ? err.message : err);
+      } finally {
+        dailyBackupRunning = false;
+      }
+    };
+    setTimeout(() => void runDailyBackup(), 2 * 60_000).unref?.();
+    setInterval(() => void runDailyBackup(), 10 * 60_000).unref?.();
     setInterval(() => void runDailyReportCheck(), 5 * 60_000).unref?.();
     setTimeout(() => void runExpiryPushCheck(), 5 * 60_000).unref?.();
     setInterval(() => void runExpiryPushCheck(), 60 * 60_000).unref?.();

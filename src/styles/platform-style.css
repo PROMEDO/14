@@ -35962,10 +35962,10 @@ html[data-theme="dark"] .mp-bgx-note { color: #fbbf24; }
   z-index: 2;
 }
 
-/* ── Admin database page: الحالة | التعديل | العرض ── */
+/* ── Admin database page: الحالة | التعديل | العرض | النسخ ── */
 .mp-dbx-nav { display: flex; flex-direction: column; gap: 12px; }
 .mp-dbx-tabs {
-  display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 5px;
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 5px;
   border-radius: 999px; background: var(--panel); border: 1px solid var(--line);
   max-width: 520px; width: 100%;
 }
@@ -35980,6 +35980,13 @@ html[data-theme="dark"] .mp-bgx-note { color: #fbbf24; }
   position: absolute; inset: 0; border-radius: 999px; z-index: 0;
   background: linear-gradient(135deg, #0F766E, #10b981); box-shadow: 0 6px 18px -8px rgba(16, 185, 129, 0.7);
 }
+.mp-backup-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--c4, transparent);
+}
+.mp-backup-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.mp-backup-actions .btn.s { min-width: 34px; min-height: 34px; padding: 6px; display: inline-flex; align-items: center; justify-content: center; }
+.mp-backups .btn { display: inline-flex; align-items: center; gap: 6px; }
 .mp-dbx-subtabs { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .mp-dbx-subtabs .mp-seg { display: inline-flex; gap: 4px; flex-wrap: wrap; }
 

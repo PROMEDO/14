@@ -31,6 +31,8 @@ const RESERVED_PREFIXES = [
   'admin_notices_sent/',
   'dev_agent_sessions/',
   'dev_agent_backups/',
+  'backup_cfg/',
+  'backup_state/',
   'settings/telegram_config',
   'settings/telegram_poll_state',
   'settings/visitor_analytics_internal',
@@ -795,6 +797,12 @@ export function bumpAndEmitCacheChanges(changedKeys: string[], extraRids?: strin
 
 export async function readAll(includeReserved = false): Promise<Record<string, unknown>> {
   return activeAdapter.readAll(includeReserved);
+}
+
+/** Full copy straight from the database when the adapter supports it (for backups), else the memory store. */
+export async function exportAllFromStore(): Promise<Record<string, unknown>> {
+  if (typeof activeAdapter.exportAll === 'function') return activeAdapter.exportAll();
+  return activeAdapter.readAll(true);
 }
 
 export async function readPrefixFromStore<T = Record<string, unknown>>(

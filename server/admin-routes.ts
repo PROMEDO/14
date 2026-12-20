@@ -7,7 +7,7 @@ import { getAdminNoticesConfig, saveAdminNoticesConfig, sendAdminNotice } from '
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Router, type Request, type Response } from 'express';
+import express, { Router, type Request, type Response } from 'express';
 import {
   applyChanges,
   deleteInternalStoreItem,
@@ -23,6 +23,22 @@ import {
   clearChangeLogsFromStore,
 } from './db/store.ts';
 import { runDbCleanup } from './db-cleanup.ts';
+import {
+  deleteBackupFile,
+  getBackupConfig,
+  getBackupDir,
+  getBackupState,
+  isValidBackupName,
+  listBackupFiles,
+  listBackupRestaurants,
+  resolveBackupPath,
+  resolveBackupTarget,
+  restoreFullBackup,
+  restoreRestaurantFromBackup,
+  runBackupNow,
+  saveBackupConfig,
+  saveUploadedBackup,
+} from './db-backup.ts';
 import { getLiveMetrics } from './live-metrics.ts';
 import { deleteMediaFile } from './media-storage.ts';
 import {
@@ -5037,6 +5053,121 @@ export function createAdminRouter(): Router {
     } catch (err: unknown) {
       console.error('[POST /api/admin/database/cleanup] Error:', formatStoreError(err));
       return res.status(500).json({ success: false, error: 'تعذر تنظيف قاعدة البيانات' });
+    }
+  });
+
+  // «النسخ الاحتياطي»: list, create, settings, download, upload and restore (platform owner only).
+  const maskTarget = (t: string): string => {
+    const v = String(t || '');
+    return v.length <= 4 ? v : `${'•'.repeat(Math.max(0, v.length - 4))}${v.slice(-4)}`;
+  };
+  router.get('/api/admin/backups', requireAdminOrStaff(), async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!assertPlatformOwnerAdmin(req, res)) return;
+    try {
+      const config = await getBackupConfig();
+      const { claim: _claim, ...state } = await getBackupState();
+      const target = await resolveBackupTarget(config);
+      const { durable } = getBackupDir();
+      return res.json({
+        success: true,
+        config,
+        state,
+        files: listBackupFiles(),
+        durable,
+        target: { source: target.source, masked: maskTarget(target.target) },
+      });
+    } catch (err: unknown) {
+      console.error('[GET /api/admin/backups] Error:', formatStoreError(err));
+      return res.status(500).json({ success: false, error: 'تعذر قراءة النسخ الاحتياطية' });
+    }
+  });
+  router.post('/api/admin/backups/run', requireAdminOrStaff(), async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!assertPlatformOwnerAdmin(req, res)) return;
+    const send = (req.body as { send?: unknown } | undefined)?.send === true;
+    const r = await runBackupNow('manual', { send });
+    if (!r.ok) return res.status(500).json({ success: false, error: `فشل إنشاء النسخة: ${r.error || ''}` });
+    await appendDbAuditLog(req, 'نسخة احتياطية', `تم إنشاء نسخة ${r.file?.name || ''}`, 'system').catch(() => null);
+    return res.json({ success: true, file: r.file, telegram: r.telegram });
+  });
+  router.put('/api/admin/backups/config', requireAdminOrStaff(), async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!assertPlatformOwnerAdmin(req, res)) return;
+    const config = await saveBackupConfig(req.body || {});
+    const target = await resolveBackupTarget(config);
+    return res.json({ success: true, config, target: { source: target.source, masked: maskTarget(target.target) } });
+  });
+  router.get('/api/admin/backups/file/:name', requireAdminOrStaff(), async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!assertPlatformOwnerAdmin(req, res)) return;
+    const full = resolveBackupPath(String(req.params.name || ''));
+    if (!full) return res.status(404).json({ success: false, error: 'النسخة غير موجودة' });
+    res.setHeader('Content-Type', 'application/gzip');
+    res.setHeader('Content-Disposition', `attachment; filename="${path.basename(full)}"`);
+    return res.sendFile(full);
+  });
+  router.delete('/api/admin/backups/file/:name', requireAdminOrStaff(), async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!assertPlatformOwnerAdmin(req, res)) return;
+    const name = String(req.params.name || '');
+    if (!isValidBackupName(name) || !deleteBackupFile(name)) {
+      return res.status(404).json({ success: false, error: 'النسخة غير موجودة' });
+    }
+    await appendDbAuditLog(req, 'حذف نسخة احتياطية', name, 'system').catch(() => null);
+    return res.json({ success: true });
+  });
+  router.get('/api/admin/backups/file/:name/restaurants', requireAdminOrStaff(), async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!assertPlatformOwnerAdmin(req, res)) return;
+    try {
+      return res.json({ success: true, restaurants: await listBackupRestaurants(String(req.params.name || '')) });
+    } catch (err: unknown) {
+      return res.status(400).json({ success: false, error: err instanceof Error ? err.message : 'تعذر قراءة النسخة' });
+    }
+  });
+  router.post(
+    '/api/admin/backups/upload',
+    requireAdminOrStaff(),
+    express.raw({ type: () => true, limit: '80mb' }),
+    async (req: Request, res: Response) => {
+      res.setHeader('Cache-Control', 'no-store');
+      if (!assertPlatformOwnerAdmin(req, res)) return;
+      const buf = Buffer.isBuffer(req.body) ? (req.body as Buffer) : null;
+      if (!buf || buf.length < 20) return res.status(400).json({ success: false, error: 'لم يصل أي ملف.' });
+      try {
+        const file = saveUploadedBackup(buf);
+        await appendDbAuditLog(req, 'رفع نسخة احتياطية', file.name, 'system').catch(() => null);
+        return res.json({ success: true, file });
+      } catch (err: unknown) {
+        return res.status(400).json({ success: false, error: err instanceof Error ? err.message : 'ملف غير صالح' });
+      }
+    }
+  );
+  router.post('/api/admin/backups/restore', requireAdminOrStaff(), async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!assertPlatformOwnerAdmin(req, res)) return;
+    const body = (req.body || {}) as { name?: unknown; mode?: unknown; rid?: unknown; confirm?: unknown };
+    const name = String(body.name || '');
+    const mode = body.mode === 'restaurant' ? 'restaurant' : body.mode === 'full' ? 'full' : '';
+    if (String(body.confirm || '').trim() !== 'استرجاع' || !mode || !isValidBackupName(name)) {
+      return res.status(400).json({ success: false, error: 'يتطلب الاسترجاع كتابة كلمة «استرجاع» للتأكيد.' });
+    }
+    try {
+      const result =
+        mode === 'full'
+          ? await restoreFullBackup(name)
+          : await restoreRestaurantFromBackup(name, String(body.rid || '').trim());
+      await appendDbAuditLog(
+        req,
+        'استرجاع نسخة احتياطية',
+        `${mode === 'full' ? 'استرجاع كامل' : `استرجاع مطعم ${String(body.rid || '')}`} من ${name} — نسخة الأمان: ${result.safetyCopy}`,
+        'system'
+      ).catch(() => null);
+      return res.json({ success: true, ...result });
+    } catch (err: unknown) {
+      console.error('[POST /api/admin/backups/restore] Error:', formatStoreError(err));
+      return res.status(500).json({ success: false, error: err instanceof Error ? err.message : 'تعذر الاسترجاع' });
     }
   });
 

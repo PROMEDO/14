@@ -2625,3 +2625,45 @@ export async function sendTelegramTestMessage(
     message: `تم إرسال الرسالة التجريبية بنجاح إلى (${resolvedChatId}) ✓`,
   };
 }
+
+/** Phone (linked in the bot's database) or numeric chat id → chat id, or null. */
+export async function resolveTelegramChatForTarget(target: string): Promise<number | string | null> {
+  await loadTelegramConfigFromStore();
+  await syncTelegramUsersFromStore();
+  const raw = String(target || '').trim();
+  if (!raw) return null;
+  const linked = getVerifiedChatIdForPhone(raw);
+  if (linked) return linked;
+  return /^-?\d{5,16}$/.test(raw) ? raw : null;
+}
+
+/** Sends a file (e.g. a backup) as a Telegram document to a linked phone or chat id. */
+export async function sendTelegramDocumentToTarget(
+  target: string,
+  file: Buffer,
+  filename: string,
+  caption?: string
+): Promise<{ ok: boolean; message: string }> {
+  const token = getEffectiveBotToken().trim();
+  if (!token) return { ok: false, message: 'توكن البوت غير مهيأ.' };
+  const chatId = await resolveTelegramChatForTarget(target);
+  if (!chatId) return { ok: false, message: 'الرقم غير مربوط بالبوت، أو أدخل Chat ID رقمي.' };
+  try {
+    const form = new FormData();
+    form.append('chat_id', String(chatId));
+    if (caption) form.append('caption', stripInvisibleTelegramChars(caption).slice(0, 1000));
+    form.append('document', new Blob([new Uint8Array(file)], { type: 'application/gzip' }), filename);
+    const res = await fetch(`https://api.telegram.org/bot${token}/sendDocument`, {
+      method: 'POST',
+      body: form,
+      signal: AbortSignal.timeout(120_000),
+    });
+    const data = (await res.json().catch(() => ({}))) as { ok?: boolean; description?: string };
+    if (!res.ok || !data.ok) {
+      return { ok: false, message: `تعذر إرسال الملف: ${String(data.description || res.status).slice(0, 160)}` };
+    }
+    return { ok: true, message: 'تم إرسال الملف ✓' };
+  } catch (err) {
+    return { ok: false, message: `تعذر إرسال الملف: ${err instanceof Error ? err.message : String(err)}` };
+  }
+}

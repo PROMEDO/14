@@ -16,6 +16,7 @@ import {
   ChevronRight,
   Database,
   Edit3,
+  HardDriveDownload,
   Eye,
   Images,
   Loader2,
@@ -50,13 +51,14 @@ import {
 import { dashModalMotion, dashSectionMotion } from '../../utils/dashboardMotion';
 import { DbStatusPanel } from './DbStatusPanel';
 import { DbBrowsePanel } from './DbBrowsePanel';
+import { DbBackupsPanel } from './DbBackupsPanel';
 
 interface AdminDatabaseSectionProps {
   pageTitle?: string;
   showToast: (msg: string) => void;
 }
 
-type DatabaseSubView = 'overview' | 'editor' | 'studio' | 'browse';
+type DatabaseSubView = 'overview' | 'editor' | 'studio' | 'browse' | 'backups';
 
 const DB_TABLES_META: Array<{ id: AdminDbTableName; label: string }> = [
   { id: 'restaurants', label: 'المتاجر والمطاعم' },
@@ -423,7 +425,7 @@ export const AdminDatabaseSection: React.FC<AdminDatabaseSectionProps> = ({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-      {/* Three sections: الحالة | التعديل | العرض */}
+      {/* Sections: الحالة | التعديل | العرض | النسخ */}
       <div className="mp-db-subbar mp-dbx-nav">
         <div className="mp-dbx-tabs" role="tablist" aria-label="أقسام قاعدة البيانات">
           {(
@@ -431,6 +433,7 @@ export const AdminDatabaseSection: React.FC<AdminDatabaseSectionProps> = ({
               ['overview', 'الحالة', Activity],
               ['editor', 'التعديل', Table2],
               ['browse', 'العرض', Eye],
+              ['backups', 'النسخ', HardDriveDownload],
             ] as const
           ).map(([id, label, Icon]) => {
             const active = id === 'editor' ? subView === 'editor' || subView === 'studio' : subView === id;
@@ -510,6 +513,8 @@ export const AdminDatabaseSection: React.FC<AdminDatabaseSectionProps> = ({
       )}
 
       {subView === 'browse' && <DbBrowsePanel overview={overview} showToast={showToast} />}
+
+      {subView === 'backups' && <DbBackupsPanel showToast={showToast} />}
 
       {/* ================================================================= */}
       {/* SUB-VIEW 2: EDIT DATABASES (التعديل على قواعد البيانات)           */}
