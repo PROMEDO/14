@@ -216,6 +216,52 @@ public class MainActivity extends Activity {
             }
         }
 
+        /** Only the permissions this app needs, true = granted. */
+        @JavascriptInterface
+        public String getPermissions() {
+            try {
+                org.json.JSONObject o = new org.json.JSONObject();
+                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                o.put("notifications", nm == null || Build.VERSION.SDK_INT < 24 || nm.areNotificationsEnabled());
+                if (Build.VERSION.SDK_INT >= 23) {
+                    PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+                    o.put("battery", pm != null && pm.isIgnoringBatteryOptimizations(getPackageName()));
+                    o.put("overlay", Settings.canDrawOverlays(MainActivity.this));
+                }
+                if (Build.VERSION.SDK_INT >= 34 && nm != null) o.put("fullscreen", nm.canUseFullScreenIntent());
+                return o.toString();
+            } catch (Throwable t) {
+                return "{}";
+            }
+        }
+
+        @JavascriptInterface
+        public void openPermission(String key) {
+            runOnUiThread(() -> {
+                try {
+                    Intent i;
+                    String pkg = "package:" + getPackageName();
+                    if ("battery".equals(key)) {
+                        i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse(pkg));
+                    } else if ("overlay".equals(key)) {
+                        i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse(pkg));
+                    } else if ("fullscreen".equals(key) && Build.VERSION.SDK_INT >= 34) {
+                        i = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse(pkg));
+                    } else if ("notifications".equals(key) && Build.VERSION.SDK_INT >= 26) {
+                        i = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+                    } else {
+                        i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse(pkg));
+                    }
+                    startActivity(i);
+                } catch (Throwable t) {
+                    try {
+                        startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
+                    } catch (Throwable ignored) {
+                    }
+                }
+            });
+        }
+
         @JavascriptInterface
         public void setWatch(String origin, String rid) {
             KeepAliveService.saveWatch(MainActivity.this, origin, rid);

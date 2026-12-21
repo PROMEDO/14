@@ -45,6 +45,9 @@ interface PosBridge {
   notifyOrder?(title: string, body: string): void;
   /** v1.0.5+: the app keeps watching this branch for orders even when closed. */
   setWatch?(origin: string, rid: string): void;
+  /** v1.0.6+: JSON {notifications, battery, fullscreen, overlay} → true/false (missing key = not needed). */
+  getPermissions?(): string;
+  openPermission?(key: string): void;
   printImage(base64Png: string): boolean | string;
   getPrinterStatus?(): string;
   getAppVersion?(): string;
@@ -1049,6 +1052,7 @@ function settingsView(): string {
       <div class="pos-mrow"><span class="pos-mname">الحالة<small>${connLine()}</small></span>
         <button class="pos-btn is-sm" data-act="refresh">تحديث هسه</button></div>
     </div>
+    ${permsSection()}
     <div class="pos-set">
       <div class="pos-set-title">البرنامج</div>
       <div class="pos-mrow"><span class="pos-mname">تحديث البرنامج<small>${ver ? `النسخة الحالية ${esc(ver)}` : 'أحدث نسخة من الموقع'}</small></span>
@@ -1056,6 +1060,37 @@ function settingsView(): string {
       <div class="pos-mrow"><span class="pos-mname">تسجيل الخروج<small>من هذا الجهاز</small></span>
         <button class="pos-btn is-sm is-danger-o" data-act="logout">خروج</button></div>
     </div>`;
+}
+
+const PERM_LABELS: Array<[string, string, string]> = [
+  ['notifications', 'الإشعارات', 'حتى يوصلك إشعار الطلب الجديد'],
+  ['battery', 'العمل بدون تقييد البطارية', 'حتى ما يسكّر الأندرويد البرنامج'],
+  ['overlay', 'الظهور فوق التطبيقات', 'حتى ينفتح البرنامج وحده ويطبع'],
+  ['fullscreen', 'الإشعار بملء الشاشة', 'حتى يشغّل الشاشة المطفية'],
+];
+
+function permsSection(): string {
+  let perms: Record<string, boolean> | null = null;
+  try {
+    const raw = bridge()?.getPermissions?.();
+    perms = raw ? JSON.parse(raw) : null;
+  } catch {
+    perms = null;
+  }
+  if (!perms) {
+    return bridge()
+      ? `<div class="pos-set"><div class="pos-set-title">صلاحيات الجهاز</div>
+      <div class="pos-mrow"><span class="pos-mname">حدّث البرنامج<small>حتى تشوف الصلاحيات هنا نزّل آخر نسخة من «تنزيل»</small></span></div></div>`
+      : '';
+  }
+  const rows = PERM_LABELS.filter(([k]) => k in perms!)
+    .map(([k, name, why]) => {
+      const ok = Boolean(perms![k]);
+      return `<div class="pos-mrow"><span class="pos-mname">${ok ? '✔️' : '❌'} ${name}<small>${why}</small></span>
+        ${ok ? '<span class="pos-perm-ok">مفعّلة</span>' : `<button class="pos-btn is-sm" data-act="perm" data-k="${k}">تفعيل</button>`}</div>`;
+    })
+    .join('');
+  return `<div class="pos-set"><div class="pos-set-title">صلاحيات الجهاز</div>${rows}</div>`;
 }
 
 function alertView(): string {
@@ -1370,6 +1405,13 @@ document.addEventListener('click', (ev) => {
       void checkVersion();
       toast('جاري التحديث…');
       break;
+    case 'perm':
+      try {
+        bridge()?.openPermission?.(String((el as HTMLElement).dataset.k || ''));
+      } catch {
+        // ignore
+      }
+      break;
     case 'logout':
       if (window.confirm('تسجيل الخروج من هذا الجهاز؟')) {
         void req('/api/auth/logout', { method: 'POST', headers: { 'x-csrf-token': csrf() } })
@@ -1454,7 +1496,10 @@ async function start() {
   // New app versions are picked up within a minute, and right away when the device wakes / app reopens.
   window.setInterval(() => void checkForUpdate(), 60_000);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') void checkForUpdate();
+    if (document.visibilityState === 'visible') {
+      void checkForUpdate();
+      if (state.tab === 'settings') render();
+    }
   });
   const wake = () => {
     if (document.visibilityState === 'visible') {
