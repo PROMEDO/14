@@ -80,6 +80,16 @@ public class MainActivity extends Activity {
         w.setOverScrollMode(View.OVER_SCROLL_NEVER);
         w.addJavascriptInterface(new Bridge(), "MenuPlusPOS");
         w.setWebChromeClient(new WebChromeClient());
+        // New app version installed → drop the old cached page files so the latest screen loads.
+        try {
+            int ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+            android.content.SharedPreferences sp = getSharedPreferences("mp_pos", MODE_PRIVATE);
+            if (sp.getInt("cache_ver", 0) != ver) {
+                w.clearCache(true);
+                sp.edit().putInt("cache_ver", ver).apply();
+            }
+        } catch (Throwable ignored) {
+        }
         // Files (the app update .apk) can't be downloaded inside the WebView: hand them to the browser.
         w.setDownloadListener((url, ua, cd, mime, len) -> openInBrowser(Uri.parse(url)));
         w.setWebViewClient(new WebViewClient() {
