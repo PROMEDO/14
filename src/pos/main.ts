@@ -952,6 +952,23 @@ function switchBtn(on: boolean, act: string, id: string, disabled = false): stri
   return `<button class="pos-switch" role="switch" aria-checked="${on}" data-act="${act}" data-id="${esc(id)}" ${disabled ? 'disabled' : ''}><span></span></button>`;
 }
 
+function reportTimeOptions(): string {
+  const cur = pref.get('report_time', '');
+  const label = (hm: string) => {
+    const [h, m] = hm.split(':').map(Number);
+    const h12 = h % 12 || 12;
+    const part = h < 5 ? 'بالليل' : h < 12 ? 'الصبح' : h < 16 ? 'الظهر' : h < 19 ? 'العصر' : 'بالليل';
+    return `${h12}:${String(m).padStart(2, '0')} ${part}`;
+  };
+  let o = `<option value=""${cur ? '' : ' selected'}>تلقائي — بعد السد بـ10 دقايق</option>`;
+  for (let t = 0; t < 1440; t += 15) {
+    const hm = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+    o += `<option value="${hm}"${hm === cur ? ' selected' : ''}>${label(hm)}</option>`;
+  }
+  if (cur && !/:(00|15|30|45)$/.test(cur)) o += `<option value="${esc(cur)}" selected>${label(cur)}</option>`;
+  return o;
+}
+
 function switchRow(label: string, sub: string, on: boolean, act: string, id = '', disabled = false): string {
   return `<div class="pos-mrow"><span class="pos-mname">${label}<small>${sub}</small></span>${switchBtn(on, act, id, disabled)}</div>`;
 }
@@ -1057,9 +1074,8 @@ function settingsView(): string {
       ${switchRow('طباعة التقرير تلقائياً', 'عدد الطلبات، المبيعات، وأكثر 5 أصناف', pref.get('daily_report', '1') === '1', 'dailyreport')}
       <div class="pos-mrow"><span class="pos-mname">اطبع تقرير اليوم<small>من بداية الدوام لحد هسه</small></span>
         <button class="pos-btn is-sm" data-act="printreport">اطبع</button></div>
-      <div class="pos-mrow pos-time-row"><span class="pos-mname">وقت الطباعة<small>${pref.get('report_time', '') ? `كل يوم الساعة ${esc(pref.get('report_time', ''))}` : 'تلقائي بعد السد'}</small></span>
-        <span class="pos-time-pick"><input type="time" id="pos-report-time" value="${esc(pref.get('report_time', ''))}">
-        <button class="pos-btn is-sm" data-act="reporttime">حفظ</button>${pref.get('report_time', '') ? '<button class="pos-btn is-sm" data-act="reporttime-clear">تلقائي</button>' : ''}</span></div>
+      <div class="pos-mrow pos-time-row"><span class="pos-mname">وقت الطباعة<small>${pref.get('report_time', '') ? `ينطبع كل يوم الساعة ${esc(pref.get('report_time', ''))}` : 'تلقائي بعد السد'}</small></span>
+        <select class="pos-time-select" id="pos-report-time" data-change="reporttime">${reportTimeOptions()}</select></span></div>
     </div>
     <div class="pos-set">
       <div class="pos-set-title">الاتصال</div>
@@ -1743,3 +1759,12 @@ function maybePrintSubscriptionReminder(): void {
     raiseNotice('تنبيه الاشتراك', left <= 1 ? 'اشتراكك ينتهي باچر' : `اشتراكك ينتهي بعد ${left} أيام`, `تاريخ الانتهاء ${end} — جدّد حتى ما يتوقف المنيو والطلبات`);
   }
 }
+
+
+document.addEventListener('change', (e) => {
+  const el = e.target as HTMLSelectElement | null;
+  if (!el || el.id !== 'pos-report-time') return;
+  pref.set('report_time', el.value);
+  toast(el.value ? `التقرير ينطبع كل يوم ${el.options[el.selectedIndex].text}` : 'التقرير ينطبع تلقائياً بعد السد بـ10 دقايق');
+  render();
+});

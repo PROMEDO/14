@@ -305,3 +305,5 @@ a { color: var(--brand); }
 .pos-time-row { flex-wrap: wrap; gap: 8px; }
 .pos-time-pick { margin-inline-start: auto; }
 .pos-time-pick input { width: 120px; background: transparent; color: inherit; border-color: rgba(148,163,184,.45); direction: ltr; text-align: center; }
+.pos-time-select { margin-inline-start: auto; min-width: 190px; height: 40px; border-radius: 10px; border: 1px solid rgba(148,163,184,.45); background: rgba(15,23,42,.35); color: inherit; padding: 0 10px; font: inherit; font-size: 15px; font-weight: 700; }
+.pos-time-select option { color: #0f172a; background: #fff; }
