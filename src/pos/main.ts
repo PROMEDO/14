@@ -952,18 +952,21 @@ function switchBtn(on: boolean, act: string, id: string, disabled = false): stri
   return `<button class="pos-switch" role="switch" aria-checked="${on}" data-act="${act}" data-id="${esc(id)}" ${disabled ? 'disabled' : ''}><span></span></button>`;
 }
 
+let rtDraft: { h: number; m: number; pm: boolean } | null = null;
 function reportTimeInputs(): string {
+  if (!rtDraft) {
+    const cur = pref.get('report_time', '');
+    const [h, m] = cur ? cur.split(':').map(Number) : [23, 0];
+    rtDraft = { h: h % 12 || 12, m, pm: h >= 12 };
+  }
+  const d = rtDraft;
   const cur = pref.get('report_time', '');
-  const [h, m] = cur ? cur.split(':').map(Number) : [NaN, NaN];
-  const pm = cur ? h >= 12 : true;
-  const h12 = cur ? h % 12 || 12 : '';
-  const mm = cur ? String(m).padStart(2, '0') : '';
   return `<span class="pos-hm">
-    <input id="pos-rt-h" type="number" inputmode="numeric" min="1" max="12" placeholder="ساعة" value="${h12}">
-    <b>:</b>
-    <input id="pos-rt-m" type="number" inputmode="numeric" min="0" max="59" placeholder="دقيقة" value="${mm}">
-    <button class="pos-ampm${pm ? '' : ' is-on'}" data-act="rt-am">صباحاً</button>
-    <button class="pos-ampm${pm ? ' is-on' : ''}" data-act="rt-pm">مساءً</button>
+    <span class="pos-step"><button data-act="rt-h+">▲</button><b>${d.h}</b><button data-act="rt-h-">▼</button></span>
+    <b class="pos-colon">:</b>
+    <span class="pos-step"><button data-act="rt-m+">▲</button><b>${String(d.m).padStart(2, '0')}</b><button data-act="rt-m-">▼</button></span>
+    <button class="pos-ampm${d.pm ? '' : ' is-on'}" data-act="rt-am">صباحاً</button>
+    <button class="pos-ampm${d.pm ? ' is-on' : ''}" data-act="rt-pm">مساءً</button>
     <button class="pos-btn is-sm" data-act="rt-save">حفظ</button>
     ${cur ? '<button class="pos-btn is-sm" data-act="reporttime-clear">تلقائي</button>' : ''}
   </span>`;
@@ -1479,25 +1482,32 @@ document.addEventListener('click', (ev) => {
       toast(v ? `التقرير ينطبع الساعة ${v}` : 'التقرير ينطبع تلقائياً بعد السد');
       break;
     }
+    case 'rt-h+':
+    case 'rt-h-':
+    case 'rt-m+':
+    case 'rt-m-':
     case 'rt-am':
-    case 'rt-pm':
-      document.querySelectorAll('.pos-ampm').forEach((b) => b.classList.toggle('is-on', (b as HTMLElement).dataset.act === act));
-      return;
+    case 'rt-pm': {
+      const d = rtDraft || { h: 11, m: 0, pm: true };
+      if (act === 'rt-h+') d.h = (d.h % 12) + 1;
+      if (act === 'rt-h-') d.h = ((d.h + 10) % 12) + 1;
+      if (act === 'rt-m+') d.m = (d.m + 5) % 60;
+      if (act === 'rt-m-') d.m = (d.m + 55) % 60;
+      if (act === 'rt-am') d.pm = false;
+      if (act === 'rt-pm') d.pm = true;
+      rtDraft = d;
+      break;
+    }
     case 'rt-save': {
-      const h = Number((document.getElementById('pos-rt-h') as HTMLInputElement).value);
-      const m = Number((document.getElementById('pos-rt-m') as HTMLInputElement).value || 0);
-      if (!(h >= 1 && h <= 12) || !(m >= 0 && m <= 59)) {
-        toast('اكتب الساعة من 1 إلى 12 والدقيقة من 0 إلى 59');
-        return;
-      }
-      const pm = document.querySelector('.pos-ampm.is-on')?.getAttribute('data-act') === 'rt-pm';
-      const h24 = (h % 12) + (pm ? 12 : 0);
-      pref.set('report_time', `${String(h24).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
-      toast(`التقرير ينطبع كل يوم الساعة ${h}:${String(m).padStart(2, '0')} ${pm ? 'مساءً' : 'صباحاً'}`);
+      const d = rtDraft!;
+      const h24 = (d.h % 12) + (d.pm ? 12 : 0);
+      pref.set('report_time', `${String(h24).padStart(2, '0')}:${String(d.m).padStart(2, '0')}`);
+      toast(`التقرير ينطبع كل يوم الساعة ${fmt12(pref.get('report_time', ''))}`);
       break;
     }
     case 'reporttime-clear':
       pref.set('report_time', '');
+      rtDraft = null;
       toast('التقرير ينطبع تلقائياً بعد السد');
       break;
     case 'dailyreport':

@@ -312,3 +312,7 @@ a { color: var(--brand); }
 .pos-hm b { font-size: 20px; }
 .pos-ampm { height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid rgba(148,163,184,.45); background: transparent; color: inherit; font: inherit; font-weight: 700; }
 .pos-ampm.is-on { background: #14b8a6; border-color: #14b8a6; color: #04241f; }
+.pos-step { display: inline-flex; flex-direction: column; align-items: center; border: 1px solid rgba(148,163,184,.45); border-radius: 10px; overflow: hidden; min-width: 56px; }
+.pos-step button { width: 100%; height: 30px; background: rgba(148,163,184,.15); border: 0; color: inherit; font-size: 14px; }
+.pos-step b { font-size: 22px; font-weight: 800; padding: 2px 0; }
+.pos-colon { font-size: 22px; }
