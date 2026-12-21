@@ -300,3 +300,5 @@ a { color: var(--brand); }
 .pos-mini-side .pos-btn { min-height: 38px; padding: 4px 10px; font-size: 16px; }
 .pos-list { gap: 8px; }
 .pos-perm-ok { font-size: 12px; font-weight: 800; color: #16a34a; white-space: nowrap; }
+.pos-time-pick { display: inline-flex; align-items: center; gap: 6px; }
+.pos-time-pick input { height: 34px; border-radius: 8px; border: 1px solid #cbd5e1; padding: 0 6px; font-size: 14px; }

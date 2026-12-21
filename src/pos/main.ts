@@ -162,6 +162,8 @@ const state = {
   storeSlug: '',
   sound: pref.get('sound', 'on') !== 'off',
   alerts: [] as Order[],
+  /** Report / reminder printed: stays and rings until «موافق». */
+  notice: null as null | { tag: string; title: string; body: string },
   branchSheet: false,
   pause: null as PauseDraft | null,
   busy: new Set<string>(),
@@ -1055,6 +1057,9 @@ function settingsView(): string {
       ${switchRow('طباعة التقرير تلقائياً', 'بعد السد بساعة: عدد الطلبات، المبيعات، وأكثر 5 أصناف', pref.get('daily_report', '1') === '1', 'dailyreport')}
       <div class="pos-mrow"><span class="pos-mname">اطبع تقرير اليوم<small>من بداية الدوام لحد هسه</small></span>
         <button class="pos-btn is-sm" data-act="printreport">اطبع</button></div>
+      <div class="pos-mrow"><span class="pos-mname">وقت الطباعة<small>${pref.get('report_time', '') ? `كل يوم الساعة ${esc(pref.get('report_time', ''))}` : 'بعد السد بساعة — أو اختر وقت'}</small></span>
+        <span class="pos-time-pick"><input type="time" id="pos-report-time" value="${esc(pref.get('report_time', ''))}">
+        <button class="pos-btn is-sm" data-act="reporttime">حفظ</button></span></div>
     </div>
     <div class="pos-set">
       <div class="pos-set-title">الاتصال</div>
@@ -1100,6 +1105,35 @@ function permsSection(): string {
     })
     .join('');
   return `<div class="pos-set"><div class="pos-set-title">صلاحيات الجهاز</div>${rows}</div>`;
+}
+
+function noticeView(): string {
+  const n = state.notice;
+  if (!n) return '';
+  return `<div class="pos-modal is-alert"><div class="pos-modal-box">
+    <div class="pos-alert-tag">${esc(n.tag)}</div>
+    <div class="pos-alert-type">${esc(n.title)}</div>
+    <p>${esc(n.body)}</p>
+    <div class="pos-modal-actions"><button class="pos-btn is-main" data-act="notice-ok">موافق</button></div>
+  </div></div>`;
+}
+
+let noticeTimer = 0;
+/** Show a notice that rings every 2 s (and notifies the system when the app is in the background) until «موافق». */
+function raiseNotice(tag: string, title: string, body: string) {
+  state.notice = { tag, title, body };
+  render();
+  tone();
+  try {
+    bridge()?.notifyOrder?.(title, body);
+  } catch {
+    // ignore
+  }
+  window.clearInterval(noticeTimer);
+  noticeTimer = window.setInterval(() => {
+    if (!state.notice) window.clearInterval(noticeTimer);
+    else tone();
+  }, 2000);
 }
 
 function alertView(): string {
@@ -1223,7 +1257,7 @@ function render() {
         `<button class="${state.tab === t ? 'is-on' : ''}" data-act="tab" data-id="${t}">${l}${t === 'home' && waiting ? `<i>${waiting}</i>` : ''}</button>`
     )
     .join('')}</nav>`;
-  const overlay = alertView() || pauseView() || branchSheetView();
+  const overlay = alertView() || noticeView() || pauseView() || branchSheetView();
   const sig = `${head}${main}${nav}${overlay}`;
   if (sig === state.lastSig) return;
   state.lastSig = sig;
@@ -1402,6 +1436,16 @@ document.addEventListener('click', (ev) => {
       pref.set('sound', state.sound ? 'on' : 'off');
       if (state.sound) tone();
       break;
+    case 'notice-ok':
+      state.notice = null;
+      window.clearInterval(noticeTimer);
+      break;
+    case 'reporttime': {
+      const v = (document.getElementById('pos-report-time') as HTMLInputElement | null)?.value || '';
+      pref.set('report_time', v);
+      toast(v ? `التقرير ينطبع الساعة ${v}` : 'التقرير ينطبع بعد السد بساعة');
+      break;
+    }
     case 'dailyreport':
       pref.set('daily_report', pref.get('daily_report', '1') === '1' ? '0' : '1');
       break;
@@ -1619,6 +1663,13 @@ async function printDailyReport(dayStart: number, force = false): Promise<boolea
   });
   const ok = printPng(png);
   if (!ok && force) toast('تعذرت الطباعة — تأكد من الطابعة والورق');
+  if (ok && !force) {
+    raiseNotice(
+      'تقرير نهاية الدوام',
+      'انطبع تقرير اليوم',
+      `${valid.length} طلب · ${num(valid.reduce((sum, o) => sum + (Number((o as any).tot ?? (o as any).total ?? 0) || 0), 0))} ${cur()}`
+    );
+  }
   return ok;
 }
 
@@ -1629,6 +1680,26 @@ async function maybePrintDailyReport(): Promise<void> {
   const now = Date.now();
   const today = new Date();
   today.setHours(0, 0, 0, 0);
+  const custom = hmMin(pref.get('report_time', '') || undefined);
+  if (custom !== null) {
+    // Fixed time every day; the report covers the business day that was running just before it.
+    const due = today.getTime() + custom * 60_000;
+    const cutMin = businessCutoffMinutes(r);
+    const dayDate = businessDate(due - 60_000, cutMin);
+    dayDate.setHours(0, 0, 0, 0);
+    const key = `${state.rid}:${dayDate.toDateString()}`;
+    if (now >= due && now < due + 5 * 60 * 60_000 && pref.get('daily_report_done', '') !== key) {
+      reportBusy = true;
+      try {
+        if (await printDailyReport(dayDate.getTime())) pref.set('daily_report_done', key);
+      } catch {
+        // try again next minute
+      } finally {
+        reportBusy = false;
+      }
+    }
+    return;
+  }
   for (const delta of [-1, 0]) {
     const dayStart = today.getTime() + delta * DAY_MS;
     const close = closingAt(r, dayStart);
@@ -1663,5 +1734,8 @@ function maybePrintSubscriptionReminder(): void {
   if (left === null || ![7, 3, 1].includes(left)) return;
   const key = `sub_warn_${main.id}_${end}_${left}`;
   if (pref.get(key, '') === '1') return;
-  if (printPng(subscriptionReminderPng(main, end, left))) pref.set(key, '1');
+  if (printPng(subscriptionReminderPng(main, end, left))) {
+    pref.set(key, '1');
+    raiseNotice('تنبيه الاشتراك', left <= 1 ? 'اشتراكك ينتهي باچر' : `اشتراكك ينتهي بعد ${left} أيام`, `تاريخ الانتهاء ${end} — جدّد حتى ما يتوقف المنيو والطلبات`);
+  }
 }
