@@ -1516,15 +1516,7 @@ document.addEventListener('click', (ev) => {
     case 'printreport': {
       // Always the last finished shift: before today's closing time that is yesterday's.
       const r = currentRest();
-      const now = Date.now();
-      const d = businessDate(now, businessCutoffMinutes(r));
-      d.setHours(0, 0, 0, 0);
-      let day = d.getTime();
-      for (let i = 0; i < 7; i++) {
-        const close = closingAt(r, day);
-        if (close !== null && close <= now) break;
-        day -= DAY_MS;
-      }
+      const day = lastFinishedDay(r, Date.now());
       toast('جاري تجهيز التقرير…');
       void printDailyReport(day, true).then((ok) => ok && toast('انطبع التقرير'));
       break;
@@ -1756,9 +1748,10 @@ async function maybePrintDailyReport(): Promise<void> {
     // Fixed time every day; the report covers the business day that was running just before it.
     const due = today.getTime() + custom * 60_000;
     const cutMin = businessCutoffMinutes(r);
-    const dayDate = businessDate(due - 60_000, cutMin);
-    dayDate.setHours(0, 0, 0, 0);
-    const key = `${state.rid}:${dayDate.toDateString()}`;
+    void cutMin;
+    const dayDate = new Date(lastFinishedDay(r, due));
+    // The chosen time is part of the key: changing the time lets it print again at the new time.
+    const key = `${state.rid}:${dayDate.toDateString()}:${pref.get('report_time', '')}`;
     if (now >= due && now < due + 5 * 60 * 60_000 && pref.get('daily_report_done', '') !== key) {
       reportBusy = true;
       try {
@@ -1823,4 +1816,17 @@ document.addEventListener('change', (e) => {
 function fmt12(hm: string): string {
   const [h, m] = hm.split(':').map(Number);
   return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'مساءً' : 'صباحاً'}`;
+}
+
+/** Start (local midnight) of the last business day whose closing time has passed by `at`. */
+function lastFinishedDay(r: Restaurant, at: number): number {
+  const d = businessDate(at, businessCutoffMinutes(r));
+  d.setHours(0, 0, 0, 0);
+  let day = d.getTime();
+  for (let i = 0; i < 7; i++) {
+    const close = closingAt(r, day);
+    if (close !== null && close <= at) break;
+    day -= DAY_MS;
+  }
+  return day;
 }
