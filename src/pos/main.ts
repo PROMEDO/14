@@ -828,7 +828,7 @@ function homeCard(o: Order): string {
     <div class="pos-mini-main">
       <div class="pos-mini-top"><span class="pos-mini-num">${esc(orderNumber(o))}</span><span class="pos-type is-${kind}">${esc(
         orderTypeLabel(o, isStoreRest(currentRest()))
-      )}</span><span class="pos-mini-ago">${esc(ago(ts(o)))}</span></div>
+      )}</span><span class="pos-mini-ago" data-ago="${ts(o)}">${esc(ago(ts(o)))}</span></div>
       <div class="pos-mini-who">${esc(customerName(o) || 'زبون')}${kind === 'delivery' && area ? ` — ${esc(area)}` : ''}</div>
     </div>
     <div class="pos-mini-side">
@@ -869,7 +869,7 @@ function orderCard(o: Order, big = false): string {
       <span class="pos-type is-${kind}">${esc(orderTypeLabel(o, isStoreRest(currentRest())))}</span>
       <span class="pos-status st-${st}">${STATUS_TEXT[st]}</span>
     </div>
-    <div class="pos-when" data-act="expand" data-id="${esc(o.id)}"><span>${esc(orderDate(o))} · ${esc(orderClock(o))}</span><b>${esc(ago(ts(o)))}</b></div>
+    <div class="pos-when" data-act="expand" data-id="${esc(o.id)}"><span>${esc(orderDate(o))} · ${esc(orderClock(o))}</span><b data-ago="${ts(o)}">${esc(ago(ts(o)))}</b></div>
     <div class="pos-card-body" data-act="expand" data-id="${esc(o.id)}">
       <div class="pos-line"><b>${esc(customerName(o) || 'زبون')}</b>${kind === 'delivery' && area ? ` — ${esc(area)}` : ''}</div>
       ${open ? '' : `<div class="pos-sum">${items.slice(0, 4).map((it) => `${esc(it.q)}× ${esc(it.n)}`).join('، ')}${items.length > 4 ? ' …' : ''}</div>`}
@@ -888,7 +888,7 @@ function connLine(): string {
   if (!state.lastOk) return '<span class="pos-conn is-bad">جاري الاتصال…</span>';
   const secs = Math.max(0, Math.round((Date.now() - state.lastOk) / 1000));
   return connOk()
-    ? `<span class="pos-conn is-ok">متصل · آخر فحص قبل ${secs} ث</span>`
+    ? `<span class="pos-conn is-ok">متصل · آخر فحص قبل <span data-secs="${state.lastOk}">${secs}</span> ث</span>`
     : `<span class="pos-conn is-bad">غير متصل · ${esc(state.lastError || 'تأكد من الإنترنت')} — يعيد المحاولة</span>`;
 }
 
@@ -1094,7 +1094,7 @@ function settingsView(): string {
       ${switchRow('طباعة التقرير تلقائياً', 'عدد الطلبات، المبيعات، وأكثر 5 أصناف', pref.get('daily_report', '1') === '1', 'dailyreport')}
       <div class="pos-mrow"><span class="pos-mname">اطبع آخر تقرير<small>آخر دوام خلص — تكدر تطبعه أكثر من مرة</small></span>
         <button class="pos-btn is-sm" data-act="printreport">اطبع</button></div>
-      <div class="pos-mrow"><span class="pos-mname">التقرير الأسبوعي والشهري<small>ينطبعن وحدهن: الأسبوعي بعد دوام الجمعة، والشهري بعد آخر يوم بالشهر</small></span>
+      <div class="pos-mrow pos-time-row"><span class="pos-mname">التقرير الأسبوعي والشهري<small>ينطبعن وحدهن: الأسبوعي بعد دوام الجمعة، والشهري بعد آخر يوم بالشهر</small></span>
         <span class="pos-hm"><button class="pos-btn is-sm" data-act="printweek">آخر أسبوع</button><button class="pos-btn is-sm" data-act="printmonth">هذا الشهر</button></span></div>
       <div class="pos-mrow pos-time-row"><span class="pos-mname">وقت الطباعة<small>${pref.get('report_time', '') ? `ينطبع كل يوم الساعة ${esc(fmt12(pref.get('report_time', '')))}` : 'تلقائي بعد السد'}</small></span>
         ${reportTimeInputs()}</span></div>
@@ -1108,7 +1108,7 @@ function settingsView(): string {
     <div class="pos-set">
       <div class="pos-set-title">البرنامج</div>
       <div class="pos-mrow"><span class="pos-mname">تحديث البرنامج<small>${ver ? `النسخة الحالية ${esc(ver)}` : 'أحدث نسخة من الموقع'}</small></span>
-        <a class="pos-btn is-sm" href="/pos/menuplus-pos.apk?v=${Date.now()}">تنزيل</a></div>
+        <a class="pos-btn is-sm" href="/pos/menuplus-pos.apk?v=${Math.floor(Date.now() / 3_600_000)}">تنزيل</a></div>
       <div class="pos-mrow"><span class="pos-mname">تسجيل الخروج<small>من هذا الجهاز</small></span>
         <button class="pos-btn is-sm is-danger-o" data-act="logout">خروج</button></div>
     </div>`;
@@ -1296,7 +1296,8 @@ function render() {
     )
     .join('')}</nav>`;
   const overlay = alertView() || noticeView() || pauseView() || branchSheetView();
-  const sig = `${head}${main}${nav}${overlay}`;
+  // Live counters («قبل X») are left out of the signature: they are updated in place, without rebuilding the screen.
+  const sig = `${head}${main}${nav}${overlay}`.replace(/data-(ago|secs)="\d+">[^<]*/g, "data-$1>");
   if (sig === state.lastSig) return;
   state.lastSig = sig;
   const scrollY = window.scrollY;
@@ -1614,13 +1615,13 @@ async function start() {
   await fetchOrders();
   void checkVersion();
   // 2s: memory-only «anything new?» check → fetch only when something changed.
-  window.setInterval(() => void checkVersion(), 2000);
+  window.setInterval(() => void checkVersion(), 3000);
   // 10s: direct order check from the database (works even if the server runs several copies).
   window.setInterval(() => void fetchOrders(), 10_000);
   // refresh «قبل X» and the connection line
   window.setInterval(() => {
-    state.lastSig = '';
     render();
+    tickCounters();
   }, 5000);
   // New version on the site → reload by itself (only when no popup is open), so the device never stays on old code.
   const myScript = (document.querySelector('script[type="module"][src*="/assets/"]') as HTMLScriptElement | null)?.src || '';
@@ -1870,4 +1871,16 @@ async function printPeriodReports(dayStart: number): Promise<void> {
     await new Promise((res) => setTimeout(res, 4000));
     await printDailyReport(from.getTime(), false, days, 'التقرير الشهري');
   }
+}
+
+/** Update «قبل X» texts in place — no full re-render, so weak devices stay smooth and typing/scroll are not disturbed. */
+function tickCounters(): void {
+  document.querySelectorAll<HTMLElement>('[data-ago]').forEach((el) => {
+    const t = ago(Number(el.dataset.ago));
+    if (el.textContent !== t) el.textContent = t;
+  });
+  document.querySelectorAll<HTMLElement>('[data-secs]').forEach((el) => {
+    const t = String(Math.max(0, Math.round((Date.now() - Number(el.dataset.secs)) / 1000)));
+    if (el.textContent !== t) el.textContent = t;
+  });
 }
