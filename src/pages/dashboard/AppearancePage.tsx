@@ -422,6 +422,8 @@ export const AppearancePage: React.FC = () => {
     restName,
     allCategories,
     allItems,
+    uniformImages,
+    toggleUniformImages,
   } = useDashboard();
 
   const isStore = terms.isStore || restProjectType === 'store';
@@ -627,6 +629,13 @@ export const AppearancePage: React.FC = () => {
           <h2 className="mp-appearance-section-title">
             مظهر المنيو
           </h2>
+          <label className="mp-uniform-img-row">
+            <input type="checkbox" checked={uniformImages} onChange={toggleUniformImages} />
+            <span>
+              <b>توحيد شكل صور الأكلات</b>
+              <small>كل الصور تنقص بنفس الطريقة وتملأ مكانها، حتى تبين القائمة مرتبة</small>
+            </span>
+          </label>
           <div className="mp-appearance-mode-tabs" role="group" aria-label="وضع المظهر">
             <button
               type="button"

@@ -30,6 +30,7 @@ export type AdminTabId =
   | 'database'
   | 'dev'
   | 'identity'
+  | 'themes'
   | 'account';
 
 export type InfoPageId = 'about' | 'contact' | 'terms' | 'privacy';
@@ -101,6 +102,7 @@ const ADMIN_TABS: AdminTabId[] = [
   'database',
   'dev',
   'identity',
+  'themes',
   'account',
 ];
 
@@ -235,6 +237,7 @@ const ADMIN_TAB_TO_HOST_SEGMENT: Record<AdminTabId, string> = {
   database: 'database',
   dev: 'dev',
   identity: 'identity',
+  themes: 'themes',
   account: 'account',
 };
 

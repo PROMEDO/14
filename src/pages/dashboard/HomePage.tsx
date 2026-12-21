@@ -4,6 +4,7 @@
  */
 
 
+import { businessCutoffMinutes, businessDate } from '../../utils/businessDay';
 import React, { useEffect, useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import {
@@ -283,9 +284,10 @@ export const HomePage: React.FC = () => {
   const activeBranchDisplayName = (rest.n || '').trim() || 'Menu Plus';
 
   const homeAnalytics = useMemo(() => {
-    const now = new Date();
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
-    const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
+    const cutMs = businessCutoffMinutes(rest as any) * 60_000;
+    const now = businessDate(Date.now(), cutMs / 60_000);
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime() + cutMs;
+    const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime() + cutMs;
     const daysCount = statsRange === 'today' ? 1 : statsRange === '7d' ? 7 : 30;
     const periodStart = todayStart - (daysCount - 1) * 86_400_000;
     const prevStart = periodStart - daysCount * 86_400_000;
@@ -446,7 +448,7 @@ export const HomePage: React.FC = () => {
       maxSlotVal,
       topItems,
     };
-  }, [allOrders, allItems, statsRange, chartMetric]);
+  }, [allOrders, allItems, statsRange, chartMetric, rest]);
 
   const highlightedSlot = useMemo(() => {
     const slots = homeAnalytics.slots;

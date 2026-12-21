@@ -5106,6 +5106,11 @@ function useDashboardController({
     setAcceptClosedOrders,
     toggleAcceptClosedOrders,
     hideUnlistedArea: Boolean(rest?.hideUnlistedArea),
+    uniformImages: Boolean(rest?.uniformImages),
+    toggleUniformImages: () => {
+      const payload: Restaurant = { ...buildSettingsPayloadFromState(), uniformImages: !rest?.uniformImages };
+      void putItemAndSync<Restaurant>(`restaurants/${rid}`, payload).then(() => onRefresh());
+    },
     toggleHideUnlistedArea: () => {
       const payload: Restaurant = { ...buildSettingsPayloadFromState(), hideUnlistedArea: !rest?.hideUnlistedArea };
       void putItemAndSync<Restaurant>(`restaurants/${rid}`, payload).then(() => onRefresh());

@@ -600,6 +600,8 @@ export interface Restaurant {
   deliveryZones?: DeliveryZone[];
   /** Hide «منطقتي غير موجودة – يحددها الكاشير لاحقاً» in the customer area list. */
   hideUnlistedArea?: boolean;
+  /** Show every item photo with the same square crop and background. */
+  uniformImages?: boolean;
   freeDeliveryMin?: number;
   offerPopup?: {
     enabled?: boolean;

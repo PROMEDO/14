@@ -523,7 +523,7 @@ app.use((req, res, next) => {
     "object-src 'none'",
     `script-src ${scriptSrc} https://accounts.google.com/gsi/client`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com/gsi/style",
-    "frame-src 'self' https://accounts.google.com/gsi/",
+    `frame-src 'self' https://accounts.google.com/gsi/ https://${BASE_DOMAIN} https://*.${BASE_DOMAIN}`,
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob: https: http:",
     "connect-src 'self' https: wss: ws:",

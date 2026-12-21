@@ -568,7 +568,7 @@ const MemoTotersItemRow = React.memo<MemoCustomerItemProps>(
       {/* End (Left in RTL): Square Rounded Thumb + Floating Circular + */}
       <div className={`pm-toters-row-thumb ${showUnavailableBadge || unavailable ? 'is-unavailable' : ''}`}>
         {it.img ? (
-          <img src={it.img} alt={it.n} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => applyItemPlaceholderOnError(e, isLightMenu)} />
+          <img data-item-img src={it.img} alt={it.n} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => applyItemPlaceholderOnError(e, isLightMenu)} />
         ) : (
           <img
             src={getNoImagePlaceholderUrl(isLightMenu)}
@@ -621,7 +621,7 @@ const MemoListItemRow = React.memo<MemoCustomerItemProps>(
       {/* Horizontal rectangular food image with Toters bottom-left + */}
       <div className={`pm-product-thumb ${showUnavailableBadge || unavailable ? 'is-unavailable' : ''}`}>
         {it.img ? (
-          <img src={it.img} alt={it.n} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => applyItemPlaceholderOnError(e, isLightMenu)} />
+          <img data-item-img src={it.img} alt={it.n} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => applyItemPlaceholderOnError(e, isLightMenu)} />
         ) : (
           <img
             src={getNoImagePlaceholderUrl(isLightMenu)}
@@ -733,6 +733,7 @@ const MemoGridItemCard = React.memo<MemoCustomerItemProps>(
         <div className={`pm-menu-card-media ${showUnavailableBadge || unavailable ? 'is-unavailable' : ''}`}>
           {it.img ? (
             <img
+              data-item-img
               src={it.img}
               alt={it.n}
               loading="lazy"
@@ -920,7 +921,15 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
   const resolvedThemePreset = isEstore ? 'estore' : rest?.themePreset;
   const resolvedThemeMode = isEstore ? 'light' : rest?.themeMode;
   const activeTheme = getMenuThemeById(resolvedThemePreset, resolvedThemeMode);
-  const rawCandidateShape = rest?.themeShape;
+  // ?mp_theme=<shape> previews another theme (visual only, used by the admin theme preview page).
+  const previewShape = (() => {
+    try {
+      return new URLSearchParams(window.location.search).get('mp_theme') || '';
+    } catch {
+      return '';
+    }
+  })();
+  const rawCandidateShape = (previewShape || rest?.themeShape) as MenuThemeShape | undefined;
   const candidateShape = (rawCandidateShape as string) === 'theme6' ? 'theme5' : rawCandidateShape;
   const activeShape: MenuThemeShape = isEstore
     ? 'estore'
@@ -3420,6 +3429,11 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
         unlistedArea: isUnlistedDeliveryArea,
         dbError: dbErrorMsg || undefined,
       });
+      try {
+        localStorage.setItem(`menuplus_last_cart_${restaurantId}`, JSON.stringify(cart));
+      } catch {
+        // ignore
+      }
       setCart([]);
       setCheckoutTriedSubmit(false);
       setCheckoutStep('done');
@@ -3558,6 +3572,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
     <div
       className={`pm-page ${isLightMenu ? 'pm-light' : ''} ${isEstore ? 'pm-estore-page' : ''}`}
       data-shape={activeShape}
+      data-uniform-img={rest?.uniformImages ? '1' : undefined}
       data-mode={isLightMenu ? 'light' : 'dark'}
       data-preset={isEstore ? 'estore' : isCustomPreset ? 'custom' : activeTheme.id}
       data-storefront={isEstore ? 'estore' : undefined}
@@ -5703,7 +5718,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                     >
                       <div className={`pm-t3-card-media ${unavailable ? 'is-unavailable' : ''}`}>
                         {it.img ? (
-                          <img src={it.img} alt={it.n} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => applyItemPlaceholderOnError(e, isLightMenu)} />
+                          <img data-item-img src={it.img} alt={it.n} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => applyItemPlaceholderOnError(e, isLightMenu)} />
                         ) : (
                           <img
                             src={getNoImagePlaceholderUrl(isLightMenu)}
@@ -5784,6 +5799,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                       <span className="pm-offer-pin-ribbon">عرض خاص</span>
                       <div className="pm-offer-pin-media">
                         <img
+                          data-item-img
                           src={it.img || getNoImagePlaceholderUrl(isLightMenu)}
                           alt={it.n}
                           loading="lazy"
@@ -5904,7 +5920,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                           >
                             <div className={`pm-t1-card-media ${unavailable ? 'is-unavailable' : ''}`}>
                               {it.img ? (
-                                <img src={it.img} alt={it.n} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => applyItemPlaceholderOnError(e, isLightMenu)} />
+                                <img data-item-img src={it.img} alt={it.n} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => applyItemPlaceholderOnError(e, isLightMenu)} />
                               ) : (
                                 <img
                                   src={getNoImagePlaceholderUrl(isLightMenu)}
@@ -5970,7 +5986,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                             </div>
                             <div className={`pm-t2-row-media ${unavailable ? 'is-unavailable' : ''}`}>
                               {it.img ? (
-                                <img src={it.img} alt={it.n} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => applyItemPlaceholderOnError(e, isLightMenu)} />
+                                <img data-item-img src={it.img} alt={it.n} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => applyItemPlaceholderOnError(e, isLightMenu)} />
                               ) : (
                                 <img
                                   src={getNoImagePlaceholderUrl(isLightMenu)}
@@ -6017,7 +6033,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                           >
                             <div className={`pm-t3-card-media ${unavailable ? 'is-unavailable' : ''}`}>
                               {it.img ? (
-                                <img src={it.img} alt={it.n} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => applyItemPlaceholderOnError(e, isLightMenu)} />
+                                <img data-item-img src={it.img} alt={it.n} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => applyItemPlaceholderOnError(e, isLightMenu)} />
                               ) : (
                                 <img
                                   src={getNoImagePlaceholderUrl(isLightMenu)}
@@ -6083,7 +6099,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                           >
                             <div className={`pm-t4-card-img ${unavailable ? 'is-unavailable' : ''}`}>
                               {it.img ? (
-                                <img src={it.img} alt={it.n} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => applyItemPlaceholderOnError(e, isLightMenu)} />
+                                <img data-item-img src={it.img} alt={it.n} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => applyItemPlaceholderOnError(e, isLightMenu)} />
                               ) : (
                                 <img
                                   src={getNoImagePlaceholderUrl(isLightMenu)}
@@ -6146,7 +6162,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                             >
                               <div className={`pm-t6-large-img ${unavailable ? 'is-unavailable' : ''}`}>
                                 {it.img ? (
-                                  <img src={it.img} alt={it.n} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => applyItemPlaceholderOnError(e, isLightMenu)} />
+                                  <img data-item-img src={it.img} alt={it.n} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => applyItemPlaceholderOnError(e, isLightMenu)} />
                                 ) : (
                                   <img
                                     src={getNoImagePlaceholderUrl(isLightMenu)}
@@ -6242,7 +6258,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                               </div>
                               <div className={`pm-t6-list-img ${unavailable ? 'is-unavailable' : ''}`}>
                                 {it.img ? (
-                                  <img src={it.img} alt={it.n} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => applyItemPlaceholderOnError(e, isLightMenu)} />
+                                  <img data-item-img src={it.img} alt={it.n} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => applyItemPlaceholderOnError(e, isLightMenu)} />
                                 ) : (
                                   <img
                                     src={getNoImagePlaceholderUrl(isLightMenu)}
@@ -6350,6 +6366,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                                   <div className={`pm-mnx-row-thumb ${showUnavailableBadge || unavailable ? 'is-unavailable' : ''}`}>
                                     {it.img ? (
                                       <img
+                                        data-item-img
                                         src={it.img}
                                         alt={it.n}
                                         loading="lazy"
@@ -7829,6 +7846,41 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                 >
                   {isEstore ? 'تصفح المتجر' : 'تصفح المنيو'}
                 </button>
+                {(() => {
+                  let last: CartLine[] = [];
+                  try {
+                    const raw = localStorage.getItem(`menuplus_last_cart_${restaurantId}`);
+                    last = raw ? (JSON.parse(raw) as CartLine[]) : [];
+                  } catch {
+                    last = [];
+                  }
+                  const ids = new Set(allItems.map((it) => String(it.id)));
+                  const usable = Array.isArray(last) ? last.filter((l) => l && ids.has(String(l.itemId))) : [];
+                  if (!usable.length) return null;
+                  return (
+                    <button
+                      type="button"
+                      className="pm-reorder-btn"
+                      onClick={() => {
+                        setCart(
+                          usable.map((l) => {
+                            const it = allItems.find((x) => String(x.id) === String(l.itemId));
+                            const simple = !l.size && !(l.extras || []).length && !(l.choices || []).length;
+                            const cur = Number((it as any)?.p);
+                            return {
+                              ...l,
+                              key: `${l.key}-r${Date.now()}`,
+                              unitPrice: simple && Number.isFinite(cur) && cur > 0 ? cur : l.unitPrice,
+                            };
+                          })
+                        );
+                        showToast('رجّعنا طلبك السابق للسلة');
+                      }}
+                    >
+                      🔁 اطلب نفس طلبك السابق ({usable.reduce((n, l) => n + (Number(l.qty) || 0), 0)})
+                    </button>
+                  );
+                })()}
               </div>
             ) : checkoutStep === 'cart' ? (
               <>
@@ -10320,7 +10372,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                           </div>
                           <div className={`pm-t6-list-img ${searchUnavailable ? 'is-unavailable' : ''}`}>
                             {it.img ? (
-                              <img src={it.img} alt={it.n} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => applyItemPlaceholderOnError(e, isLightMenu)} />
+                              <img data-item-img src={it.img} alt={it.n} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={(e) => applyItemPlaceholderOnError(e, isLightMenu)} />
                             ) : (
                               <img
                                 src={getNoImagePlaceholderUrl(isLightMenu)}
@@ -10433,6 +10485,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                         <div className={`pm-search-thumb ${searchUnavailable ? 'is-unavailable' : ''}`}>
                           {it.img ? (
                             <img
+                              data-item-img
                               src={it.img}
                               alt={it.n}
                               loading="lazy"
@@ -11062,6 +11115,7 @@ const PublicMenuContent: React.FC<PublicMenuContentProps> = ({
                     >
                       <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
                         <img
+                          data-item-img
                           src={it.img || getNoImagePlaceholderUrl(isLightMenu)}
                           alt={it.n}
                           loading="lazy"
