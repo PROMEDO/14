@@ -1054,12 +1054,12 @@ function settingsView(): string {
     </div>
     <div class="pos-set">
       <div class="pos-set-title">تقرير نهاية الدوام</div>
-      ${switchRow('طباعة التقرير تلقائياً', 'بعد السد بساعة: عدد الطلبات، المبيعات، وأكثر 5 أصناف', pref.get('daily_report', '1') === '1', 'dailyreport')}
+      ${switchRow('طباعة التقرير تلقائياً', 'عدد الطلبات، المبيعات، وأكثر 5 أصناف', pref.get('daily_report', '1') === '1', 'dailyreport')}
       <div class="pos-mrow"><span class="pos-mname">اطبع تقرير اليوم<small>من بداية الدوام لحد هسه</small></span>
         <button class="pos-btn is-sm" data-act="printreport">اطبع</button></div>
-      <div class="pos-mrow"><span class="pos-mname">وقت الطباعة<small>${pref.get('report_time', '') ? `كل يوم الساعة ${esc(pref.get('report_time', ''))}` : 'بعد السد بساعة — أو اختر وقت'}</small></span>
+      <div class="pos-mrow pos-time-row"><span class="pos-mname">وقت الطباعة<small>${pref.get('report_time', '') ? `كل يوم الساعة ${esc(pref.get('report_time', ''))}` : 'تلقائي بعد السد'}</small></span>
         <span class="pos-time-pick"><input type="time" id="pos-report-time" value="${esc(pref.get('report_time', ''))}">
-        <button class="pos-btn is-sm" data-act="reporttime">حفظ</button></span></div>
+        <button class="pos-btn is-sm" data-act="reporttime">حفظ</button>${pref.get('report_time', '') ? '<button class="pos-btn is-sm" data-act="reporttime-clear">تلقائي</button>' : ''}</span></div>
     </div>
     <div class="pos-set">
       <div class="pos-set-title">الاتصال</div>
@@ -1443,9 +1443,13 @@ document.addEventListener('click', (ev) => {
     case 'reporttime': {
       const v = (document.getElementById('pos-report-time') as HTMLInputElement | null)?.value || '';
       pref.set('report_time', v);
-      toast(v ? `التقرير ينطبع الساعة ${v}` : 'التقرير ينطبع بعد السد بساعة');
+      toast(v ? `التقرير ينطبع الساعة ${v}` : 'التقرير ينطبع تلقائياً بعد السد');
       break;
     }
+    case 'reporttime-clear':
+      pref.set('report_time', '');
+      toast('التقرير ينطبع تلقائياً بعد السد');
+      break;
     case 'dailyreport':
       pref.set('daily_report', pref.get('daily_report', '1') === '1' ? '0' : '1');
       break;
@@ -1704,7 +1708,7 @@ async function maybePrintDailyReport(): Promise<void> {
     const dayStart = today.getTime() + delta * DAY_MS;
     const close = closingAt(r, dayStart);
     if (close === null) continue;
-    const due = close + 60 * 60_000;
+    const due = close + 10 * 60_000;
     const key = `${state.rid}:${new Date(dayStart).toDateString()}`;
     if (now >= due && now < due + 5 * 60 * 60_000 && pref.get('daily_report_done', '') !== key) {
       reportBusy = true;
