@@ -24,6 +24,7 @@ import {
   customerName,
   customerPhone,
   kitchenTicketPng,
+  dailyReportPng,
   locationCodes,
   num,
   orderClock,
@@ -1048,6 +1049,12 @@ function settingsView(): string {
         <button class="pos-btn is-sm" data-act="testalert">جرّب</button></div>
     </div>
     <div class="pos-set">
+      <div class="pos-set-title">تقرير نهاية الدوام</div>
+      ${switchRow('طباعة التقرير تلقائياً', 'بعد السد بساعة: عدد الطلبات، المبيعات، وأكثر 5 أصناف', pref.get('daily_report', '1') === '1', 'dailyreport')}
+      <div class="pos-mrow"><span class="pos-mname">اطبع تقرير اليوم<small>من بداية الدوام لحد هسه</small></span>
+        <button class="pos-btn is-sm" data-act="printreport">اطبع</button></div>
+    </div>
+    <div class="pos-set">
       <div class="pos-set-title">الاتصال</div>
       <div class="pos-mrow"><span class="pos-mname">الحالة<small>${connLine()}</small></span>
         <button class="pos-btn is-sm" data-act="refresh">تحديث هسه</button></div>
@@ -1393,6 +1400,18 @@ document.addEventListener('click', (ev) => {
       pref.set('sound', state.sound ? 'on' : 'off');
       if (state.sound) tone();
       break;
+    case 'dailyreport':
+      pref.set('daily_report', pref.get('daily_report', '1') === '1' ? '0' : '1');
+      break;
+    case 'printreport': {
+      const r = currentRest();
+      const now = Date.now() - businessCutoffMinutes(r) * 60_000;
+      const d = new Date(now);
+      d.setHours(0, 0, 0, 0);
+      toast('جاري تجهيز التقرير…');
+      void printDailyReport(d.getTime(), true).then((ok) => ok && toast('انطبع التقرير'));
+      break;
+    }
     case 'testalert':
       state.alerts.unshift(sampleOrder());
       ringAlert();
@@ -1495,6 +1514,8 @@ async function start() {
   };
   // New app versions are picked up within a minute, and right away when the device wakes / app reopens.
   window.setInterval(() => void checkForUpdate(), 60_000);
+  window.setInterval(() => void maybePrintDailyReport(), 60_000);
+  window.setTimeout(() => void maybePrintDailyReport(), 15_000);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       void checkForUpdate();
@@ -1513,3 +1534,112 @@ async function start() {
 }
 
 void start();
+
+
+// ---------------------------------------------------------------------------
+// End-of-day report: printed by itself one hour after closing time (once per day).
+
+const DAY_MS = 86_400_000;
+const WEEK_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+
+function hmMin(v?: string): number | null {
+  const m = /^(\d{1,2}):(\d{2})/.exec(String(v || ''));
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+
+/** Closing instant of the shift that starts on the local day beginning at dayStart (null = closed that day). */
+function closingAt(r: Restaurant, dayStart: number): number | null {
+  const h: any = (r as any).h || {};
+  if (h.m === '24') return dayStart + DAY_MS;
+  const weekly: any = (r as any).weeklyHours;
+  let from: number | null = null;
+  let to: number | null = null;
+  if (weekly && Object.keys(weekly).length) {
+    const cfg = weekly[WEEK_KEYS[new Date(dayStart).getDay()]];
+    if (cfg) {
+      if (!cfg.open) return null;
+      from = hmMin(cfg.from || '09:00');
+      to = hmMin(cfg.to || '23:59');
+    }
+  }
+  if (from === null || to === null) {
+    from = hmMin(h.f);
+    to = hmMin(h.t);
+  }
+  if (from === null || to === null) return dayStart + DAY_MS;
+  if (to === 23 * 60 + 59) to = 24 * 60;
+  return dayStart + (to <= from ? to + 1440 : to) * 60_000;
+}
+
+async function collectDayOrders(rid: string, start: number, end: number): Promise<Order[]> {
+  const out = new Map<string, Order>();
+  for (let off = 0; off < 3000; off += 30) {
+    const data = await getJson(ordersUrl(rid, off));
+    const list = parseOrders(data, rid);
+    list.forEach((o) => {
+      const t = ts(o);
+      if (t >= start && t < end) out.set(o.id, o);
+    });
+    if (list.length < 30 || list.every((o) => ts(o) < start)) break;
+  }
+  return Array.from(out.values());
+}
+
+async function printDailyReport(dayStart: number, force = false): Promise<boolean> {
+  const r = currentRest();
+  const rid = state.rid;
+  if (!rid) return false;
+  const cut = businessCutoffMinutes(r) * 60_000;
+  const start = dayStart + cut;
+  const orders = await collectDayOrders(rid, start, start + DAY_MS);
+  const valid = orders.filter((o) => statusOf(o) !== 'cancelled');
+  const counts = new Map<string, number>();
+  valid.forEach((o) =>
+    ((o.items || []) as any[]).forEach((it) => {
+      const n = String(it.n || '').trim();
+      if (n) counts.set(n, (counts.get(n) || 0) + (Number(it.q) || 1));
+    })
+  );
+  const top = Array.from(counts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 5)
+    .map(([name, qty]) => ({ name, qty }));
+  const d = new Date(dayStart);
+  const label = d.toLocaleDateString('ar-IQ-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const png = dailyReportPng(r, label, {
+    orders: valid.length,
+    sales: valid.reduce((sum, o) => sum + (Number((o as any).tot ?? (o as any).total ?? 0) || 0), 0),
+    cancelled: orders.length - valid.length,
+    top,
+  });
+  const ok = printPng(png);
+  if (!ok && force) toast('تعذرت الطباعة — تأكد من الطابعة والورق');
+  return ok;
+}
+
+let reportBusy = false;
+async function maybePrintDailyReport(): Promise<void> {
+  if (reportBusy || !state.rid || pref.get('daily_report', '1') !== '1') return;
+  const r = currentRest();
+  const now = Date.now();
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  for (const delta of [-1, 0]) {
+    const dayStart = today.getTime() + delta * DAY_MS;
+    const close = closingAt(r, dayStart);
+    if (close === null) continue;
+    const due = close + 60 * 60_000;
+    const key = `${state.rid}:${new Date(dayStart).toDateString()}`;
+    if (now >= due && now < due + 5 * 60 * 60_000 && pref.get('daily_report_done', '') !== key) {
+      reportBusy = true;
+      try {
+        if (await printDailyReport(dayStart)) pref.set('daily_report_done', key);
+      } catch {
+        // try again next minute
+      } finally {
+        reportBusy = false;
+      }
+      return;
+    }
+  }
+}

@@ -665,3 +665,29 @@ export function kitchenTicketPng(order: Order, rest: Restaurant, isStore = false
 export function receiptTicketPng(order: Order, rest: Restaurant, isStore = false): string {
   return renderTicketPng(receiptBlocks(order, rest, isStore));
 }
+
+
+/** End-of-day report: orders count, sales, and top 5 items of one business day. */
+export function dailyReportPng(
+  rest: Restaurant,
+  dayLabel: string,
+  stats: { orders: number; sales: number; cancelled: number; top: Array<{ name: string; qty: number }> }
+): string {
+  const z = scale(true);
+  const cur = rest.currency || 'د.ع';
+  const b: Block[] = [
+    { t: 'logo' },
+    { t: 'text', s: 'تقرير نهاية الدوام', size: z.title, center: true, bold: true },
+    { t: 'text', s: [rest.n || '', rest.branchName || ''].filter(Boolean).join(' — '), size: z.meta, center: true },
+    { t: 'text', s: dayLabel, size: z.meta, center: true },
+    { t: 'line', heavy: true },
+    { t: 'total', l: 'عدد الطلبات', r: num(stats.orders), size: z.total },
+    { t: 'total', l: 'المبيعات', r: `${num(stats.sales)} ${cur}`, size: z.total },
+  ];
+  if (stats.cancelled > 0) b.push({ t: 'row', l: 'طلبات ملغاة (غير محسوبة)', r: num(stats.cancelled), size: z.row });
+  b.push({ t: 'line', heavy: true }, { t: 'section', s: 'أكثر 5 أصناف مبيعاً' });
+  if (!stats.top.length) b.push({ t: 'note', s: 'لا توجد مبيعات', size: z.note, center: true });
+  stats.top.forEach((it, i) => b.push({ t: 'row', l: `${i + 1}. ${it.name}`, r: `${num(it.qty)}×`, size: z.row }));
+  b.push({ t: 'line', heavy: true }, { t: 'text', s: 'بواسطة منيو بلس · menuplus.io', size: z.label, center: true });
+  return renderTicketPng(b);
+}
