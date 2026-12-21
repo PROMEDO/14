@@ -18,6 +18,7 @@ import './pos.css';
 import type { Category, ManualPauseBehavior, ManualPauseDurationPreset, MenuItem, Order, Restaurant } from '../types';
 import { computePauseUntil } from '../utils/availability';
 import { businessCutoffMinutes, businessDate } from '../utils/businessDay';
+import { daysUntilSubscriptionEnd } from '../utils/subscription';
 import {
   customerAddress,
   customerArea,
@@ -25,6 +26,7 @@ import {
   customerPhone,
   kitchenTicketPng,
   dailyReportPng,
+  subscriptionReminderPng,
   locationCodes,
   num,
   orderClock,
@@ -1514,7 +1516,10 @@ async function start() {
   };
   // New app versions are picked up within a minute, and right away when the device wakes / app reopens.
   window.setInterval(() => void checkForUpdate(), 60_000);
-  window.setInterval(() => void maybePrintDailyReport(), 60_000);
+  window.setInterval(() => {
+    void maybePrintDailyReport();
+    maybePrintSubscriptionReminder();
+  }, 60_000);
   window.setTimeout(() => void maybePrintDailyReport(), 15_000);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
@@ -1642,4 +1647,21 @@ async function maybePrintDailyReport(): Promise<void> {
       return;
     }
   }
+}
+
+
+// ---------------------------------------------------------------------------
+// Subscription reminder: a slip 7, 3 and 1 day(s) before the MenuPlus subscription ends.
+
+function maybePrintSubscriptionReminder(): void {
+  if (!state.rid || new Date().getHours() < 10) return;
+  const cur = currentRest();
+  const main = (cur.parentRid ? state.rests.get(cur.parentRid) : null) || cur;
+  if (main.id === 'demo' || (main as any).isDemoMenu) return;
+  const end = String((main as any).e || '').slice(0, 10);
+  const left = daysUntilSubscriptionEnd(end);
+  if (left === null || ![7, 3, 1].includes(left)) return;
+  const key = `sub_warn_${main.id}_${end}_${left}`;
+  if (pref.get(key, '') === '1') return;
+  if (printPng(subscriptionReminderPng(main, end, left))) pref.set(key, '1');
 }

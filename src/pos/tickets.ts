@@ -691,3 +691,23 @@ export function dailyReportPng(
   b.push({ t: 'line', heavy: true }, { t: 'text', s: 'بواسطة منيو بلس · menuplus.io', size: z.label, center: true });
   return renderTicketPng(b);
 }
+
+
+/** Reminder slip: the restaurant's MenuPlus subscription ends soon. */
+export function subscriptionReminderPng(rest: Restaurant, endDate: string, daysLeft: number): string {
+  const z = scale(true);
+  const when = daysLeft <= 1 ? 'ينتهي باچر' : `ينتهي بعد ${daysLeft} أيام`;
+  const b: Block[] = [
+    { t: 'logo' },
+    { t: 'text', s: 'تنبيه الاشتراك', size: z.title, center: true, bold: true },
+    { t: 'line', heavy: true },
+    { t: 'text', s: rest.n || '', size: z.name, center: true, bold: true },
+    { t: 'gap', h: 6 },
+    { t: 'text', s: `اشتراكك بمنيو بلس ${when}`, size: z.total, center: true, bold: true },
+    { t: 'kv', k: 'تاريخ الانتهاء', v: endDate, size: z.row },
+    { t: 'line', heavy: true },
+    { t: 'note', s: 'جدّد الاشتراك حتى يبقى المنيو واستلام الطلبات شغّال بدون توقف.', size: z.note, center: true },
+    { t: 'text', s: 'menuplus.io', size: z.label, center: true },
+  ];
+  return renderTicketPng(b);
+}
