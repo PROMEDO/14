@@ -307,3 +307,8 @@ a { color: var(--brand); }
 .pos-time-pick input { width: 120px; background: transparent; color: inherit; border-color: rgba(148,163,184,.45); direction: ltr; text-align: center; }
 .pos-time-select { margin-inline-start: auto; min-width: 190px; height: 40px; border-radius: 10px; border: 1px solid rgba(148,163,184,.45); background: rgba(15,23,42,.35); color: inherit; padding: 0 10px; font: inherit; font-size: 15px; font-weight: 700; }
 .pos-time-select option { color: #0f172a; background: #fff; }
+.pos-hm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; direction: ltr; justify-content: flex-end; }
+.pos-hm input { width: 64px; height: 40px; border-radius: 10px; border: 1px solid rgba(148,163,184,.45); background: rgba(15,23,42,.35); color: inherit; text-align: center; font: inherit; font-size: 18px; font-weight: 800; }
+.pos-hm b { font-size: 20px; }
+.pos-ampm { height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid rgba(148,163,184,.45); background: transparent; color: inherit; font: inherit; font-weight: 700; }
+.pos-ampm.is-on { background: #14b8a6; border-color: #14b8a6; color: #04241f; }

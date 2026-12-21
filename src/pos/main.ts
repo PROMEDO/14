@@ -952,6 +952,23 @@ function switchBtn(on: boolean, act: string, id: string, disabled = false): stri
   return `<button class="pos-switch" role="switch" aria-checked="${on}" data-act="${act}" data-id="${esc(id)}" ${disabled ? 'disabled' : ''}><span></span></button>`;
 }
 
+function reportTimeInputs(): string {
+  const cur = pref.get('report_time', '');
+  const [h, m] = cur ? cur.split(':').map(Number) : [NaN, NaN];
+  const pm = cur ? h >= 12 : true;
+  const h12 = cur ? h % 12 || 12 : '';
+  const mm = cur ? String(m).padStart(2, '0') : '';
+  return `<span class="pos-hm">
+    <input id="pos-rt-h" type="number" inputmode="numeric" min="1" max="12" placeholder="ساعة" value="${h12}">
+    <b>:</b>
+    <input id="pos-rt-m" type="number" inputmode="numeric" min="0" max="59" placeholder="دقيقة" value="${mm}">
+    <button class="pos-ampm${pm ? '' : ' is-on'}" data-act="rt-am">صباحاً</button>
+    <button class="pos-ampm${pm ? ' is-on' : ''}" data-act="rt-pm">مساءً</button>
+    <button class="pos-btn is-sm" data-act="rt-save">حفظ</button>
+    ${cur ? '<button class="pos-btn is-sm" data-act="reporttime-clear">تلقائي</button>' : ''}
+  </span>`;
+}
+
 function reportTimeOptions(): string {
   const cur = pref.get('report_time', '');
   const label = (hm: string) => {
@@ -1074,8 +1091,8 @@ function settingsView(): string {
       ${switchRow('طباعة التقرير تلقائياً', 'عدد الطلبات، المبيعات، وأكثر 5 أصناف', pref.get('daily_report', '1') === '1', 'dailyreport')}
       <div class="pos-mrow"><span class="pos-mname">اطبع تقرير اليوم<small>من بداية الدوام لحد هسه</small></span>
         <button class="pos-btn is-sm" data-act="printreport">اطبع</button></div>
-      <div class="pos-mrow pos-time-row"><span class="pos-mname">وقت الطباعة<small>${pref.get('report_time', '') ? `ينطبع كل يوم الساعة ${esc(pref.get('report_time', ''))}` : 'تلقائي بعد السد'}</small></span>
-        <select class="pos-time-select" id="pos-report-time" data-change="reporttime">${reportTimeOptions()}</select></span></div>
+      <div class="pos-mrow pos-time-row"><span class="pos-mname">وقت الطباعة<small>${pref.get('report_time', '') ? `ينطبع كل يوم الساعة ${esc(fmt12(pref.get('report_time', '')))}` : 'تلقائي بعد السد'}</small></span>
+        ${reportTimeInputs()}</span></div>
     </div>
     <div class="pos-set">
       <div class="pos-set-title">الاتصال</div>
@@ -1462,6 +1479,23 @@ document.addEventListener('click', (ev) => {
       toast(v ? `التقرير ينطبع الساعة ${v}` : 'التقرير ينطبع تلقائياً بعد السد');
       break;
     }
+    case 'rt-am':
+    case 'rt-pm':
+      document.querySelectorAll('.pos-ampm').forEach((b) => b.classList.toggle('is-on', (b as HTMLElement).dataset.act === act));
+      return;
+    case 'rt-save': {
+      const h = Number((document.getElementById('pos-rt-h') as HTMLInputElement).value);
+      const m = Number((document.getElementById('pos-rt-m') as HTMLInputElement).value || 0);
+      if (!(h >= 1 && h <= 12) || !(m >= 0 && m <= 59)) {
+        toast('اكتب الساعة من 1 إلى 12 والدقيقة من 0 إلى 59');
+        return;
+      }
+      const pm = document.querySelector('.pos-ampm.is-on')?.getAttribute('data-act') === 'rt-pm';
+      const h24 = (h % 12) + (pm ? 12 : 0);
+      pref.set('report_time', `${String(h24).padStart(2, '0')}:${String(m).padStart(2, '0')}`);
+      toast(`التقرير ينطبع كل يوم الساعة ${h}:${String(m).padStart(2, '0')} ${pm ? 'مساءً' : 'صباحاً'}`);
+      break;
+    }
     case 'reporttime-clear':
       pref.set('report_time', '');
       toast('التقرير ينطبع تلقائياً بعد السد');
@@ -1768,3 +1802,8 @@ document.addEventListener('change', (e) => {
   toast(el.value ? `التقرير ينطبع كل يوم ${el.options[el.selectedIndex].text}` : 'التقرير ينطبع تلقائياً بعد السد بـ10 دقايق');
   render();
 });
+
+function fmt12(hm: string): string {
+  const [h, m] = hm.split(':').map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h >= 12 ? 'مساءً' : 'صباحاً'}`;
+}
