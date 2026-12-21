@@ -671,6 +671,7 @@ export function receiptTicketPng(order: Order, rest: Restaurant, isStore = false
 export function dailyReportPng(
   rest: Restaurant,
   dayLabel: string,
+  title: string,
   stats: { orders: number; sales: number; cancelled: number; top: Array<{ name: string; qty: number }> }
 ): string {
   const z = scale(true);
@@ -678,7 +679,7 @@ export function dailyReportPng(
   const b: Block[] = [
     { t: 'logo' },
     { t: 'gap', h: 10 },
-    { t: 'text', s: 'تقرير نهاية الدوام', size: 36, center: true, bold: true },
+    { t: 'text', s: title || 'تقرير نهاية الدوام', size: 36, center: true, bold: true },
     { t: 'gap', h: 6 },
     { t: 'text', s: [rest.n || '', rest.branchName || ''].filter(Boolean).join(' — '), size: z.name, center: true },
     { t: 'gap', h: 8 },

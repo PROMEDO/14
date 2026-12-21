@@ -1094,6 +1094,8 @@ function settingsView(): string {
       ${switchRow('طباعة التقرير تلقائياً', 'عدد الطلبات، المبيعات، وأكثر 5 أصناف', pref.get('daily_report', '1') === '1', 'dailyreport')}
       <div class="pos-mrow"><span class="pos-mname">اطبع آخر تقرير<small>آخر دوام خلص — تكدر تطبعه أكثر من مرة</small></span>
         <button class="pos-btn is-sm" data-act="printreport">اطبع</button></div>
+      <div class="pos-mrow"><span class="pos-mname">التقرير الأسبوعي والشهري<small>ينطبعن وحدهن: الأسبوعي بعد دوام الجمعة، والشهري بعد آخر يوم بالشهر</small></span>
+        <span class="pos-hm"><button class="pos-btn is-sm" data-act="printweek">آخر أسبوع</button><button class="pos-btn is-sm" data-act="printmonth">هذا الشهر</button></span></div>
       <div class="pos-mrow pos-time-row"><span class="pos-mname">وقت الطباعة<small>${pref.get('report_time', '') ? `ينطبع كل يوم الساعة ${esc(fmt12(pref.get('report_time', '')))}` : 'تلقائي بعد السد'}</small></span>
         ${reportTimeInputs()}</span></div>
     </div>
@@ -1513,6 +1515,17 @@ document.addEventListener('click', (ev) => {
     case 'dailyreport':
       pref.set('daily_report', pref.get('daily_report', '1') === '1' ? '0' : '1');
       break;
+    case 'printweek':
+    case 'printmonth': {
+      const r = currentRest();
+      const end = lastFinishedDay(r, Date.now());
+      const e = new Date(end);
+      const from = act === 'printweek' ? end - 6 * DAY_MS : new Date(e.getFullYear(), e.getMonth(), 1).getTime();
+      const days = Math.round((end - from) / DAY_MS) + 1;
+      toast('جاري تجهيز التقرير…');
+      void printDailyReport(from, true, days, act === 'printweek' ? 'التقرير الأسبوعي' : 'التقرير الشهري').then((ok) => ok && toast('انطبع التقرير'));
+      break;
+    }
     case 'printreport': {
       // Always the last finished shift: before today's closing time that is yesterday's.
       const r = currentRest();
@@ -1697,13 +1710,13 @@ async function collectDayOrders(rid: string, start: number, end: number): Promis
   return Array.from(out.values());
 }
 
-async function printDailyReport(dayStart: number, force = false): Promise<boolean> {
+async function printDailyReport(dayStart: number, force = false, days = 1, title = ''): Promise<boolean> {
   const r = currentRest();
   const rid = state.rid;
   if (!rid) return false;
   const cut = businessCutoffMinutes(r) * 60_000;
   const start = dayStart + cut;
-  const orders = await collectDayOrders(rid, start, start + DAY_MS);
+  const orders = await collectDayOrders(rid, start, start + days * DAY_MS);
   const valid = orders.filter((o) => statusOf(o) !== 'cancelled');
   const counts = new Map<string, number>();
   valid.forEach((o) =>
@@ -1717,8 +1730,10 @@ async function printDailyReport(dayStart: number, force = false): Promise<boolea
     .slice(0, 5)
     .map(([name, qty]) => ({ name, qty }));
   const d = new Date(dayStart);
-  const label = `${d.toLocaleDateString('ar-IQ', { weekday: 'long' })} ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
-  const png = dailyReportPng(r, label, {
+  const dmy = (x: Date) => `${x.getDate()}/${x.getMonth() + 1}/${x.getFullYear()}`;
+  const last = new Date(dayStart + (days - 1) * DAY_MS + 3_600_000);
+  const label = days > 1 ? `من ${dmy(d)} إلى ${dmy(last)}` : `${d.toLocaleDateString('ar-IQ', { weekday: 'long' })} ${dmy(d)}`;
+  const png = dailyReportPng(r, label, title, {
     orders: valid.length,
     sales: valid.reduce((sum, o) => sum + (Number((o as any).tot ?? (o as any).total ?? 0) || 0), 0),
     cancelled: orders.length - valid.length,
@@ -1728,8 +1743,8 @@ async function printDailyReport(dayStart: number, force = false): Promise<boolea
   if (!ok && force) toast('تعذرت الطباعة — تأكد من الطابعة والورق');
   if (ok && !force) {
     raiseNotice(
-      'تقرير نهاية الدوام',
-      'انطبع تقرير اليوم',
+      title || 'تقرير نهاية الدوام',
+      title ? `انطبع ${title}` : 'انطبع تقرير اليوم',
       `${valid.length} طلب · ${num(valid.reduce((sum, o) => sum + (Number((o as any).tot ?? (o as any).total ?? 0) || 0), 0))} ${cur()}`
     );
   }
@@ -1755,7 +1770,10 @@ async function maybePrintDailyReport(): Promise<void> {
     if (now >= due && now < due + 5 * 60 * 60_000 && pref.get('daily_report_done', '') !== key) {
       reportBusy = true;
       try {
-        if (await printDailyReport(dayDate.getTime())) pref.set('daily_report_done', key);
+        if (await printDailyReport(dayDate.getTime())) {
+          pref.set('daily_report_done', key);
+          await printPeriodReports(dayDate.getTime());
+        }
       } catch {
         // try again next minute
       } finally {
@@ -1773,7 +1791,10 @@ async function maybePrintDailyReport(): Promise<void> {
     if (now >= due && now < due + 5 * 60 * 60_000 && pref.get('daily_report_done', '') !== key) {
       reportBusy = true;
       try {
-        if (await printDailyReport(dayStart)) pref.set('daily_report_done', key);
+        if (await printDailyReport(dayStart)) {
+          pref.set('daily_report_done', key);
+          await printPeriodReports(dayStart);
+        }
       } catch {
         // try again next minute
       } finally {
@@ -1829,4 +1850,24 @@ function lastFinishedDay(r: Restaurant, at: number): number {
     day -= DAY_MS;
   }
   return day;
+}
+
+/** After a day's report: Friday → weekly report (Sat–Fri); last day of the month → monthly report. */
+async function printPeriodReports(dayStart: number): Promise<void> {
+  const d = new Date(dayStart);
+  if (d.getDay() === 5) {
+    const from = new Date(d);
+    from.setDate(from.getDate() - 6);
+    from.setHours(0, 0, 0, 0);
+    await new Promise((res) => setTimeout(res, 4000));
+    await printDailyReport(from.getTime(), false, 7, 'التقرير الأسبوعي');
+  }
+  const next = new Date(d);
+  next.setDate(next.getDate() + 1);
+  if (next.getDate() === 1) {
+    const from = new Date(d.getFullYear(), d.getMonth(), 1);
+    const days = d.getDate();
+    await new Promise((res) => setTimeout(res, 4000));
+    await printDailyReport(from.getTime(), false, days, 'التقرير الشهري');
+  }
 }
