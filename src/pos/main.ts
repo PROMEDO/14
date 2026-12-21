@@ -1092,7 +1092,7 @@ function settingsView(): string {
     <div class="pos-set">
       <div class="pos-set-title">تقرير نهاية الدوام</div>
       ${switchRow('طباعة التقرير تلقائياً', 'عدد الطلبات، المبيعات، وأكثر 5 أصناف', pref.get('daily_report', '1') === '1', 'dailyreport')}
-      <div class="pos-mrow"><span class="pos-mname">اطبع تقرير اليوم<small>من بداية الدوام لحد هسه</small></span>
+      <div class="pos-mrow"><span class="pos-mname">اطبع آخر تقرير<small>آخر دوام خلص — تكدر تطبعه أكثر من مرة</small></span>
         <button class="pos-btn is-sm" data-act="printreport">اطبع</button></div>
       <div class="pos-mrow pos-time-row"><span class="pos-mname">وقت الطباعة<small>${pref.get('report_time', '') ? `ينطبع كل يوم الساعة ${esc(fmt12(pref.get('report_time', '')))}` : 'تلقائي بعد السد'}</small></span>
         ${reportTimeInputs()}</span></div>
@@ -1514,12 +1514,19 @@ document.addEventListener('click', (ev) => {
       pref.set('daily_report', pref.get('daily_report', '1') === '1' ? '0' : '1');
       break;
     case 'printreport': {
+      // Always the last finished shift: before today's closing time that is yesterday's.
       const r = currentRest();
-      const now = Date.now() - businessCutoffMinutes(r) * 60_000;
-      const d = new Date(now);
+      const now = Date.now();
+      const d = businessDate(now, businessCutoffMinutes(r));
       d.setHours(0, 0, 0, 0);
+      let day = d.getTime();
+      for (let i = 0; i < 7; i++) {
+        const close = closingAt(r, day);
+        if (close !== null && close <= now) break;
+        day -= DAY_MS;
+      }
       toast('جاري تجهيز التقرير…');
-      void printDailyReport(d.getTime(), true).then((ok) => ok && toast('انطبع التقرير'));
+      void printDailyReport(day, true).then((ok) => ok && toast('انطبع التقرير'));
       break;
     }
     case 'testalert':
@@ -1718,7 +1725,7 @@ async function printDailyReport(dayStart: number, force = false): Promise<boolea
     .slice(0, 5)
     .map(([name, qty]) => ({ name, qty }));
   const d = new Date(dayStart);
-  const label = d.toLocaleDateString('ar-IQ-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const label = `${d.toLocaleDateString('ar-IQ', { weekday: 'long' })} ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`;
   const png = dailyReportPng(r, label, {
     orders: valid.length,
     sales: valid.reduce((sum, o) => sum + (Number((o as any).tot ?? (o as any).total ?? 0) || 0), 0),

@@ -677,18 +677,25 @@ export function dailyReportPng(
   const cur = rest.currency || 'د.ع';
   const b: Block[] = [
     { t: 'logo' },
-    { t: 'text', s: 'تقرير نهاية الدوام', size: z.title, center: true, bold: true },
-    { t: 'text', s: [rest.n || '', rest.branchName || ''].filter(Boolean).join(' — '), size: z.meta, center: true },
-    { t: 'text', s: dayLabel, size: z.meta, center: true },
+    { t: 'gap', h: 10 },
+    { t: 'text', s: 'تقرير نهاية الدوام', size: 36, center: true, bold: true },
+    { t: 'gap', h: 6 },
+    { t: 'text', s: [rest.n || '', rest.branchName || ''].filter(Boolean).join(' — '), size: z.name, center: true },
+    { t: 'gap', h: 8 },
+    { t: 'text', s: dayLabel, size: 34, center: true, bold: true },
+    { t: 'gap', h: 10 },
     { t: 'line', heavy: true },
-    { t: 'total', l: 'عدد الطلبات', r: num(stats.orders), size: z.total },
-    { t: 'total', l: 'المبيعات', r: `${num(stats.sales)} ${cur}`, size: z.total },
+    { t: 'gap', h: 10 },
+    { t: 'total', l: 'عدد الطلبات', r: num(stats.orders), size: 32 },
+    { t: 'gap', h: 10 },
+    { t: 'total', l: 'المبيعات', r: `${num(stats.sales)} ${cur}`, size: 32 },
+    { t: 'gap', h: 10 },
   ];
   if (stats.cancelled > 0) b.push({ t: 'row', l: 'طلبات ملغاة (غير محسوبة)', r: num(stats.cancelled), size: z.row });
-  b.push({ t: 'line', heavy: true }, { t: 'section', s: 'أكثر 5 أصناف مبيعاً' });
+  b.push({ t: 'line', heavy: true }, { t: 'gap', h: 8 }, { t: 'section', s: 'أكثر 5 أصناف مبيعاً' }, { t: 'gap', h: 6 });
   if (!stats.top.length) b.push({ t: 'note', s: 'لا توجد مبيعات', size: z.note, center: true });
-  stats.top.forEach((it, i) => b.push({ t: 'row', l: `${i + 1}. ${it.name}`, r: `${num(it.qty)}×`, size: z.row }));
-  b.push({ t: 'line', heavy: true }, { t: 'text', s: 'بواسطة منيو بلس · menuplus.io', size: z.label, center: true });
+  stats.top.forEach((it, i) => b.push({ t: 'row', l: `${i + 1}. ${it.name}`, r: `${num(it.qty)}×`, size: 24 }, { t: 'gap', h: 8 }));
+  b.push({ t: 'gap', h: 6 }, { t: 'line', heavy: true }, { t: 'gap', h: 8 }, { t: 'text', s: 'بواسطة منيو بلس · menuplus.io', size: z.label, center: true }, { t: 'gap', h: 30 });
   return renderTicketPng(b);
 }
 
