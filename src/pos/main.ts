@@ -41,6 +41,8 @@ import {
 // ---------------------------------------------------------------------------
 
 interface PosBridge {
+  /** v1.0.4+: system notification (sound) when the app is in the background. */
+  notifyOrder?(title: string, body: string): void;
   printImage(base64Png: string): boolean | string;
   getPrinterStatus?(): string;
   getAppVersion?(): string;
@@ -498,6 +500,15 @@ function handleArrivals() {
   for (const o of fresh) {
     if (state.autoKitchen) for (let i = 0; i < state.kitchenCopies; i++) printKitchen(o);
     if (!state.alerts.some((a) => a.id === o.id)) state.alerts.push(o);
+  }
+  try {
+    const last = fresh[fresh.length - 1];
+    bridge()?.notifyOrder?.(
+      fresh.length > 1 ? `${fresh.length} طلبات جديدة` : `طلب جديد #${(last as any).no ?? ''}`.trim(),
+      `${String((last as any).cu?.n || '')} — ${Number((last as any).tot ?? (last as any).total ?? 0).toLocaleString('en-US')}`
+    );
+  } catch {
+    // older app versions have no notifyOrder
   }
   // Stay on the current page (settings / menu / orders): the alert pops up above it.
   ringAlert();

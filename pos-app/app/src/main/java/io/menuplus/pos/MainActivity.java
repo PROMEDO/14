@@ -2,6 +2,11 @@ package io.menuplus.pos;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.content.Context;
+import android.os.PowerManager;
+import android.provider.Settings;
 import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
@@ -29,6 +34,7 @@ public class MainActivity extends Activity {
 
     private final SunmiPrinter printer = new SunmiPrinter();
     private WebView web;
+    private volatile boolean inFront = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -40,6 +46,10 @@ public class MainActivity extends Activity {
             win.setNavigationBarColor(BG);
         }
         printer.bind(this);
+        KeepAliveService.ensureChannels(this);
+        KeepAliveService.start(this);
+        if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 7);
+        askNoBatteryLimit();
         CookieManager.getInstance().setAcceptCookie(true);
 
         web = makeWebView();
@@ -122,9 +132,33 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        inFront = true;
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null) nm.cancel(2);
+    }
+
+    /** The WebView is NOT paused here: orders keep arriving and printing in the background. */
+    @Override
     protected void onPause() {
         super.onPause();
+        inFront = false;
         CookieManager.getInstance().flush();
+    }
+
+    /** Ask once to be left out of battery saving so Android doesn't stop the app. */
+    private void askNoBatteryLimit() {
+        if (Build.VERSION.SDK_INT < 23) return;
+        try {
+            PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
+            if (pm != null && !pm.isIgnoringBatteryOptimizations(getPackageName())) {
+                Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                i.setData(Uri.parse("package:" + getPackageName()));
+                startActivity(i);
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     @Override
@@ -152,6 +186,22 @@ public class MainActivity extends Activity {
                 return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
             } catch (Throwable t) {
                 return "";
+            }
+        }
+
+        @JavascriptInterface
+        public void notifyOrder(String title, String body) {
+            if (inFront) return;
+            try {
+                Context c = MainActivity.this;
+                Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                        ? new Notification.Builder(c, KeepAliveService.CH_ORDERS)
+                        : new Notification.Builder(c).setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL);
+                b.setContentTitle(title).setContentText(body).setSmallIcon(R.mipmap.ic_launcher)
+                        .setAutoCancel(true).setContentIntent(KeepAliveService.openApp(c));
+                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                if (nm != null) nm.notify(2, b.build());
+            } catch (Throwable ignored) {
             }
         }
 
