@@ -46,6 +46,13 @@ public class MainActivity extends Activity {
             win.setNavigationBarColor(BG);
         }
         printer.bind(this);
+        KeepAliveService.pageAlive = true;
+        if (Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(true);
+            setTurnScreenOn(true);
+        } else {
+            win.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+        }
         KeepAliveService.ensureChannels(this);
         KeepAliveService.start(this);
         if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 7);
@@ -136,7 +143,10 @@ public class MainActivity extends Activity {
         super.onResume();
         inFront = true;
         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm != null) nm.cancel(2);
+        if (nm != null) {
+            nm.cancel(2);
+            nm.cancel(3);
+        }
     }
 
     /** The WebView is NOT paused here: orders keep arriving and printing in the background. */
@@ -163,6 +173,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        KeepAliveService.pageAlive = false;
         printer.unbind(this);
         web.destroy();
         super.onDestroy();
@@ -203,6 +214,11 @@ public class MainActivity extends Activity {
                 if (nm != null) nm.notify(2, b.build());
             } catch (Throwable ignored) {
             }
+        }
+
+        @JavascriptInterface
+        public void setWatch(String origin, String rid) {
+            KeepAliveService.saveWatch(MainActivity.this, origin, rid);
         }
 
         @JavascriptInterface

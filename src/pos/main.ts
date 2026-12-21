@@ -43,6 +43,8 @@ import {
 interface PosBridge {
   /** v1.0.4+: system notification (sound) when the app is in the background. */
   notifyOrder?(title: string, body: string): void;
+  /** v1.0.5+: the app keeps watching this branch for orders even when closed. */
+  setWatch?(origin: string, rid: string): void;
   printImage(base64Png: string): boolean | string;
   getPrinterStatus?(): string;
   getAppVersion?(): string;
@@ -433,6 +435,11 @@ function setRid(rid: string, refresh = true) {
   if (!rid) return;
   state.rid = rid;
   pref.set('rid', rid);
+  try {
+    bridge()?.setWatch?.(location.origin, rid);
+  } catch {
+    // older app versions
+  }
   state.orders = [];
   state.older = [];
   state.olderDone = false;
