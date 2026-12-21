@@ -80,6 +80,8 @@ public class MainActivity extends Activity {
         w.setOverScrollMode(View.OVER_SCROLL_NEVER);
         w.addJavascriptInterface(new Bridge(), "MenuPlusPOS");
         w.setWebChromeClient(new WebChromeClient());
+        // Files (the app update .apk) can't be downloaded inside the WebView: hand them to the browser.
+        w.setDownloadListener((url, ua, cd, mime, len) -> openInBrowser(Uri.parse(url)));
         w.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
@@ -118,12 +120,27 @@ public class MainActivity extends Activity {
 
     /** MenuPlus pages stay in the app; phone, WhatsApp, maps etc. open outside. */
     private boolean openOutside(Uri uri) {
+        String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase();
+        if (path.endsWith(".apk")) {
+            openInBrowser(uri);
+            return true;
+        }
         if (isOurs(uri)) return false;
         try {
             startActivity(new Intent(Intent.ACTION_VIEW, uri));
         } catch (Throwable ignored) {
         }
         return true;
+    }
+
+    private void openInBrowser(Uri uri) {
+        try {
+            Intent i = new Intent(Intent.ACTION_VIEW, uri);
+            i.addCategory(Intent.CATEGORY_BROWSABLE);
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+        } catch (Throwable ignored) {
+        }
     }
 
     @Override
