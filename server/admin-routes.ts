@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { listErrors, clearErrors } from './error-log';
 import { getAdminNoticesConfig, saveAdminNoticesConfig, sendAdminNotice } from './admin-notices.ts';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -5065,6 +5066,24 @@ export function createAdminRouter(): Router {
     const v = String(t || '');
     return v.length <= 4 ? v : `${'•'.repeat(Math.max(0, v.length - 4))}${v.slice(-4)}`;
   };
+  router.get('/api/admin/errors', requireAdminOrStaff(), async (req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (!assertPlatformOwnerAdmin(req, res)) return;
+    try {
+      res.json({ rows: await listErrors() });
+    } catch {
+      res.status(500).json({ error: 'تعذر قراءة سجل الأخطاء' });
+    }
+  });
+  router.post('/api/admin/errors/clear', requireAdminOrStaff(), async (req: Request, res: Response) => {
+    if (!assertPlatformOwnerAdmin(req, res)) return;
+    try {
+      await clearErrors(Number((req.body || {}).id) || undefined);
+      res.json({ ok: true });
+    } catch {
+      res.status(500).json({ error: 'تعذر المسح' });
+    }
+  });
   router.get('/api/admin/backups', requireAdminOrStaff(), async (req: Request, res: Response) => {
     res.setHeader('Cache-Control', 'no-store');
     if (!assertPlatformOwnerAdmin(req, res)) return;

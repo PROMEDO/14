@@ -14,6 +14,8 @@
  *  Every request has a timeout, so one stuck request can never freeze the screen.
  */
 
+import { installErrorReporter } from '../utils/errorReport';
+installErrorReporter('pos');
 import './pos.css';
 import type { Category, ManualPauseBehavior, ManualPauseDurationPreset, MenuItem, Order, Restaurant } from '../types';
 import { computePauseUntil } from '../utils/availability';

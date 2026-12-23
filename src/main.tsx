@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { installErrorReporter } from './utils/errorReport';
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './styles/platform-style.css';
@@ -81,4 +82,5 @@ if (typeof window !== 'undefined') {
   }
 }
 
+installErrorReporter('browser');
 createRoot(document.getElementById('root')!).render(<App />);

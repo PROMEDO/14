@@ -115,6 +115,8 @@ const VALID_ADMIN_TABS_SERVER = new Set([
   'dev',
   'account',
   'identity',
+  'themes',
+  'errors',
 ]);
 
 const MCP_TOOLS_CATALOG = [

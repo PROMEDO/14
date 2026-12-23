@@ -5,6 +5,7 @@
 
 
 import { AdminThemesPreview } from '../components/admin/AdminThemesPreview';
+import { AdminErrorLog } from '../components/admin/AdminErrorLog';
 import { NavBackButton } from '../components/NavBackButton';
 import { useDialogBackWatch } from '../utils/navHistory';
 import { PLATFORM_OWNER_PHONE, PLATFORM_SUPPORT_PHONE } from '../utils/platformConstants';
@@ -127,7 +128,7 @@ interface AdminViewProps {
   showToast: (msg: string) => void;
 }
 
-type MainTab = 'home' | 'add_menu' | 'partners' | 'home_editor' | 'notes' | 'reports' | 'staff' | 'settings' | 'database' | 'dev' | 'identity' | 'themes' | 'account';
+type MainTab = 'home' | 'add_menu' | 'partners' | 'home_editor' | 'notes' | 'reports' | 'staff' | 'settings' | 'database' | 'dev' | 'identity' | 'themes' | 'errors' | 'account';
 
 function normalizeInitialTab(sub?: string): MainTab {
   if (!sub) return 'home';
@@ -135,7 +136,7 @@ function normalizeInitialTab(sub?: string): MainTab {
   if (sub === 'home-editor' || sub === 'plans') return 'home_editor';
   if (sub === 'add-menu' || sub === 'menu-importer' || sub === 'import-menu') return 'add_menu';
   if (sub === 'db') return 'database';
-  if (['home', 'add_menu', 'partners', 'home_editor', 'notes', 'reports', 'staff', 'settings', 'database', 'dev', 'identity', 'themes', 'account'].includes(sub)) {
+  if (['home', 'add_menu', 'partners', 'home_editor', 'notes', 'reports', 'staff', 'settings', 'database', 'dev', 'identity', 'themes', 'errors', 'account'].includes(sub)) {
     return sub as MainTab;
   }
   return 'home';
@@ -714,6 +715,7 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
     { id: 'dev', def: 'برمجة الموقع' },
     { id: 'identity', def: 'الهوية البصرية' },
     { id: 'themes', def: 'معاينة الثيمات' },
+    { id: 'errors', def: 'سجل الأخطاء' },
   ];
 
   const DEFAULT_DASH_TAB_META: Array<{ id: string; def: string; legacyId?: string }> = [
@@ -810,6 +812,12 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
       Icon: LayoutGrid,
       label: customAdminLabel('themes', 'معاينة الثيمات'),
       perm: true,
+    },
+    {
+      id: 'errors' as const,
+      Icon: AlertTriangle,
+      label: customAdminLabel('errors', 'سجل الأخطاء'),
+      perm: isSuperAdmin,
     },
   ].filter((t) => t.perm);
 
@@ -1723,6 +1731,7 @@ const AdminViewInner: React.FC<AdminViewProps> = ({
         {/* TAB 7.6: «برمجة الموقع» — GEMINI SITE AGENT (OWNER ONLY)        */}
         {/* ============================================================== */}
         {effectiveTab === 'themes' && <AdminThemesPreview />}
+        {effectiveTab === 'errors' && <AdminErrorLog />}
 
         {effectiveTab === 'identity' && (
           <AdminIdentitySection pageTitle={customAdminLabel('identity', 'الهوية البصرية')} />

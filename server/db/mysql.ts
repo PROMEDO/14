@@ -1228,6 +1228,10 @@ const EXPECTED_TABLE_INDEXES: Record<string, Array<{ name: string; columnsAnyOf:
 };
 
 let sharedPool: Pool | null = null;
+/** Shared pool for small side tables (error log). Null before MySQL is ready. */
+export function getSharedMysqlPool(): Pool | null {
+  return sharedPool;
+}
 let sharedConfig: MysqlResolvedConfig | null = null;
 let sharedAdapter: MySqlDatabaseAdapter | null = null;
 

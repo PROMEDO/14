@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+import { logError, allowClientReport } from './server/error-log';
 import dotenv from 'dotenv';
 import crypto from 'node:crypto';
 import net from 'node:net';
@@ -861,7 +862,7 @@ function verifyCustomerProfileCookieValue(cookieVal: string | undefined): string
 app.use(attachAuthSession);
 
 // CSRF origin, content-type & double-submit cookie protection for mutating /api/* routes
-const CSRF_EXEMPT_PATHS = new Set(['/api/telegram/webhook']);
+const CSRF_EXEMPT_PATHS = new Set(['/api/telegram/webhook', '/api/client-error']);
 const CSRF_MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 app.use('/api', (req, res, next) => {
@@ -4515,6 +4516,23 @@ app.get('/api/proxy-image', mediaProxyRateLimiter, async (req, res) => {
 
 // 4.5. Admin persistent Staff CRUD & Accounts management endpoints
 app.use(createAdminRouter());
+
+// Browser / POS errors → admin «سجل الأخطاء» (rate-limited, size-capped, no auth needed).
+app.post('/api/client-error', express.json({ limit: '16kb' }), (req: Request, res: Response) => {
+  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
+  if (allowClientReport(ip)) {
+    const b = (req.body || {}) as Record<string, unknown>;
+    void logError({
+      src: b.src === 'pos' ? 'pos' : 'browser',
+      msg: b.msg,
+      detail: b.stack,
+      host: req.hostname,
+      path: b.path,
+      ua: req.headers['user-agent'],
+    });
+  }
+  res.status(204).end();
+});
 // 4.5.1 «برمجة الموقع» — platform-owner Gemini agent (code via GitHub PRs, DB, Hostinger)
 app.use(createDevAgentRouter());
 // 4.5.2 «حسابي»: each signed-in person edits their own name, phone, photo, password and Google link
@@ -5061,6 +5079,7 @@ app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     return res.status(413).json({ error: 'حجم الطلب أكبر من المسموح.' });
   }
   console.error('[Server Error]', err?.message || err);
+  void logError({ src: 'server', msg: err?.message || err, detail: err?.stack, host: _req.hostname, path: _req.originalUrl, ua: _req.headers['user-agent'] });
   return res.status(500).json({ error: 'Internal server error' });
 });
 
@@ -5091,6 +5110,8 @@ const ADMIN_HOST_TAB_SEGMENTS = new Set([
   'dev',
   'account',
   'identity',
+  'themes',
+  'errors',
 ]);
 
 // «برمجة الموقع» lives on its own host with its own page (dist/dev.html), owner only.
@@ -5645,6 +5666,16 @@ async function startServer() {
     setTimeout(() => process.exit(0), 5000).unref();
   };
 
+  process.on('uncaughtException', (err) => {
+    console.error('[uncaughtException]', err);
+    void logError({ src: 'server', msg: `تعطل: ${err?.message || err}`, detail: err?.stack }).finally(() => process.exit(1));
+    setTimeout(() => process.exit(1), 3000).unref();
+  });
+  process.on('unhandledRejection', (reason: any) => {
+    console.error('[unhandledRejection]', reason);
+    void logError({ src: 'server', msg: `وعد غير معالج: ${reason?.message || reason}`, detail: reason?.stack }).finally(() => process.exit(1));
+    setTimeout(() => process.exit(1), 3000).unref();
+  });
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('SIGINT', () => shutdown('SIGINT'));
 }
