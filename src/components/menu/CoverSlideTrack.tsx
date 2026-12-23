@@ -153,6 +153,8 @@ export const CoverSlideTrack: React.FC<Props> = ({ images, alt, onImgError, dots
             alt={i === pos ? alt : ''}
             aria-hidden={i !== pos}
             className="pm-cover-track-img"
+            loading={Math.abs(i - pos) <= 1 ? 'eager' : 'lazy'}
+            fetchPriority={i === pos ? 'high' : 'low'}
             decoding="async"
             draggable={false}
             referrerPolicy="no-referrer"
